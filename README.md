@@ -6,7 +6,7 @@ Lokale, plattformübergreifende Schreib- und Wissensmanagement-Anwendung für Wi
 
 ## Installation
 
-Installer für Windows (NSIS, MSI) und Linux (`.deb`, AppImage) entstehen in CI im Job „Installers“. Sie sind vorerst nicht signiert; Hinweise zu SmartScreen, Smart App Control und zur Deinstallation in [`docs/installation.md`](docs/installation.md). Die App baut im Normalbetrieb keine Netzverbindung auf und hat keine Update-Funktion.
+Installer für Windows (NSIS, MSI) und Linux (`.deb`, AppImage) entstehen in CI im Job „Installers“. Sie sind vorerst nicht signiert; Hinweise zu SmartScreen, Smart App Control und zur Deinstallation in [`docs/installation.md`](docs/installation.md); Schritt für Schritt für Windows in [`docs/anleitung-windows.md`](docs/anleitung-windows.md). Die App baut im Normalbetrieb keine Netzverbindung auf und hat keine Update-Funktion.
 
 ## Voraussetzungen
 
@@ -40,6 +40,7 @@ Installer für Windows (NSIS, MSI) und Linux (`.deb`, AppImage) entstehen in CI 
 - [Architekturentscheidungen](docs/adr/README.md)
 - [Changelog](CHANGELOG.md)
 - [Installation](docs/installation.md)
+- [Anleitung Windows: herunterladen oder selbst bauen, installieren, testen](docs/anleitung-windows.md)
 - [Handtests](docs/handtests.md)
 - [Sicherheit](docs/sicherheit.md)
 - [Leistung und Barrierefreiheit](docs/leistung-und-barrierefreiheit.md)
