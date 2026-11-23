@@ -293,3 +293,5 @@ Phase 14 ist abgeschlossen (CI-Lauf 127 grün); Abschnitt 25 endet damit.
 Entschieden am 19. November 2026 (ADR 0028, Nachtrag): AppImage als Ausnahme vom 50-MB-Ziel; Rechteinhaber bleibt „The Project Write authors“; Handtests freigegeben.
 
 Die Handtests brauchen echte Geräte und eine Person davor; der Container und CI können sie nicht ausführen. Vorgehen und Protokoll: `docs/handtests.md`. Die Ergebnisse trägt der Tester dort ein; Befunde werden als F-Nummern in dieser Datei geführt.
+
+Stand 23. November 2026: Installation unter Windows auf dem Rechner des Auftraggebers bestanden (Installation, Kurztest aus `docs/anleitung-windows.md`, Dateizuordnung), ohne Befund. Offen: Linux auf einem echten Desktop, Tastatur, Screenreader, Referenzgerät.

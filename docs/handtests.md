@@ -92,10 +92,10 @@ Zielwerte: `docs/leistung-und-barrierefreiheit.md`.
 
 ## Protokoll
 
-| Test                    | Gerät, System, Version | Datum | Ergebnis | Befunde |
-| ----------------------- | ---------------------- | ----- | -------- | ------- |
-| 1. Installation Windows |                        |       |          |         |
-| 2. Installation Linux   |                        |       |          |         |
-| 3. Tastatur             |                        |       |          |         |
-| 4. Screenreader         |                        |       |          |         |
-| 5. Referenzgerät        |                        |       |          |         |
+| Test                    | Gerät, System, Version                                                                                                      | Datum      | Ergebnis                                                                                                    | Befunde |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------- | ------- |
+| 1. Installation Windows | Rechner des Auftraggebers, Windows (Version nicht genannt), Installer aus CI-Lauf 127 bzw. nach `docs/anleitung-windows.md` | 23.11.2026 | bestanden laut Rückmeldung („Alles hat geklappt und wurde erkannt“): Installation, Kurztest, Dateizuordnung | keine   |
+| 2. Installation Linux   |                                                                                                                             |            |                                                                                                             |         |
+| 3. Tastatur             |                                                                                                                             |            |                                                                                                             |         |
+| 4. Screenreader         |                                                                                                                             |            |                                                                                                             |         |
+| 5. Referenzgerät        |                                                                                                                             |            |                                                                                                             |         |
