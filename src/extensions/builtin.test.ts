@@ -31,6 +31,7 @@ const MARKDOWN_BEFORE = [
   'tableKit',
   'table',
   'image',
+  'pdfReference',
   'rawBlock',
   'rawInline',
   'footnotes',
@@ -143,6 +144,7 @@ describe('editor features', () => {
       'tableRow',
       'table',
       'image',
+      'pdfReference',
       'rawBlock',
       'rawInline',
     ]);

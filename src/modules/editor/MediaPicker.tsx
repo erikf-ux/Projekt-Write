@@ -2,8 +2,9 @@
  * "Bild einfügen …" and "PDF-Verweis einfügen …" (section 12; ADR 0019,
  * decision 10): choose a medium of the library – or import a new one – and
  * insert it at the cursor. An image becomes `![Alt](pwmedia://<id>)`, a PDF
- * reference a link `[Text](pwmedia://<id>#page=N)`; with text selected,
- * the reference links that text.
+ * reference a card `[Text](pwmedia://<id>#page=N)` that can show pages of
+ * the PDF in the document (ADR 0031); with text selected, the reference
+ * takes that text.
  */
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { create } from 'zustand';
@@ -12,6 +13,7 @@ import { useLocale, useT } from '@/i18n';
 import { useMedia } from '@/modules/media/mediaStore';
 import { mediaUrl } from '@/modules/media/mediaUrl';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
+import { NO_PAGES, PagesFields, pagesAttributes } from './PdfReferenceDialog';
 import { getSession } from './session';
 
 /** Most media shown at once; the search narrows the rest. */
@@ -89,6 +91,7 @@ function Picker({ tab, mode }: { tab: string; mode: PickerMode }) {
   const [pageText, setPageText] = useState('');
   const [linkText, setLinkText] = useState('');
   const [touched, setTouched] = useState(false);
+  const [pages, setPages] = useState(NO_PAGES);
   const [selectionEmpty] = useState(() => getSession(tab)?.editor.state.selection.empty ?? true);
   const [importSeen, setImportSeen] = useState(lastImport);
   const listId = useId();
@@ -123,7 +126,8 @@ function Picker({ tab, mode }: { tab: string; mode: PickerMode }) {
   };
   const insert = () => {
     setTouched(true);
-    if (!current || pageInvalid) {
+    const shownPages = pagesAttributes(pages);
+    if (!current || pageInvalid || shownPages === null) {
       return;
     }
     const session = getSession(tab);
@@ -139,6 +143,7 @@ function Picker({ tab, mode }: { tab: string; mode: PickerMode }) {
         id: current.id,
         text: linkText.trim() || `${current.title}${pageLabel}`,
         page,
+        ...shownPages,
       },
     ]);
   };
@@ -274,6 +279,9 @@ function Picker({ tab, mode }: { tab: string; mode: PickerMode }) {
               </label>
             ) : null}
           </div>
+        ) : null}
+        {mode === 'pdf' ? (
+          <PagesFields choice={pages} onChange={setPages} touched={touched} disabled={false} />
         ) : null}
         <div className="flex flex-wrap justify-between gap-2">
           <button

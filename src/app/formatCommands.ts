@@ -10,6 +10,7 @@ import { activeDocument, useWorkspace } from '@/modules/documents/workspaceStore
 import { selectedImage, useImageDialog } from '@/modules/editor/ImageDialog';
 import { useLinkDialog } from '@/modules/editor/LinkDialog';
 import { useMediaPicker } from '@/modules/editor/MediaPicker';
+import { selectedPdfReference, usePdfReferenceDialog } from '@/modules/editor/PdfReferenceDialog';
 import { getSession } from '@/modules/editor/session';
 import { useLibrary } from '@/modules/library/libraryStore';
 
@@ -132,6 +133,23 @@ export function createFormatCommands(): CommandDefinition[] {
         const position = tab && richEditor() ? selectedImage(tab) : null;
         if (tab && position !== null) {
           useImageDialog.getState().open(tab, position);
+        }
+      },
+    },
+    // PDF references (ADR 0031): text, page and the pages shown in the document.
+    {
+      id: 'format.pdfReferenceEdit',
+      category: 'edit',
+      titleKey: 'editor.pdf.commandEdit',
+      isAvailable: () => {
+        const tab = useWorkspace.getState().active;
+        return richEditor() !== null && tab !== null && selectedPdfReference(tab) !== null;
+      },
+      run: () => {
+        const tab = useWorkspace.getState().active;
+        const position = tab && richEditor() ? selectedPdfReference(tab) : null;
+        if (tab && position !== null) {
+          usePdfReferenceDialog.getState().open(tab, position);
         }
       },
     },

@@ -9,6 +9,7 @@ import { registries } from '@/extensions/registries';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import { serializeMarkdown } from './markdown/adapter';
 import { markdownSchema, probeMarkdown, type ProbeIssue } from './markdown/probe';
+import { pdfReferencesFromLinks } from './schema/pdfReference';
 
 /** A text as the editor shows it after opening. */
 export type OpenedText =
@@ -36,11 +37,12 @@ const EMPTY_PWRITE: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }
 
 /**
  * The content of a `.pwrite` document as Rust hands it over (JSON of the
- * editor document), or null if it does not fit the schema.
+ * editor document), or null if it does not fit the schema. Links to media
+ * of files before version 3 become PDF references (ADR 0031).
  */
 export function pwriteContent(text: string): JSONContent | null {
   try {
-    const content = JSON.parse(text) as JSONContent;
+    const content = pdfReferencesFromLinks(JSON.parse(text) as JSONContent);
     markdownSchema().nodeFromJSON(content).check();
     return content;
   } catch {

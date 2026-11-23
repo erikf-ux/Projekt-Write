@@ -16,6 +16,7 @@ import { convertContent, needsConfirmation, type ConversionSource } from '@/modu
 import { panelElementId } from '@/modules/editor/DocumentEditor';
 import { getSession } from '@/modules/editor/session';
 import { useMedia } from '@/modules/media/mediaStore';
+import { preparePrintCopy } from '@/modules/media/pdfPages';
 import { useUi } from '@/modules/settings/uiStore';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
@@ -280,6 +281,11 @@ export async function printActive(asPdf: boolean): Promise<boolean> {
     editable.removeAttribute('contenteditable');
   }
   stripScreenMarks(copy);
+  // Shown PDF pages are drawn for print, references become links (ADR 0031).
+  if (copy.querySelector('.pw-pdf-page') !== null) {
+    useUi.getState().showNotice({ tone: 'info', key: 'editor.pdf.preparingPrint' });
+  }
+  await preparePrintCopy(copy);
   root.append(title, copy);
   window.document.body.append(root);
   const previousTitle = window.document.title;

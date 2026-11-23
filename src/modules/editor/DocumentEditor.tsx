@@ -28,6 +28,8 @@ import { parseMediaReference } from '@/modules/media/mediaUrl';
 import { useImageDialog } from './ImageDialog';
 import { useInternalLinkPicker } from './InternalLinkPicker';
 import { setImageEditor } from './schema/image';
+import { setPdfReferenceHost } from './schema/pdfReferenceView';
+import { pdfPageSource } from '@/modules/media/pdfPages';
 import { internalLinkTarget } from './schema/extensions';
 import { takePendingSelection } from '@/modules/documents/sessionTabs';
 import { getSession, openSession } from './session';
@@ -71,6 +73,39 @@ setImageEditor((position) => {
   if (tab && getSession(tab)?.editor.isEditable === true) {
     useImageDialog.getState().open(tab, position);
   }
+});
+
+// PDF references (ADR 0031): their cards read the media of the library,
+// open like links and draw shown pages with PDF.js.
+setPdfReferenceHost({
+  medium: (id) => {
+    const medium = mediaById(useMedia.getState(), id);
+    return medium
+      ? {
+          kind: medium.kind,
+          title: medium.title,
+          originalName: medium.originalName,
+          pageCount: medium.pageCount,
+        }
+      : null;
+  },
+  subscribe: (listener) =>
+    useMedia.subscribe((state, previous) => {
+      if (state.media !== previous.media || state.trash !== previous.trash) {
+        listener();
+      }
+    }),
+  open: (href) => {
+    void openLink(href);
+  },
+  pages: {
+    ...pdfPageSource,
+    pageCount: async (id) => {
+      const count = await pdfPageSource.pageCount(id);
+      void useMedia.getState().setPageCount(id, count);
+      return count;
+    },
+  },
 });
 
 /** Pasted or dropped files: imported into the library, then inserted. */
