@@ -15,11 +15,18 @@ import { activeDocument, conversionDetails, useWorkspace } from '@/modules/docum
 import { convertContent, needsConfirmation, type ConversionSource } from '@/modules/editor/convert';
 import { panelElementId } from '@/modules/editor/DocumentEditor';
 import { getSession } from '@/modules/editor/session';
+import { useLibrary } from '@/modules/library/libraryStore';
 import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
+import { useStructure } from '@/modules/structure/structureStore';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
+import type { PrintSettings } from '@/types/generated/PrintSettings';
+import type { PrintTemplate } from '@/types/generated/PrintTemplate';
+import { choosePrintTemplate } from './printChoice';
+import { layOutSheets } from './printLayout';
+import { pageCss, preselectedTemplate, supportsMarginBoxes, type PrintValues } from './printTemplate';
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
   translate(useLocale.getState().locale, key, params);
@@ -223,33 +230,156 @@ export async function exportLibrary(
 
 /** The container the print CSS shows (index.css). */
 export const PRINT_ROOT_ID = 'pw-print';
+/** The page rules of the template being printed. */
+export const PRINT_STYLE_ID = 'pw-print-page';
+
+/** Decoration classes: their wrappers are unwrapped, on other elements the class goes. */
+const SCREEN_MARK_CLASS = /^(?:pw-check|find-and-replace-result)/;
+/** Classes that only mark state on screen. */
+const SCREEN_STATE_CLASSES = [
+  'ProseMirror-selectednode',
+  'ProseMirror-focused',
+  'ProseMirror-hideselection',
+  'selectedCell',
+  // A part in another language keeps its `lang`, not its tint.
+  'pw-lang',
+];
+/** Attributes of the screen that the copy does not need. */
+const SCREEN_ATTRIBUTES = ['contenteditable', 'data-check-rule', 'draggable', 'spellcheck', 'tabindex'];
+
+/**
+ * Removes from the print copy what only the screen shows (F-52, ADR 0030):
+ * the underlines of the language check and its autocorrect flash, the hits
+ * of find and replace, the selected node or table cells, the gap cursor,
+ * the tint of language parts, and the attributes of the editor. A
+ * decoration's own wrapper (a `span` with nothing else) is unwrapped; on
+ * an element of the document (an inline node) only the class goes, the
+ * element stays.
+ */
+export function stripScreenMarks(copy: HTMLElement): void {
+  for (const cursor of copy.querySelectorAll('.ProseMirror-gapcursor')) {
+    cursor.remove();
+  }
+  for (const element of [copy, ...copy.querySelectorAll<HTMLElement>('[class]')]) {
+    const marks = [...element.classList].filter((name) => SCREEN_MARK_CLASS.test(name));
+    const wrapper =
+      marks.length > 0 &&
+      element !== copy &&
+      element.tagName === 'SPAN' &&
+      element.classList.length === marks.length &&
+      [...element.attributes].every((attribute) => ['class', 'data-check-rule'].includes(attribute.name));
+    if (wrapper) {
+      element.replaceWith(...element.childNodes);
+      continue;
+    }
+    element.classList.remove(...marks, ...SCREEN_STATE_CLASSES);
+    if (element.classList.length === 0) {
+      element.removeAttribute('class');
+    }
+  }
+  for (const element of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
+    for (const name of SCREEN_ATTRIBUTES) {
+      element.removeAttribute(name);
+    }
+  }
+  // The copy is no text field and no test target of the editor.
+  for (const name of ['role', 'aria-label', 'aria-multiline', 'aria-readonly', 'data-testid']) {
+    copy.removeAttribute(name);
+  }
+  copy.setAttribute('data-testid', 'print-copy');
+  copy.normalize();
+}
+
+/** The defaults of Rust (`PrintSettings::default`), until the settings are loaded. */
+export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
+  templates: [
+    {
+      id: 'standard',
+      name: 'Standard',
+      header: { left: '{title}', center: '', right: '{date}', line: true },
+      footer: { left: '', center: '{page} / {pages}', right: '', line: false },
+      fontSize: 9,
+      firstPage: true,
+      paper: 'a4',
+      margins: { top: 20, right: 20, bottom: 20, left: 20 },
+    },
+  ],
+  defaultTemplate: 'standard',
+  lastUsed: null,
+  author: '',
+};
+
+/** The print templates of the settings. */
+export function printSettings(): PrintSettings {
+  return useUi.getState().state?.settings.print ?? DEFAULT_PRINT_SETTINGS;
+}
+
+/** The values of the placeholders for the document being printed. */
+export async function printValues(document: {
+  id: string;
+  title: string;
+  external?: boolean;
+}): Promise<PrintValues> {
+  const locale = useLocale.getState().locale;
+  const now = new Date();
+  const library = useLibrary.getState().status;
+  let subnet = '';
+  if (document.external !== true && library?.state === 'open') {
+    if (!(document.id in useStructure.getState().byElement)) {
+      await useStructure
+        .getState()
+        .refreshDocument(document.id)
+        .catch(() => undefined);
+    }
+    const { byElement, subnets } = useStructure.getState();
+    const primary = byElement[document.id]?.subnetIds[0];
+    subnet = subnets.find((entry) => entry.id === primary)?.name ?? '';
+  }
+  return {
+    title: document.title,
+    date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(now),
+    time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(now),
+    library: document.external !== true && library?.state === 'open' ? library.library.name : '',
+    subnet,
+    author: printSettings().author,
+  };
+}
+
+/**
+ * The template to print with: with one template that one; with several
+ * the quick selection asks, the one used last preselected. `null`: the
+ * user cancelled. The choice is remembered for the next time.
+ */
+async function chooseTemplate(asPdf: boolean): Promise<PrintTemplate | null> {
+  const settings = printSettings();
+  const template =
+    settings.templates.length > 1 ? await choosePrintTemplate(asPdf, settings) : preselectedTemplate(settings);
+  if (template && settings.lastUsed !== template.id && useUi.getState().state) {
+    // Printing does not wait for the settings file.
+    void useUi.getState().update({ print: { ...settings, lastUsed: template.id } });
+  }
+  return template;
+}
 
 /**
  * "Drucken …" and "Als PDF exportieren …": the system dialog over print
  * CSS (section 21). A copy of the writing surface of the active document,
- * with its title, is the only thing printed.
+ * with its title, is the only thing printed, with the header and footer of
+ * a template (ADR 0030) instead of those of the browser.
  */
-/**
- * Removes from the print copy what only the screen shows: the hits of find
- * and replace (an open find bar, or a document opened from a search hit),
- * the selected image and the gap cursor.
- */
-export function stripScreenMarks(copy: HTMLElement): void {
-  for (const mark of copy.querySelectorAll(
-    '.find-and-replace-result, .find-and-replace-result-current, .pw-check, .pw-check-corrected',
-  )) {
-    mark.replaceWith(...mark.childNodes);
+export async function printActive(asPdf: boolean): Promise<boolean> {
+  if (!activeDocument(useWorkspace.getState())?.loaded) {
+    return false;
   }
-  for (const node of copy.querySelectorAll('.ProseMirror-selectednode')) {
-    node.classList.remove('ProseMirror-selectednode');
+  const template = await chooseTemplate(asPdf);
+  if (!template) {
+    return false;
   }
-  for (const cursor of copy.querySelectorAll('.ProseMirror-gapcursor')) {
-    cursor.remove();
-  }
-  copy.normalize();
+  return printWithTemplate(asPdf, template);
 }
 
-export async function printActive(asPdf: boolean): Promise<boolean> {
+/** Prints the active document with `template`, without asking. */
+export async function printWithTemplate(asPdf: boolean, template: PrintTemplate): Promise<boolean> {
   const workspace = useWorkspace.getState();
   const document = activeDocument(workspace);
   if (!document?.loaded) {
@@ -267,21 +397,44 @@ export async function printActive(asPdf: boolean): Promise<boolean> {
   if (asPdf) {
     useUi.getState().showNotice({ tone: 'info', key: 'export.pdfHint' });
   }
+  const values = await printValues(document);
   window.document.getElementById(PRINT_ROOT_ID)?.remove();
+  window.document.getElementById(PRINT_STYLE_ID)?.remove();
   const root = window.document.createElement('div');
   root.id = PRINT_ROOT_ID;
   root.setAttribute('data-testid', 'print-root');
+  root.setAttribute('data-template', template.id);
+  const flow = window.document.createElement('div');
+  flow.className = 'pw-print-flow';
   const title = window.document.createElement('p');
   title.className = 'pw-print-title';
   title.textContent = document.title;
   const copy = surface.cloneNode(true) as HTMLElement;
-  copy.removeAttribute('contenteditable');
-  for (const editable of copy.querySelectorAll('[contenteditable]')) {
-    editable.removeAttribute('contenteditable');
-  }
   stripScreenMarks(copy);
-  root.append(title, copy);
+  flow.append(title, copy);
+  root.append(flow);
+  const marginBoxes = supportsMarginBoxes();
+  const style = window.document.createElement('style');
+  style.id = PRINT_STYLE_ID;
+  style.textContent = pageCss(template, values, marginBoxes);
+  window.document.head.append(style);
   window.document.body.append(root);
+  const removeCopy = () => {
+    root.remove();
+    style.remove();
+  };
+  if (!marginBoxes) {
+    // WebKitGTK: the app makes the pages (printLayout.ts), measured off screen.
+    root.setAttribute('data-measuring', '');
+    try {
+      await layOutSheets(root, flow, copy, template, values);
+    } catch {
+      removeCopy();
+      return false;
+    } finally {
+      root.removeAttribute('data-measuring');
+    }
+  }
   const previousTitle = window.document.title;
   // The title of the window becomes the suggested name of a PDF.
   window.document.title = document.title;
@@ -297,7 +450,7 @@ export async function printActive(asPdf: boolean): Promise<boolean> {
     window.removeEventListener('pointerdown', cleanUp, true);
     window.document.documentElement.removeAttribute('data-printing');
     window.document.title = previousTitle;
-    root.remove();
+    removeCopy();
   };
   window.addEventListener('afterprint', cleanUp);
   try {

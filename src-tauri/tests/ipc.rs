@@ -728,6 +728,21 @@ fn default_ui_settings() -> Value {
             "autocorrectAsked": false,
             "defaultLanguage": null,
             "detect": true
+        },
+        "print": {
+            "templates": [{
+                "id": "standard",
+                "name": "Standard",
+                "header": { "left": "{title}", "center": "", "right": "{date}", "line": true },
+                "footer": { "left": "", "center": "{page} / {pages}", "right": "", "line": false },
+                "fontSize": 9,
+                "firstPage": true,
+                "paper": "a4",
+                "margins": { "top": 20, "right": 20, "bottom": 20, "left": 20 }
+            }],
+            "defaultTemplate": "standard",
+            "lastUsed": null,
+            "author": ""
         }
     })
 }
@@ -769,6 +784,9 @@ fn ui_settings_are_saved_and_used_after_a_restart() {
     settings["keybindings"] = json!({ "palette.show": ["Ctrl+K"], "focus.toggle": [] });
     settings["languageCheck"]["autocorrect"] = json!(true);
     settings["languageCheck"]["defaultLanguage"] = json!("de-CH");
+    settings["print"]["templates"][0]["footer"]["center"] = json!("Seite {Seite} von {Seiten}");
+    settings["print"]["lastUsed"] = json!("standard");
+    settings["print"]["author"] = json!("Anna Beispiel");
     let state = call(
         &app,
         "ui_update_settings",
@@ -842,6 +860,22 @@ fn ui_update_rejects_invalid_settings_uniformly() {
         (
             with("keybindings", json!({ "../evil": ["Ctrl+K"] })),
             "keybindings",
+        ),
+        (
+            with("print", {
+                let mut print = default_ui_settings()["print"].clone();
+                print["defaultTemplate"] = json!("geloescht");
+                print
+            }),
+            "print",
+        ),
+        (
+            with("print", {
+                let mut print = default_ui_settings()["print"].clone();
+                print["templates"][0]["header"]["left"] = json!("Zeile\nzwei");
+                print
+            }),
+            "print",
         ),
     ];
     for (request, field) in cases {

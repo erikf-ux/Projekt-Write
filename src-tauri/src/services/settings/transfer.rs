@@ -880,6 +880,7 @@ mod tests {
 
     use super::*;
     use crate::services::settings::app::AppSettingsStore;
+    use crate::services::settings::print::PrintTemplate;
     use crate::services::settings::ui::{LanguageSetting, SidebarSettings};
 
     struct Fixture {
@@ -968,6 +969,15 @@ mod tests {
             .keybindings
             .insert("palette.show".to_owned(), vec!["Ctrl+K".to_owned()]);
         settings.language_check.autocorrect = true;
+        // Print templates travel too (ADR 0030).
+        let mut letter = PrintTemplate::standard();
+        letter.id = "brief".to_owned();
+        letter.name = "Brief".to_owned();
+        letter.footer.center = "Seite {Seite} von {Seiten}".to_owned();
+        settings.print.templates.push(letter);
+        settings.print.default_template = "brief".to_owned();
+        settings.print.last_used = Some("brief".to_owned());
+        settings.print.author = "Anna Beispiel".to_owned();
         settings
     }
 
@@ -1047,6 +1057,7 @@ mod tests {
                 (SettingsArea::App, "keybindings"),
                 (SettingsArea::App, "language"),
                 (SettingsArea::App, "languageCheck"),
+                (SettingsArea::App, "print"),
                 (SettingsArea::App, "sidebar"),
                 (SettingsArea::App, "theme"),
                 (SettingsArea::App, "zoom"),
@@ -1054,7 +1065,9 @@ mod tests {
                 (SettingsArea::Library, "trash.retentionDays"),
             ]
         );
-        let zoom = &preview.changes[5];
+        assert_eq!(document["app"]["print"]["templates"][1]["name"], "Brief");
+        assert_eq!(document["app"]["print"]["lastUsed"], "brief");
+        let zoom = &preview.changes[6];
         assert_eq!(
             (zoom.before.clone(), zoom.after.clone()),
             (json!(1.0), json!(1.25))
@@ -1153,6 +1166,18 @@ mod tests {
                     "defaultLanguage": "Deutsch", "detect": true } }),
                 "app.languageCheck",
             ),
+            (
+                json!({ "print": { "templates": [], "defaultTemplate": "standard",
+                    "lastUsed": null, "author": "" } }),
+                "app.print",
+            ),
+            (
+                json!({ "print": {
+                    "templates": [serde_json::to_value(PrintTemplate::standard()).unwrap()],
+                    "defaultTemplate": "fehlt", "lastUsed": null, "author": "" } }),
+                "app.print",
+            ),
+            (json!({ "print": { "templates": "alle" } }), "app.print"),
         ] {
             let data = json!({ "format": FORMAT, "formatVersion": 1, "app": app });
             match parse(data.to_string().as_bytes()) {
@@ -1177,6 +1202,26 @@ mod tests {
                 other => panic!("{library}: {other:?}"),
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_file_without_print_templates_keeps_the_current_ones() {
+        // Files of Phase 13 and 14 have no `app.print`.
+        let fixture = fixture().await;
+        fixture.ui.update(changed_ui()).unwrap();
+        let data = json!({ "format": FORMAT, "formatVersion": 1, "app": { "zoom": 1.5 } });
+        let transfer = SettingsTransfer::default();
+        let preview = transfer
+            .preview(&fixture.target(false), data.to_string().as_bytes())
+            .await
+            .unwrap();
+        assert!(preview.changes.iter().all(|change| change.key != "print"));
+        let applied = transfer
+            .apply(&fixture.target(false), &preview.token)
+            .await
+            .unwrap();
+        assert_eq!(applied.ui.settings.print, changed_ui().print);
+        assert_eq!(applied.ui.settings.zoom, 1.5);
     }
 
     #[tokio::test]
