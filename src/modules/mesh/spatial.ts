@@ -140,7 +140,13 @@ export function nearest(
       const dx = node.x - from.x;
       const dy = node.y - from.y;
       const along =
-        direction === 'ArrowRight' ? dx : direction === 'ArrowLeft' ? -dx : direction === 'ArrowDown' ? dy : -dy;
+        direction === 'ArrowRight'
+          ? dx
+          : direction === 'ArrowLeft'
+            ? -dx
+            : direction === 'ArrowDown'
+              ? dy
+              : -dy;
       const across = direction === 'ArrowRight' || direction === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
       if (along <= 1 || (cone && across > along)) {
         continue;

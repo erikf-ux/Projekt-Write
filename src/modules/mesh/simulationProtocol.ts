@@ -21,8 +21,8 @@ export type ToSimulation =
 
 export interface FromSimulation {
   generation: number;
-  x: Float32Array;
-  y: Float32Array;
+  x: Float32Array<ArrayBuffer>;
+  y: Float32Array<ArrayBuffer>;
   alpha: number;
   settled: boolean;
 }

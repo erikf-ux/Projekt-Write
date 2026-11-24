@@ -331,7 +331,7 @@ describe('No foreign code (Phase 13)', () => {
     const list = $('[data-testid="advanced-extensions"]');
     await list.waitForDisplayed();
     // Rust (formats, engines, exporters) and the interface (editor, Mesh).
-    for (const id of ['pwrite', 'spelling', 'languagetool', 'pack', 'print', 'react-flow']) {
+    for (const id of ['pwrite', 'spelling', 'languagetool', 'pack', 'print', 'canvas']) {
       await list.$(`[data-extension="${id}"]`).waitForExist({ timeoutMsg: `${id} is not listed` });
     }
     // Nothing to install, switch on or remove: no controls in the list.

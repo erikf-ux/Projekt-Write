@@ -53,9 +53,11 @@ const LINE = 16;
 const PAGE = 400;
 
 /**
- * The zoom factor of one wheel event. A pinch (ctrlKey) brings small
- * pixel steps, so it counts ten times as much as a scroll; one notch of a
- * mouse wheel (about 100 px) zooms by about 20 %.
+ * The zoom factor of one wheel event. Chromium turns a touchpad pinch
+ * into `ctrlKey` wheel events whose scale is exp(-deltaY / 100), so a
+ * pinch follows the fingers; React Flow took a tenth of that outside
+ * macOS (ADR 0029). One notch of a mouse wheel (about 100 px) zooms by
+ * about 20 %.
  */
 export function wheelFactor(event: WheelLike): number {
   const unit = event.deltaMode === 1 ? LINE : event.deltaMode === 2 ? PAGE : 1;
@@ -100,9 +102,7 @@ export function fitView(bounds: Bounds | null, width: number, height: number, pa
   }
   const w = Math.max(bounds.x1 - bounds.x0, 1);
   const h = Math.max(bounds.y1 - bounds.y0, 1);
-  const k = clampZoom(
-    Math.min((width - 2 * padding) / w, (height - 2 * padding) / h, 1.5),
-  );
+  const k = clampZoom(Math.min((width - 2 * padding) / w, (height - 2 * padding) / h, 1.5));
   const cx = (bounds.x0 + bounds.x1) / 2;
   const cy = (bounds.y0 + bounds.y1) / 2;
   return { k, x: width / 2 - cx * k, y: height / 2 - cy * k };

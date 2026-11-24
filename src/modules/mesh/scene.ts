@@ -9,7 +9,6 @@
  * physics stops when the layout is settled.
  */
 import { colorValue } from '@/modules/structure/tree';
-import type { MeshGraph } from '@/types/generated/MeshGraph';
 import type { MeshPosition } from '@/types/generated/MeshPosition';
 import { draw, type DrawStats, type Hull, type Palette } from './draw';
 import { emphasis, type Emphasis } from './highlight';
@@ -55,7 +54,14 @@ function cssVar(element: Element, value: string): string {
 
 /** A stored place of a node as text, to see whether it changed. */
 function storedKey(node: { x: number | null; y: number | null; pinned: boolean }): string {
-  return node.x === null || node.y === null ? '' : `${String(node.x)},${String(node.y)},${String(node.pinned)}`;
+  return node.x === null || node.y === null
+    ? ''
+    : `${String(node.x)},${String(node.y)},${String(node.pinned)}`;
+}
+
+/** Rounded to a tenth: what is stored. */
+function tenth(value: number): number {
+  return Math.round(value * 10) / 10;
 }
 
 function reducedMotion(): boolean {
@@ -76,14 +82,24 @@ export class MeshScene {
   /** The user zoomed or panned: the view is never fitted on its own again. */
   private userMoved = false;
   private animation: { from: View; to: View; start: number } | null = null;
-  private graph: MeshGraph | null = null;
   network: Network | null = null;
   x = new Float32Array(0);
   y = new Float32Array(0);
   private pinned = new Uint8Array(0);
+  /**
+   * What the scene knows to be stored for each node (the last answer, plus
+   * what it saved since): a stored place that differs from it was changed
+   * elsewhere (undo, another window) and wins over the live one.
+   */
   private stored = new Map<string, string>();
   private colors: string[] = [];
-  private palette: Palette = { text: '#000', muted: '#666', accent: '#25e', surface: '#fff', font: '11px sans-serif' };
+  private palette: Palette = {
+    text: '#000',
+    muted: '#666',
+    accent: '#25e',
+    surface: '#fff',
+    font: '11px sans-serif',
+  };
   private readonly grid = new NodeGrid();
   private gridDirty = true;
   private selected = new Set<number>();
@@ -142,7 +158,7 @@ export class MeshScene {
   update(): void {
     const props = this.props();
     if (props.network !== this.network) {
-      this.setNetwork(props.graph, props.network);
+      this.setNetwork(props.network);
     }
     const network = this.network;
     if (!network) {
@@ -156,7 +172,8 @@ export class MeshScene {
       }
     }
     this.selected = selected;
-    this.selectedLine = props.selectedEdge === null ? null : (network.lineIndex.get(props.selectedEdge) ?? null);
+    this.selectedLine =
+      props.selectedEdge === null ? null : (network.lineIndex.get(props.selectedEdge) ?? null);
     this.emphasisDirty = true;
     this.invalidate();
   }
@@ -214,7 +231,7 @@ export class MeshScene {
 
   // --- Network and physics ----------------------------------------------
 
-  private setNetwork(graph: MeshGraph, network: Network): void {
+  private setNetwork(network: Network): void {
     const first = this.network === null;
     const live = new Map<string, [number, number]>();
     this.network?.nodes.forEach((node, i) => {
@@ -228,7 +245,7 @@ export class MeshScene {
     const pinned = new Uint8Array(count);
     let fresh = 0;
     let moved = false;
-    network.nodes.forEach((node, i) => {
+    for (const [i, node] of network.nodes.entries()) {
       pinned[i] = node.pinned ? 1 : 0;
       const key = storedKey(node);
       const before = live.get(node.id);
@@ -246,16 +263,16 @@ export class MeshScene {
       } else {
         fresh += 1;
       }
-    });
+    }
     this.placeFresh(network, x, y, placed);
     const sameNodes =
-      !first &&
-      network.nodes.length === live.size &&
-      network.nodes.every((node) => live.has(node.id));
+      !first && network.nodes.length === live.size && network.nodes.every((node) => live.has(node.id));
     const sameLines =
       network.lines.length === oldLines.size && network.lines.every((line) => oldLines.has(line.id));
     const pinsChanged = network.nodes.some(
-      (node, i) => (this.network?.index.get(node.id) ?? -1) >= 0 && (this.pinned[this.network?.index.get(node.id) ?? 0] === 1) !== (pinned[i] === 1),
+      (node, i) =>
+        (this.network?.index.get(node.id) ?? -1) >= 0 &&
+        (this.pinned[this.network?.index.get(node.id) ?? 0] === 1) !== (pinned[i] === 1),
     );
     let alpha: number;
     if (first) {
@@ -272,7 +289,6 @@ export class MeshScene {
     if (!this.settled) {
       alpha = Math.max(alpha, this.alpha);
     }
-    this.graph = graph;
     this.network = network;
     this.x = x;
     this.y = y;
@@ -406,18 +422,35 @@ export class MeshScene {
     }
     const changed: MeshPosition[] = [];
     network.nodes.forEach((node, i) => {
-      const x = Math.round((this.x[i] ?? 0) * 10) / 10;
-      const y = Math.round((this.y[i] ?? 0) * 10) / 10;
-      if (node.x === null || node.y === null || Math.abs(node.x - x) > 0.5 || Math.abs(node.y - y) > 0.5) {
-        changed.push({ nodeId: node.id, x, y, pinned: this.pinned[i] === 1 });
+      const x = tenth(this.x[i] ?? 0);
+      const y = tenth(this.y[i] ?? 0);
+      const pinned = this.pinned[i] === 1;
+      const known = (this.stored.get(node.id) ?? '').split(',');
+      const kx = Number(known[0]);
+      const ky = Number(known[1]);
+      if (
+        known.length < 3 ||
+        Math.abs(kx - x) > 0.5 ||
+        Math.abs(ky - y) > 0.5 ||
+        (known[2] === 'true') !== pinned
+      ) {
+        changed.push({ nodeId: node.id, x, y, pinned });
       }
     });
     return changed;
   }
 
+  /** Notes positions as saved (they will come back like this). */
+  private remember(positions: readonly MeshPosition[]): void {
+    for (const position of positions) {
+      this.stored.set(position.nodeId, storedKey(position));
+    }
+  }
+
   private saveSettled(): void {
     const changed = this.changedPositions();
     if (changed.length > 0) {
+      this.remember(changed);
       this.props().onSettled(changed);
     }
   }
@@ -629,7 +662,8 @@ export class MeshScene {
       selectedLine: this.selectedLine,
       memberships: props.memberships,
       hulls: this.hulls(),
-      connecting: this.connectTo && this.press.mode === 'node' ? { from: this.press.index, ...this.connectTo } : null,
+      connecting:
+        this.connectTo && this.press.mode === 'node' ? { from: this.press.index, ...this.connectTo } : null,
       palette: this.palette,
       label: (i) => {
         const node = network.nodes[i];
@@ -776,7 +810,12 @@ export class MeshScene {
     const slack = Math.max(3 / this.view.k, 0);
     // Tiny nodes far out: at least their drawn size counts.
     const minimum = 1.6 / this.view.k;
-    return this.grid.nodeAt(world.x, world.y, Math.max(slack, minimum), skip === undefined ? undefined : (i) => i === skip);
+    return this.grid.nodeAt(
+      world.x,
+      world.y,
+      Math.max(slack, minimum),
+      skip === undefined ? undefined : (i) => i === skip,
+    );
   }
 
   private lineAtScreen(sx: number, sy: number): number | null {
@@ -815,11 +854,16 @@ export class MeshScene {
     const canvas = this.canvas;
     // Never passive: every wheel on the canvas is ours, also at the zoom
     // limits, so the webview does not zoom the page (ADR 0029).
-    on(canvas, 'wheel', (event) => {
-      event.preventDefault();
-      const p = this.point(event);
-      this.setView(zoomAt(this.view, wheelFactor(event), p.x, p.y), true);
-    }, { passive: false });
+    on(
+      canvas,
+      'wheel',
+      (event) => {
+        event.preventDefault();
+        const p = this.point(event);
+        this.setView(zoomAt(this.view, wheelFactor(event), p.x, p.y), true);
+      },
+      { passive: false },
+    );
     on(canvas, 'pointerdown', (event) => {
       this.onPointerDown(event);
     });
@@ -882,9 +926,14 @@ export class MeshScene {
         jump(event);
       });
       on(minimap, 'pointermove', jump);
-      on(minimap, 'wheel', (event) => {
-        event.preventDefault();
-      }, { passive: false });
+      on(
+        minimap,
+        'wheel',
+        (event) => {
+          event.preventDefault();
+        },
+        { passive: false },
+      );
     }
     // The theme lives in CSS variables on the root: read them again when
     // it changes.
@@ -892,7 +941,10 @@ export class MeshScene {
       const observer = new MutationObserver(() => {
         this.readPalette();
       });
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'data-theme'],
+      });
       this.cleanup.push(() => {
         observer.disconnect();
       });
@@ -901,7 +953,11 @@ export class MeshScene {
 
   private cancelPress(): void {
     if (this.press.mode === 'node' && this.press.moved && !this.press.alt) {
-      this.client.post({ type: 'release', index: this.press.index, pin: this.pinned[this.press.index] === 1 });
+      this.client.post({
+        type: 'release',
+        index: this.press.index,
+        pin: this.pinned[this.press.index] === 1,
+      });
     }
     this.press = { mode: 'none' };
     this.connectTo = null;
@@ -925,7 +981,13 @@ export class MeshScene {
       const [first, second] = [...this.pointers.entries()];
       if (first && second) {
         this.cancelPress();
-        this.press = { mode: 'pinch', view: this.view, a: first[1], b: second[1], ids: [first[0], second[0]] };
+        this.press = {
+          mode: 'pinch',
+          view: this.view,
+          a: first[1],
+          b: second[1],
+          ids: [first[0], second[0]],
+        };
       }
       return;
     }
@@ -969,7 +1031,10 @@ export class MeshScene {
         }
         press.moved = true;
         this.canvas.style.cursor = 'grabbing';
-        this.setView({ k: press.view.k, x: press.view.x + p.x - press.sx, y: press.view.y + p.y - press.sy }, true);
+        this.setView(
+          { k: press.view.k, x: press.view.x + p.x - press.sx, y: press.view.y + p.y - press.sy },
+          true,
+        );
         return;
       }
       case 'node': {
@@ -1070,11 +1135,20 @@ export class MeshScene {
     }
     this.pinned[press.index] = 1;
     this.client.post({ type: 'release', index: press.index, pin: true });
-    const x = Math.round((this.x[press.index] ?? 0) * 10) / 10;
-    const y = Math.round((this.y[press.index] ?? 0) * 10) / 10;
+    const moved = [
+      {
+        nodeId: node.id,
+        x: tenth(this.x[press.index] ?? 0),
+        y: tenth(this.y[press.index] ?? 0),
+        pinned: true,
+      },
+    ];
+    this.remember(moved);
     props.onMoved(
-      [{ nodeId: node.id, x, y, pinned: true }],
-      node.x === null || node.y === null ? [] : [{ nodeId: node.id, x: node.x, y: node.y, pinned: node.pinned }],
+      moved,
+      node.x === null || node.y === null
+        ? []
+        : [{ nodeId: node.id, x: node.x, y: node.y, pinned: node.pinned }],
     );
   }
 

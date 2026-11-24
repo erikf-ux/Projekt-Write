@@ -1,78 +1,40 @@
 /**
- * The Mesh as a main view in its own tab (section 11, 15): views,
- * breadcrumb, and the keyboard (section 6: "Alle Funktionen per Tastatur").
+ * The Mesh as a main view in its own tab (section 11, 15, ADR 0029): one
+ * network, a toolbar (find, subnet, tag, filters), the canvas, a panel
+ * with the selected node and its neighbours (the accessible way through
+ * the network: real buttons, read by screen readers), a live region and
+ * the keyboard (section 6: "Alle Funktionen per Tastatur").
  *
  * Keys on the canvas: arrows move the selection to the nearest node in
- * that direction, Enter opens (documents, media) or shows a subnet, Space
- * opens or closes a cluster in place, F shows the Focus View, C starts a
- * connection (choose the other end, Enter), E selects the next connection
- * of the node, Entf removes a selected confirmed connection, Backspace or
- * Escape goes back, + and - zoom, 0 fits, Ctrl+Z undoes.
+ * that direction, Enter opens (a subnet: highlights it), F highlights the
+ * node with its neighbours, P pins or releases it, C starts a connection
+ * (choose the other end, Enter), E selects the next line of the node,
+ * Entf removes a selected confirmed connection, Escape clears connecting,
+ * focus and selection in that order, + and - zoom, 0 shows everything, L
+ * arranges anew (Shift: pinned nodes too), Ctrl+Z undoes, Shift+F10 or
+ * the context menu key opens the menu. Focusing never changes the zoom;
+ * the view only pans to what was chosen.
  */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { type MessageKey, useT } from '@/i18n';
 import { ContextMenu, type ContextMenuItem, type ContextMenuState } from '@/components/ContextMenu';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { useStructure } from '@/modules/structure/structureStore';
-import type { MeshEdge } from '@/types/generated/MeshEdge';
+import { registries } from '@/extensions/registries';
 import type { MeshNode } from '@/types/generated/MeshNode';
 import type { MeshPosition } from '@/types/generated/MeshPosition';
-import { UNASSIGNED, useMesh } from './meshStore';
+import { hasFocus } from './highlight';
+import { useMesh } from './meshStore';
+import { buildNetwork, inSubnet, type Line } from './network';
+import { MESH_RENDERER, type MeshCanvasControl } from './renderer';
+import { nearest } from './spatial';
 import { SuggestionsPanel } from './SuggestionsPanel';
 import { useSuggestions } from './suggestionStore';
-import { MESH_RENDERER, type MeshCanvasControl } from './renderer';
-import { registries } from '@/extensions/registries';
 
-type Direction = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight';
-
-/** The nearest node in a direction, weighting the cross distance double. */
-export function nearest(
-  from: { x: number; y: number },
-  direction: Direction,
-  candidates: readonly { id: string; x: number; y: number }[],
-): string | null {
-  // First within 45 degrees of the arrow; only if none is there, anywhere
-  // on that side.
-  for (const cone of [true, false]) {
-    const found = nearestOnSide(from, direction, candidates, cone);
-    if (found) {
-      return found;
-    }
-  }
-  return null;
-}
-
-function nearestOnSide(
-  from: { x: number; y: number },
-  direction: Direction,
-  candidates: readonly { id: string; x: number; y: number }[],
-  cone: boolean,
-): string | null {
-  let best: string | null = null;
-  let bestScore = Infinity;
-  for (const node of candidates) {
-    const dx = node.x - from.x;
-    const dy = node.y - from.y;
-    const along =
-      direction === 'ArrowRight'
-        ? dx
-        : direction === 'ArrowLeft'
-          ? -dx
-          : direction === 'ArrowDown'
-            ? dy
-            : -dy;
-    const across = direction === 'ArrowRight' || direction === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
-    if (along <= 1 || (cone && across > along)) {
-      continue;
-    }
-    const score = along + across * 2;
-    if (score < bestScore) {
-      bestScore = score;
-      best = node.id;
-    }
-  }
-  return best;
-}
+/** Neighbours listed in the panel at most. */
+const NEIGHBOURS_SHOWN = 50;
+/** Hits of "Knoten finden" at most. */
+const FIND_HITS = 12;
 
 export function MeshPanel({ hidden }: { hidden: boolean }) {
   // The renderer comes from the registry (ADR 0027); the entry and its
@@ -80,12 +42,13 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
   const MeshCanvas = registries.meshRenderers.require(MESH_RENDERER).component;
   const t = useT();
   const mesh = useMesh();
-  const { graph, place, selected, selectedEdge } = mesh;
-  const control = useRef<MeshCanvasControl | null>(null);
+  const { graph, selected, selectedEdge, focus, filter, memberships } = mesh;
+  const [control, setControl] = useState<MeshCanvasControl | null>(null);
   const [connectFrom, setConnectFrom] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
-  const [highlightTag, setHighlightTag] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [hit, setHit] = useState(0);
   const tags = useStructure((state) => state.tags);
   const suggestionsOpen = useSuggestions((state) => state.open);
   const toggleSuggestions = useSuggestions((state) => state.toggle);
@@ -104,60 +67,157 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
       void useStructure.getState().load();
     }
   }, [hidden]);
+  // L and Shift+L (also from the command palette) ask the canvas.
+  const layoutRequest = mesh.layoutRequest;
+  useEffect(() => {
+    if (layoutRequest > 0) {
+      control?.relayout();
+    }
+    // Only a new request lays out; a new control alone does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutRequest]);
 
-  const titleOf = useCallback(
-    (node: MeshNode) =>
-      node.kind === 'unassigned' ? t('mesh.unassigned') : node.title || t('document.untitled'),
-    [t],
+  const network = useMemo(() => (graph ? buildNetwork(graph, filter) : null), [graph, filter]);
+
+  const titleOf = useCallback((node: MeshNode) => node.title || t('document.untitled'), [t]);
+
+  const byId = useCallback(
+    (id: string | null | undefined): MeshNode | undefined => {
+      if (!id || !network) {
+        return undefined;
+      }
+      const index = network.index.get(id);
+      return index === undefined ? undefined : network.nodes[index];
+    },
+    [network],
   );
 
-  const byId = useMemo(() => new Map((graph?.nodes ?? []).map((node) => [node.id, node])), [graph]);
+  const neighboursOf = useCallback(
+    (id: string): MeshNode[] => {
+      const index = network?.index.get(id);
+      if (!network || index === undefined) {
+        return [];
+      }
+      return (network.neighbours[index] ?? [])
+        .map((other) => network.nodes[other])
+        .filter((node): node is MeshNode => node !== undefined)
+        .sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+    },
+    [network, titleOf],
+  );
 
-  const open = useCallback((node: MeshNode) => {
-    if (node.kind === 'document') {
-      void useWorkspace.getState().openDocument(node.id);
-    } else if (node.kind === 'media') {
-      useWorkspace.getState().openMedia(node.id);
-    } else if (node.kind === 'subnet') {
-      void useMesh.getState().show({ view: 'subnet', scopeId: node.id });
-    } else {
-      void useMesh.getState().toggle(UNASSIGNED);
-    }
-  }, []);
-
-  const announce = useCallback(
-    (id: string | null) => {
-      const node = id ? byId.get(id) : undefined;
+  const announceNode = useCallback(
+    (node: MeshNode | undefined) => {
       setAnnouncement(
-        node ? t(`mesh.announce.${node.kind}` as MessageKey, { name: titleOf(node), count: node.count }) : '',
+        node
+          ? t(`mesh.announce.${node.kind}` as MessageKey, {
+              name: titleOf(node),
+              count: node.count,
+              neighbours: neighboursOf(node.id).length,
+            })
+          : '',
       );
     },
-    [byId, t, titleOf],
+    [neighboursOf, t, titleOf],
   );
 
   const selectOne = useCallback(
     (id: string | null) => {
       useMesh.getState().select(id ? [id] : []);
-      announce(id);
+      announceNode(byId(id));
       if (id) {
-        control.current?.centerOn(id);
+        control?.centerOn(id);
       }
     },
-    [announce],
+    [announceNode, byId, control],
   );
 
-  const onMoved = useCallback((positions: MeshPosition[], before: MeshPosition[]) => {
-    void useMesh.getState().savePositions(positions, before);
+  const focusSubnet = useCallback(
+    (id: string | null) => {
+      useMesh.getState().setFocus({ subnet: id });
+      const subnet = byId(id);
+      const index = id ? network?.index.get(id) : undefined;
+      if (subnet && network && index !== undefined) {
+        const members = [...inSubnet(network, index)].map((i) => network.nodes[i]?.id ?? '');
+        control?.showNodes(members);
+        setAnnouncement(t('mesh.subnetAnnounce', { name: titleOf(subnet), count: subnet.count }));
+      }
+    },
+    [byId, control, network, t, titleOf],
+  );
+
+  const toggleNodeFocus = useCallback(
+    (node: MeshNode) => {
+      const state = useMesh.getState();
+      if (state.focus.node === node.id) {
+        state.setFocus({ node: null });
+        setAnnouncement(t('mesh.focusCleared'));
+        return;
+      }
+      state.setFocus({ node: node.id });
+      control?.centerOn(node.id);
+      setAnnouncement(t('mesh.focusAnnounce', { name: titleOf(node) }));
+    },
+    [control, t, titleOf],
+  );
+
+  const open = useCallback(
+    (node: MeshNode) => {
+      if (node.kind === 'document') {
+        void useWorkspace.getState().openDocument(node.id);
+      } else if (node.kind === 'media') {
+        useWorkspace.getState().openMedia(node.id);
+      } else {
+        focusSubnet(node.id);
+      }
+    },
+    [focusSubnet],
+  );
+
+  const setPinned = useCallback(
+    (node: MeshNode, pinned: boolean) => {
+      const spot = control?.positions().find((position) => position.id === node.id);
+      if (!spot) {
+        return;
+      }
+      const before: MeshPosition[] =
+        node.x === null || node.y === null
+          ? []
+          : [{ nodeId: node.id, x: node.x, y: node.y, pinned: node.pinned }];
+      void useMesh
+        .getState()
+        .savePositions(
+          [{ nodeId: node.id, x: Math.round(spot.x * 10) / 10, y: Math.round(spot.y * 10) / 10, pinned }],
+          before,
+        );
+      setAnnouncement(t(pinned ? 'mesh.pinnedDone' : 'mesh.unpinnedDone'));
+    },
+    [control, t],
+  );
+
+  const startConnect = useCallback(
+    (id: string) => {
+      setConnectFrom(id);
+      setAnnouncement(t('mesh.connectStart'));
+    },
+    [t],
+  );
+
+  const connect = useCallback((a: string, b: string) => {
+    setConnectFrom(null);
+    void useMesh.getState().connect(a, b);
   }, []);
 
-  const onConnect = useCallback((a: string, b: string) => {
-    void useMesh.getState().connect(a, b);
+  const unassign = useCallback((elementId: string, subnetId: string) => {
+    void useStructure
+      .getState()
+      .unassign(elementId, subnetId)
+      .then(() => useMesh.getState().load());
   }, []);
 
   const nodeMenu = useCallback(
     (node: MeshNode, x: number, y: number) => {
       const items: ContextMenuItem[] = [];
-      const name = titleOf(node);
       if (node.kind === 'document' || node.kind === 'media') {
         items.push({
           id: 'open',
@@ -166,103 +226,106 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
             open(node);
           },
         });
-      }
-      if (node.kind === 'subnet') {
+      } else {
         items.push({
           id: 'subnet',
-          label: t('mesh.menu.subnetView'),
-          onSelect: () => void useMesh.getState().show({ view: 'subnet', scopeId: node.id }),
-        });
-      }
-      if (node.kind === 'subnet' || node.kind === 'unassigned') {
-        items.push({
-          id: 'toggle',
-          label: node.open ? t('mesh.collapse', { name }) : t('mesh.expand', { name }),
-          onSelect: () => void useMesh.getState().toggle(node.id),
-        });
-      }
-      if (node.kind !== 'unassigned') {
-        items.push(
-          {
-            id: 'focus',
-            label: t('mesh.menu.focus'),
-            onSelect: () => void useMesh.getState().show({ view: 'focus', scopeId: node.id }),
-          },
-          {
-            id: 'connect',
-            label: t('mesh.menu.connect'),
-            onSelect: () => {
-              setConnectFrom(node.id);
-              setAnnouncement(t('mesh.connectStart'));
-            },
-          },
-        );
-      }
-      // Section 15: "Das Entfernen aus einem Subnetz läuft über das Kontextmenü."
-      const hull = node.parentId ? byId.get(node.parentId) : undefined;
-      if ((node.kind === 'document' || node.kind === 'media') && hull?.kind === 'subnet') {
-        items.push({
-          id: 'unassign',
-          label: t('mesh.menu.unassign', { name: titleOf(hull) }),
+          label: t('mesh.menu.focusSubnet'),
           onSelect: () => {
-            void useStructure
-              .getState()
-              .unassign(node.id, hull.id)
-              .then(() => useMesh.getState().load());
+            focusSubnet(node.id);
           },
         });
+      }
+      items.push(
+        {
+          id: 'focus',
+          label: useMesh.getState().focus.node === node.id ? t('mesh.menu.focusOff') : t('mesh.menu.focus'),
+          onSelect: () => {
+            toggleNodeFocus(node);
+          },
+        },
+        {
+          id: 'connect',
+          label: t('mesh.menu.connect'),
+          onSelect: () => {
+            startConnect(node.id);
+          },
+        },
+        {
+          id: 'pin',
+          label: node.pinned ? t('mesh.menu.unpin') : t('mesh.menu.pin'),
+          onSelect: () => {
+            setPinned(node, !node.pinned);
+          },
+        },
+      );
+      // Section 15: "Das Entfernen aus einem Subnetz läuft über das Kontextmenü."
+      if (node.kind !== 'subnet') {
+        for (const subnetId of node.subnetIds) {
+          const subnet = byId(subnetId);
+          if (subnet) {
+            items.push({
+              id: `unassign:${subnetId}`,
+              label: t('mesh.menu.unassign', { name: titleOf(subnet) }),
+              onSelect: () => {
+                unassign(node.id, subnetId);
+              },
+            });
+          }
+        }
       }
       setMenu({ x, y, items, label: t('mesh.menu.label') });
     },
-    [byId, open, t, titleOf],
+    [byId, focusSubnet, open, setPinned, startConnect, t, titleOf, toggleNodeFocus, unassign],
   );
 
   const edgeMenu = useCallback(
-    (edge: MeshEdge, x: number, y: number) => {
+    (line: Line, x: number, y: number) => {
+      if (!network) {
+        return;
+      }
       const items: ContextMenuItem[] = [];
-      const connection = edge.connectionId;
+      const source = network.nodes[line.source];
+      const target = network.nodes[line.target];
+      const connection = line.connectionId;
       if (connection) {
         items.push({
           id: 'remove',
           label: t('mesh.menu.remove'),
           onSelect: () => void useMesh.getState().disconnect(connection),
         });
-      } else {
-        // Derived: changed at its source, not in the Mesh (section 15).
-        const ends = [byId.get(edge.source), byId.get(edge.target)];
-        const element = ends.find((end) => end?.kind === 'document' || end?.kind === 'media');
-        if (element) {
-          items.push({
-            id: 'source',
-            label: t('mesh.menu.openSource', { name: titleOf(element) }),
-            onSelect: () => {
-              open(element);
-            },
-          });
-        }
-        const cluster = ends.find(
-          (end) => end && !end.open && (end.kind === 'subnet' || end.kind === 'unassigned'),
-        );
-        if (cluster) {
-          items.push({
-            id: 'expand',
-            label: t('mesh.expand', { name: titleOf(cluster) }),
-            onSelect: () => void useMesh.getState().toggle(cluster.id),
-          });
-        }
+      } else if (line.kind === 'membership' && source && target && source.kind !== 'subnet') {
+        // Derived from the assignment: changed there (section 15).
+        items.push({
+          id: 'unassign',
+          label: t('mesh.menu.unassign', { name: titleOf(target) }),
+          onSelect: () => {
+            unassign(source.id, target.id);
+          },
+        });
+      } else if (source && source.kind !== 'subnet') {
+        // A reference: changed in the text it comes from.
+        items.push({
+          id: 'source',
+          label: t('mesh.menu.openSource', { name: titleOf(source) }),
+          onSelect: () => {
+            open(source);
+          },
+        });
       }
       if (items.length > 0) {
         setMenu({ x, y, items, label: t('mesh.menu.label') });
       }
     },
-    [byId, open, t, titleOf],
+    [network, open, t, titleOf, unassign],
   );
 
+  const current = selected[0] ?? null;
+  const currentNode = byId(current);
+
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!graph) {
+    if (!network || event.target !== event.currentTarget) {
       return;
     }
-    const current = selected[0] ?? null;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       void mesh.undo();
@@ -271,12 +334,12 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault();
       const box = event.currentTarget.getBoundingClientRect();
-      const edge = graph.edges.find((candidate) => candidate.id === selectedEdge);
-      const node = current ? byId.get(current) : undefined;
-      if (edge) {
-        edgeMenu(edge, box.left + box.width / 2, box.top + box.height / 2);
-      } else if (node) {
-        nodeMenu(node, box.left + box.width / 2, box.top + box.height / 2);
+      const lineIndex = selectedEdge === null ? undefined : network.lineIndex.get(selectedEdge);
+      const line = lineIndex === undefined ? undefined : network.lines[lineIndex];
+      if (line) {
+        edgeMenu(line, box.left + box.width / 2, box.top + box.height / 2);
+      } else if (currentNode) {
+        nodeMenu(currentNode, box.left + box.width / 2, box.top + box.height / 2);
       }
       return;
     }
@@ -289,22 +352,17 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
       case 'ArrowLeft':
       case 'ArrowRight': {
         event.preventDefault();
-        const drawn = control.current?.positions() ?? [];
-        const centers = drawn.map((node) => ({
-          id: node.id,
-          x: node.x + node.width / 2,
-          y: node.y + node.height / 2,
-        }));
+        const drawn = control?.positions() ?? [];
         if (!current) {
-          selectOne(graph.nodes[0]?.id ?? null);
+          selectOne(network.nodes[0]?.id ?? null);
           return;
         }
-        const from = centers.find((node) => node.id === current);
+        const from = drawn.find((node) => node.id === current);
         const next = from
           ? nearest(
               from,
               event.key,
-              centers.filter((node) => node.id !== current),
+              drawn.filter((node) => node.id !== current),
             )
           : null;
         if (next) {
@@ -315,69 +373,68 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
       case 'Enter': {
         event.preventDefault();
         if (connectFrom && current && current !== connectFrom) {
-          void mesh.connect(connectFrom, current);
-          setConnectFrom(null);
+          connect(connectFrom, current);
           return;
         }
-        const node = current ? byId.get(current) : undefined;
-        if (node) {
-          open(node);
-        }
-        return;
-      }
-      case ' ': {
-        const node = current ? byId.get(current) : undefined;
-        if (node && (node.kind === 'subnet' || node.kind === 'unassigned')) {
-          event.preventDefault();
-          void mesh.toggle(node.id);
+        if (currentNode) {
+          open(currentNode);
         }
         return;
       }
       case 'f':
-      case 'F': {
-        const node = current ? byId.get(current) : undefined;
-        if (node && node.kind !== 'unassigned') {
+      case 'F':
+        if (currentNode) {
           event.preventDefault();
-          void mesh.show({ view: 'focus', scopeId: node.id });
+          toggleNodeFocus(currentNode);
         }
         return;
-      }
+      case 'p':
+      case 'P':
+        if (currentNode) {
+          event.preventDefault();
+          setPinned(currentNode, !currentNode.pinned);
+        }
+        return;
       case 'c':
-      case 'C': {
-        if (current && byId.get(current)?.kind !== 'unassigned') {
+      case 'C':
+        if (current) {
           event.preventDefault();
-          setConnectFrom(current);
-          setAnnouncement(t('mesh.connectStart'));
+          startConnect(current);
         }
         return;
-      }
       case 'e':
       case 'E': {
-        if (!current) {
+        const index = current ? network.index.get(current) : undefined;
+        if (index === undefined) {
           return;
         }
         event.preventDefault();
-        const touching = graph.edges.filter((edge) => edge.source === current || edge.target === current);
+        const touching = (network.linesOf[index] ?? [])
+          .map((i) => network.lines[i])
+          .filter((line): line is Line => line !== undefined && (memberships || line.kind !== 'membership'));
         if (touching.length === 0) {
           return;
         }
-        const index = touching.findIndex((edge) => edge.id === selectedEdge);
-        const edge = touching[(index + 1) % touching.length];
-        if (edge) {
-          mesh.selectEdge(edge.id);
-          useMesh.setState({ selected: [current] });
+        const at = touching.findIndex((line) => line.id === selectedEdge);
+        const line = touching[(at + 1) % touching.length];
+        if (line) {
+          mesh.selectEdge(line.id);
+          const other = network.nodes[line.source === index ? line.target : line.source];
           setAnnouncement(
-            t(`mesh.edge.${edge.kind}` as MessageKey) + (edge.connectionId ? '' : ` – ${t('mesh.derived')}`),
+            `${t(`mesh.edge.${line.kind}` as MessageKey)}${other ? `: ${titleOf(other)}` : ''}${
+              line.connectionId ? '' : ` – ${t('mesh.derived')}`
+            }`,
           );
         }
         return;
       }
       case 'Delete': {
-        const edge = graph.edges.find((candidate) => candidate.id === selectedEdge);
-        if (edge?.connectionId) {
+        const lineIndex = selectedEdge === null ? undefined : network.lineIndex.get(selectedEdge);
+        const line = lineIndex === undefined ? undefined : network.lines[lineIndex];
+        if (line?.connectionId) {
           event.preventDefault();
-          void mesh.disconnect(edge.connectionId);
-        } else if (edge) {
+          void mesh.disconnect(line.connectionId);
+        } else if (line) {
           setAnnouncement(t('mesh.derivedCannotDelete'));
         }
         return;
@@ -386,12 +443,12 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
         if (connectFrom) {
           setConnectFrom(null);
           setAnnouncement('');
-          return;
+        } else if (hasFocus(focus)) {
+          mesh.clearFocus();
+          setAnnouncement(t('mesh.focusCleared'));
+        } else {
+          mesh.select([]);
         }
-        void mesh.back();
-        return;
-      case 'Backspace':
-        void mesh.back();
         return;
       case 'l':
       case 'L':
@@ -399,75 +456,146 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
         void mesh.autoLayout(event.shiftKey);
         return;
       case '+':
-        control.current?.zoomBy(1.25);
+        control?.zoomBy(1.25);
         return;
       case '-':
-        control.current?.zoomBy(0.8);
+        control?.zoomBy(0.8);
         return;
       case '0':
-        control.current?.fit();
+        control?.fit();
         return;
       default:
     }
   };
 
+  const subnets = useMemo(
+    () =>
+      (network?.nodes ?? [])
+        .filter((node) => node.kind === 'subnet')
+        .sort((a, b) => titleOf(a).localeCompare(titleOf(b))),
+    [network, titleOf],
+  );
+
+  const hits = useMemo(() => {
+    const wanted = query.trim().toLocaleLowerCase();
+    if (wanted === '' || !network) {
+      return [];
+    }
+    const found: MeshNode[] = [];
+    for (const node of network.nodes) {
+      if (titleOf(node).toLocaleLowerCase().includes(wanted)) {
+        found.push(node);
+        if (found.length >= FIND_HITS) {
+          break;
+        }
+      }
+    }
+    return found;
+  }, [network, query, titleOf]);
+
+  const neighbours = current ? neighboursOf(current) : [];
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="mesh">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-muted/40 px-2 text-xs">
-        <nav
-          aria-label={t('mesh.breadcrumb')}
-          className="flex min-w-0 items-center gap-1"
-          data-testid="mesh-breadcrumb"
-        >
-          <button
-            type="button"
-            className="rounded px-1.5 py-0.5 hover:bg-muted/30"
-            aria-current={place.view === 'global' ? 'page' : undefined}
-            onClick={() => void mesh.show({ view: 'global', scopeId: '' })}
-          >
-            {t('mesh.global')}
-          </button>
-          {(graph?.breadcrumb ?? []).map((crumb) => (
-            <span key={crumb.id} className="flex min-w-0 items-center gap-1">
-              <span aria-hidden className="text-muted">
-                ›
-              </span>
-              <button
-                type="button"
-                className="truncate rounded px-1.5 py-0.5 hover:bg-muted/30"
-                onClick={() =>
-                  void mesh.show(
-                    place.view === 'focus'
-                      ? { view: 'focus', scopeId: crumb.id }
-                      : { view: 'subnet', scopeId: crumb.id },
-                  )
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-muted/40 px-2 py-1 text-xs">
+        <div className="relative">
+          <input
+            type="search"
+            className="w-44 rounded border border-muted/40 bg-surface px-1.5 py-0.5"
+            placeholder={t('mesh.find')}
+            aria-label={t('mesh.find')}
+            role="combobox"
+            aria-expanded={hits.length > 0}
+            aria-controls="pw-mesh-find-list"
+            aria-autocomplete="list"
+            {...(hits[hit] ? { 'aria-activedescendant': `pw-mesh-find-${String(hit)}` } : {})}
+            data-testid="mesh-find"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setHit(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setHit((value) => Math.min(value + 1, Math.max(0, hits.length - 1)));
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setHit((value) => Math.max(0, value - 1));
+              } else if (event.key === 'Enter') {
+                const node = hits[hit];
+                if (node) {
+                  event.preventDefault();
+                  setQuery('');
+                  selectOne(node.id);
                 }
-              >
-                {place.view === 'focus' ? t('mesh.focusOf', { name: crumb.title }) : crumb.title}
-              </button>
-            </span>
-          ))}
-        </nav>
-        <span className="flex-1" />
-        {place.view === 'focus' ? (
-          <label className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={mesh.depth === 2}
-              data-testid="mesh-depth"
-              onChange={(event) => void mesh.setDepth(event.target.checked ? 2 : 1)}
-            />
-            {t('mesh.depth2')}
-          </label>
-        ) : null}
+              } else if (event.key === 'Escape') {
+                setQuery('');
+              }
+            }}
+          />
+          {query.trim() !== '' ? (
+            <ul
+              id="pw-mesh-find-list"
+              role="listbox"
+              aria-label={t('mesh.find')}
+              className="absolute left-0 top-full z-20 mt-1 max-h-72 w-72 overflow-auto rounded border border-muted/40 bg-surface py-1 shadow"
+              data-testid="mesh-find-list"
+            >
+              {hits.length === 0 ? (
+                <li className="px-2 py-1 text-muted">{t('mesh.findNone')}</li>
+              ) : (
+                hits.map((node, i) => (
+                  <li
+                    key={node.id}
+                    id={`pw-mesh-find-${String(i)}`}
+                    role="option"
+                    aria-selected={i === hit}
+                    className={`cursor-pointer truncate px-2 py-1 ${i === hit ? 'bg-accent/20' : ''}`}
+                    data-node={node.id}
+                    onMouseDown={(event) => {
+                      // Keeps the focus in the field.
+                      event.preventDefault();
+                    }}
+                    onClick={() => {
+                      setQuery('');
+                      selectOne(node.id);
+                    }}
+                  >
+                    {titleOf(node)}
+                    <span className="ml-1 text-muted">{t(`mesh.kind.${node.kind}` as MessageKey)}</span>
+                  </li>
+                ))
+              )}
+            </ul>
+          ) : null}
+        </div>
+        <label className="flex items-center gap-1">
+          {t('mesh.subnetFocus')}
+          <select
+            className="max-w-40 rounded border border-muted/40 bg-surface px-1"
+            data-testid="mesh-subnet"
+            value={focus.subnet ?? ''}
+            onChange={(event) => {
+              focusSubnet(event.target.value === '' ? null : event.target.value);
+            }}
+          >
+            <option value="">{t('mesh.subnetNone')}</option>
+            {subnets.map((subnet) => (
+              <option key={subnet.id} value={subnet.id}>
+                {titleOf(subnet)}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-center gap-1">
           {t('mesh.highlightTag')}
           <select
-            className="rounded border border-muted/40 bg-surface px-1"
+            className="max-w-40 rounded border border-muted/40 bg-surface px-1"
             data-testid="mesh-tag"
-            value={highlightTag ?? ''}
+            value={focus.tag ?? ''}
             onChange={(event) => {
-              setHighlightTag(event.target.value === '' ? null : event.target.value);
+              mesh.setFocus({ tag: event.target.value === '' ? null : event.target.value });
             }}
           >
             <option value="">{t('mesh.highlightNone')}</option>
@@ -478,6 +606,69 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
             ))}
           </select>
         </label>
+        {focus.node !== null ? (
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={focus.depth === 2}
+              data-testid="mesh-depth"
+              onChange={(event) => {
+                mesh.setFocus({ depth: event.target.checked ? 2 : 1 });
+              }}
+            />
+            {t('mesh.depth2')}
+          </label>
+        ) : null}
+        {hasFocus(focus) ? (
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 hover:bg-muted/30"
+            data-testid="mesh-focus-clear"
+            onClick={() => {
+              mesh.clearFocus();
+              setAnnouncement(t('mesh.focusCleared'));
+            }}
+          >
+            {t('mesh.focusClear')}
+          </button>
+        ) : null}
+        <fieldset className="flex items-center gap-2">
+          <legend className="sr-only">{t('mesh.filter.label')}</legend>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={filter.media}
+              data-testid="mesh-filter-media"
+              onChange={(event) => {
+                mesh.setFilter({ media: event.target.checked });
+              }}
+            />
+            {t('mesh.filter.media')}
+          </label>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={filter.archived}
+              data-testid="mesh-filter-archived"
+              onChange={(event) => {
+                mesh.setFilter({ archived: event.target.checked });
+              }}
+            />
+            {t('mesh.filter.archived')}
+          </label>
+          <label className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={memberships}
+              data-testid="mesh-filter-memberships"
+              onChange={(event) => {
+                mesh.setMemberships(event.target.checked);
+              }}
+            />
+            {t('mesh.filter.memberships')}
+          </label>
+        </fieldset>
+        <span className="flex-1" />
         <button
           type="button"
           className="rounded px-1.5 py-0.5 hover:bg-muted/30"
@@ -491,7 +682,7 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
           type="button"
           className="rounded px-1.5 py-0.5 hover:bg-muted/30 disabled:opacity-50"
           data-testid="mesh-layout"
-          disabled={mesh.layouting || !graph}
+          disabled={!graph}
           onClick={() => void mesh.autoLayout(false)}
         >
           {t('mesh.layout')}
@@ -504,7 +695,7 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
       </div>
       <div className="flex min-h-0 flex-1">
         <div
-          className="relative min-h-0 min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="group relative min-h-0 min-w-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-accent"
           tabIndex={0}
           role="application"
           aria-label={t('mesh.canvas')}
@@ -512,35 +703,40 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
           data-testid="mesh-canvas"
           onKeyDown={onKeyDown}
         >
-          {graph ? (
+          {graph && network ? (
             <Suspense fallback={<p className="p-4 text-sm text-muted">{t('mesh.loading')}</p>}>
               <MeshCanvas
                 graph={graph}
+                network={network}
                 selected={selected}
                 selectedEdge={selectedEdge}
-                highlightTag={highlightTag}
+                focus={focus}
+                memberships={memberships}
+                connectFrom={connectFrom}
                 titleOf={titleOf}
                 onSelect={(ids) => {
                   mesh.select(ids);
-                  announce(ids[0] ?? null);
+                  announceNode(byId(ids[0]));
                 }}
                 onSelectEdge={mesh.selectEdge}
                 onOpen={open}
-                onToggle={(id) => void mesh.toggle(id)}
-                onMoved={onMoved}
-                onConnect={onConnect}
+                onMoved={(positions, before) => void mesh.savePositions(positions, before)}
+                onSettled={(positions) => void mesh.saveLayout(positions)}
+                onConnect={connect}
                 onDropOnSubnet={(elementId, subnetId) => {
                   void useStructure
                     .getState()
                     .assign(elementId, subnetId)
                     .then(() => useMesh.getState().load());
                 }}
-                onDropElement={(elementId) => void mesh.show({ view: 'focus', scopeId: elementId })}
+                onDropElement={(elementId) => {
+                  if (network.index.has(elementId)) {
+                    selectOne(elementId);
+                  }
+                }}
                 onNodeMenu={nodeMenu}
                 onEdgeMenu={edgeMenu}
-                onReady={(next) => {
-                  control.current = next;
-                }}
+                onReady={setControl}
               />
             </Suspense>
           ) : (
@@ -549,6 +745,112 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
             </p>
           )}
         </div>
+        {currentNode ? (
+          <aside
+            className="flex w-64 shrink-0 flex-col gap-2 overflow-auto border-l border-muted/40 bg-sidebar p-2 text-xs"
+            aria-label={t('mesh.details')}
+            data-testid="mesh-details"
+            data-node={currentNode.id}
+          >
+            <div>
+              <p className="break-words font-semibold">{titleOf(currentNode)}</p>
+              <p className="text-muted">
+                {t(`mesh.kind.${currentNode.kind}` as MessageKey)}
+                {currentNode.kind === 'subnet' ? ` · ${t('mesh.count', { count: currentNode.count })}` : ''}
+                {currentNode.pinned ? ` · ${t('mesh.pinned')}` : ''}
+              </p>
+              {currentNode.kind !== 'subnet' ? (
+                <p className="text-muted">
+                  {currentNode.subnetIds.length > 0
+                    ? t('mesh.inSubnets', {
+                        names: currentNode.subnetIds
+                          .map((id) => byId(id))
+                          .filter((node): node is MeshNode => node !== undefined)
+                          .map(titleOf)
+                          .join(', '),
+                      })
+                    : t('mesh.noSubnet')}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                className="rounded border border-muted/40 px-1.5 py-0.5 hover:bg-muted/30"
+                data-testid="mesh-details-open"
+                onClick={() => {
+                  open(currentNode);
+                }}
+              >
+                {currentNode.kind === 'subnet' ? t('mesh.menu.focusSubnet') : t('mesh.menu.open')}
+              </button>
+              <button
+                type="button"
+                className="rounded border border-muted/40 px-1.5 py-0.5 hover:bg-muted/30"
+                aria-pressed={focus.node === currentNode.id}
+                data-testid="mesh-details-focus"
+                onClick={() => {
+                  toggleNodeFocus(currentNode);
+                }}
+              >
+                {t('mesh.menu.focus')}
+              </button>
+              <button
+                type="button"
+                className="rounded border border-muted/40 px-1.5 py-0.5 hover:bg-muted/30"
+                data-testid="mesh-details-connect"
+                onClick={() => {
+                  startConnect(currentNode.id);
+                }}
+              >
+                {t('mesh.menu.connect')}
+              </button>
+              <button
+                type="button"
+                className="rounded border border-muted/40 px-1.5 py-0.5 hover:bg-muted/30"
+                data-testid="mesh-details-pin"
+                onClick={() => {
+                  setPinned(currentNode, !currentNode.pinned);
+                }}
+              >
+                {currentNode.pinned ? t('mesh.menu.unpin') : t('mesh.menu.pin')}
+              </button>
+            </div>
+            <section aria-label={t('mesh.neighbours', { count: neighbours.length })}>
+              <h3 className="mb-1 font-semibold">{t('mesh.neighbours', { count: neighbours.length })}</h3>
+              {neighbours.length === 0 ? (
+                <p className="text-muted">{t('mesh.noNeighbours')}</p>
+              ) : (
+                <ul className="flex flex-col" data-testid="mesh-neighbours">
+                  {neighbours.slice(0, NEIGHBOURS_SHOWN).map((node) => (
+                    <li key={node.id}>
+                      <button
+                        type="button"
+                        className="w-full truncate rounded px-1 py-0.5 text-left hover:bg-muted/30"
+                        data-node={node.id}
+                        onClick={() => {
+                          if (connectFrom && connectFrom !== node.id) {
+                            connect(connectFrom, node.id);
+                          } else {
+                            selectOne(node.id);
+                          }
+                        }}
+                      >
+                        {titleOf(node)}
+                        <span className="ml-1 text-muted">{t(`mesh.kind.${node.kind}` as MessageKey)}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {neighbours.length > NEIGHBOURS_SHOWN ? (
+                    <li className="px-1 text-muted">
+                      {t('mesh.neighboursMore', { count: neighbours.length - NEIGHBOURS_SHOWN })}
+                    </li>
+                  ) : null}
+                </ul>
+              )}
+            </section>
+          </aside>
+        ) : null}
         {suggestionsOpen ? <SuggestionsPanel /> : null}
       </div>
       <p id="pw-mesh-help" className="sr-only">

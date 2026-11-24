@@ -19,10 +19,12 @@ const VELOCITY_KEEP = 0.6;
 const THETA2 = 0.81;
 /** Repulsion of a node (negative: apart). */
 const CHARGE = -45;
-/** Repulsion reaches this far (world units); beyond it nodes ignore each other. */
-const DISTANCE_MAX2 = 900 * 900;
+/** Repulsion reaches this far (world units); beyond it nodes ignore each other (and the quadtree is not walked). */
+const DISTANCE_MAX2 = 600 * 600;
 const DISTANCE_MIN2 = 1;
 const GRAVITY = 0.012;
+/** Points a leaf of the quadtree holds at most (summed exactly). */
+const LEAF_SIZE = 6;
 
 export interface SimulationInput {
   x: Float32Array;
@@ -75,6 +77,7 @@ export class Simulation {
   private cellCy = new Float32Array(0);
   private cellStart = new Uint32Array(0);
   private cellEnd = new Uint32Array(0);
+  private cellLeaf = new Uint32Array(0);
   private cells = 0;
   private stack = new Int32Array(256);
 
@@ -225,6 +228,7 @@ export class Simulation {
     this.cellCy = grow(this.cellCy, (n) => new Float32Array(n));
     this.cellStart = grow(this.cellStart, (n) => new Uint32Array(n));
     this.cellEnd = grow(this.cellEnd, (n) => new Uint32Array(n));
+    this.cellLeaf = grow(this.cellLeaf, (n) => new Uint32Array(n));
     const child = new Int32Array(size * 4);
     child.set(this.cellChild);
     this.cellChild = child;
@@ -248,8 +252,26 @@ export class Simulation {
     }
     const size = Math.max(x1 - x0, y1 - y0, 1) * 1.0001;
     this.cells = 0;
-    this.ensureCells(Math.max(64, n * 2));
+    this.ensureCells(Math.max(64, n));
     this.subdivide(0, n, x0, y0, size, 0);
+  }
+
+  /** Moves the points with `values[i] < split` to the front of the range; returns the split. */
+  private partition(start: number, end: number, values: Float32Array, split: number): number {
+    const order = this.order;
+    let i = start;
+    let j = end - 1;
+    while (i <= j) {
+      const a = order[i] ?? 0;
+      if ((values[a] ?? 0) < split) {
+        i += 1;
+      } else {
+        order[i] = order[j] ?? 0;
+        order[j] = a;
+        j -= 1;
+      }
+    }
+    return i;
   }
 
   /** A cell over `order[start..end]`; returns its index. */
@@ -265,8 +287,9 @@ export class Simulation {
     const children = cell * 4;
     this.cellChild.fill(-1, children, children + 4);
     const { order, x, y, charge } = this;
-    // A leaf: one point, or points too close to split further.
-    if (end - start <= 1 || depth >= 32 || size < 1e-3) {
+    // A leaf: a few points, summed exactly; or points too close to split.
+    if (end - start <= LEAF_SIZE || depth >= 32 || size < 1e-3) {
+      this.cellLeaf[cell] = 1;
       let total = 0;
       let sx = 0;
       let sy = 0;
@@ -282,24 +305,18 @@ export class Simulation {
       this.cellCy[cell] = total === 0 ? cy : sy / total;
       return cell;
     }
+    this.cellLeaf[cell] = 0;
     const half = size / 2;
     const mx = cx + half;
     const my = cy + half;
-    // Partition into the four quadrants: top-left, top-right, bottom-left,
-    // bottom-right (by y first, then x within each half).
-    const splitY = this.partition(start, end, (i) => (y[i] ?? 0) < my);
-    const splitXTop = this.partition(start, splitY, (i) => (x[i] ?? 0) < mx);
-    const splitXBottom = this.partition(splitY, end, (i) => (x[i] ?? 0) < mx);
-    const ranges: [number, number, number, number][] = [
-      [start, splitXTop, cx, cy],
-      [splitXTop, splitY, mx, cy],
-      [splitY, splitXBottom, cx, my],
-      [splitXBottom, end, mx, my],
-    ];
+    // The four quadrants: top-left, top-right, bottom-left, bottom-right.
+    const splitY = this.partition(start, end, y, my);
+    const splitXTop = this.partition(start, splitY, x, mx);
+    const splitXBottom = this.partition(splitY, end, x, mx);
     let total = 0;
     let sx = 0;
     let sy = 0;
-    ranges.forEach(([a, b, qx, qy], quadrant) => {
+    const add = (quadrant: number, a: number, b: number, qx: number, qy: number) => {
       if (b > a) {
         const child = this.subdivide(a, b, qx, qy, half, depth + 1);
         this.cellChild[children + quadrant] = child;
@@ -308,29 +325,15 @@ export class Simulation {
         sx += c * (this.cellCx[child] ?? 0);
         sy += c * (this.cellCy[child] ?? 0);
       }
-    });
+    };
+    add(0, start, splitXTop, cx, cy);
+    add(1, splitXTop, splitY, mx, cy);
+    add(2, splitY, splitXBottom, cx, my);
+    add(3, splitXBottom, end, mx, my);
     this.cellCharge[cell] = total;
     this.cellCx[cell] = total === 0 ? mx : sx / total;
     this.cellCy[cell] = total === 0 ? my : sy / total;
     return cell;
-  }
-
-  /** Moves the points for which `left` holds to the front; returns the split. */
-  private partition(start: number, end: number, left: (i: number) => boolean): number {
-    const { order } = this;
-    let i = start;
-    let j = end - 1;
-    while (i <= j) {
-      if (left(order[i] ?? 0)) {
-        i += 1;
-      } else {
-        const swap = order[i] ?? 0;
-        order[i] = order[j] ?? 0;
-        order[j] = swap;
-        j -= 1;
-      }
-    }
-    return i;
   }
 
   private applyCharge(alpha: number): void {
@@ -339,30 +342,71 @@ export class Simulation {
     }
     this.buildTree();
     const { n, x, y, vx, vy, order, charge } = this;
+    const cellCharge = this.cellCharge;
+    const cellCx = this.cellCx;
+    const cellCy = this.cellCy;
+    const cellSize = this.cellSize;
+    const cellX = this.cellX;
+    const cellY = this.cellY;
+    const cellChild = this.cellChild;
+    const cellLeaf = this.cellLeaf;
+    const cellStart = this.cellStart;
+    const cellEnd = this.cellEnd;
+    let stack = this.stack;
     for (let i = 0; i < n; i += 1) {
       const xi = x[i] ?? 0;
       const yi = y[i] ?? 0;
       let fx = 0;
       let fy = 0;
       let top = 0;
-      this.stack[top++] = 0;
+      stack[top++] = 0;
       while (top > 0) {
-        const cell = this.stack[--top] ?? 0;
-        const value = this.cellCharge[cell] ?? 0;
+        const cell = stack[--top] ?? 0;
+        const value = cellCharge[cell] ?? 0;
         if (value === 0) {
           continue;
         }
-        let dx = (this.cellCx[cell] ?? 0) - xi;
-        let dy = (this.cellCy[cell] ?? 0) - yi;
+        // Wholly beyond the reach of repulsion: nothing in it counts.
+        const left = cellX[cell] ?? 0;
+        const topEdge = cellY[cell] ?? 0;
+        const side = cellSize[cell] ?? 0;
+        const outX = left - xi > 0 ? left - xi : xi - left - side > 0 ? xi - left - side : 0;
+        const outY = topEdge - yi > 0 ? topEdge - yi : yi - topEdge - side > 0 ? yi - topEdge - side : 0;
+        if (outX * outX + outY * outY >= DISTANCE_MAX2) {
+          continue;
+        }
+        if (cellLeaf[cell]) {
+          const end = cellEnd[cell] ?? 0;
+          for (let k = cellStart[cell] ?? 0; k < end; k += 1) {
+            const j = order[k] ?? 0;
+            if (j === i) {
+              continue;
+            }
+            let dx = (x[j] ?? 0) - xi;
+            let dy = (y[j] ?? 0) - yi;
+            if (dx === 0) {
+              dx = this.jiggle();
+            }
+            if (dy === 0) {
+              dy = this.jiggle();
+            }
+            let l = dx * dx + dy * dy;
+            if (l >= DISTANCE_MAX2) {
+              continue;
+            }
+            if (l < DISTANCE_MIN2) {
+              l = Math.sqrt(DISTANCE_MIN2 * l);
+            }
+            const c = (charge[j] ?? 0) * alpha;
+            fx += (dx * c) / l;
+            fy += (dy * c) / l;
+          }
+          continue;
+        }
+        const dx = (cellCx[cell] ?? 0) - xi;
+        const dy = (cellCy[cell] ?? 0) - yi;
         let l = dx * dx + dy * dy;
-        const width = this.cellSize[cell] ?? 0;
-        const base = cell * 4;
-        const leaf =
-          (this.cellChild[base] ?? -1) < 0 &&
-          (this.cellChild[base + 1] ?? -1) < 0 &&
-          (this.cellChild[base + 2] ?? -1) < 0 &&
-          (this.cellChild[base + 3] ?? -1) < 0;
-        if (!leaf && (width * width) / THETA2 < l) {
+        if ((side * side) / THETA2 < l) {
           // Far enough: the cell acts as one body.
           if (l < DISTANCE_MAX2) {
             if (l < DISTANCE_MIN2) {
@@ -373,43 +417,17 @@ export class Simulation {
           }
           continue;
         }
-        if (leaf) {
-          const end = this.cellEnd[cell] ?? 0;
-          for (let k = this.cellStart[cell] ?? 0; k < end; k += 1) {
-            const j = order[k] ?? 0;
-            if (j === i) {
-              continue;
-            }
-            dx = (x[j] ?? 0) - xi;
-            dy = (y[j] ?? 0) - yi;
-            if (dx === 0) {
-              dx = this.jiggle();
-            }
-            if (dy === 0) {
-              dy = this.jiggle();
-            }
-            l = dx * dx + dy * dy;
-            if (l >= DISTANCE_MAX2) {
-              continue;
-            }
-            if (l < DISTANCE_MIN2) {
-              l = Math.sqrt(DISTANCE_MIN2 * l);
-            }
-            const c = charge[j] ?? 0;
-            fx += (dx * c * alpha) / l;
-            fy += (dy * c * alpha) / l;
-          }
-          continue;
-        }
-        if (top + 4 > this.stack.length) {
-          const bigger = new Int32Array(this.stack.length * 2);
-          bigger.set(this.stack);
+        if (top + 4 > stack.length) {
+          const bigger = new Int32Array(stack.length * 2);
+          bigger.set(stack);
+          stack = bigger;
           this.stack = bigger;
         }
+        const base = cell * 4;
         for (let q = 0; q < 4; q += 1) {
-          const child = this.cellChild[base + q] ?? -1;
+          const child = cellChild[base + q] ?? -1;
           if (child >= 0) {
-            this.stack[top++] = child;
+            stack[top++] = child;
           }
         }
       }

@@ -100,7 +100,9 @@ export function convexHull(points: readonly [number, number][]): [number, number
   const turnsLeft = (chain: [number, number][], p: [number, number]) => {
     const o = chain[chain.length - 2];
     const a = chain[chain.length - 1];
-    return o !== undefined && a !== undefined && (a[0] - o[0]) * (p[1] - o[1]) - (a[1] - o[1]) * (p[0] - o[0]) > 0;
+    return (
+      o !== undefined && a !== undefined && (a[0] - o[0]) * (p[1] - o[1]) - (a[1] - o[1]) * (p[0] - o[0]) > 0
+    );
   };
   const half = (list: readonly [number, number][]) => {
     const chain: [number, number][] = [];
@@ -255,7 +257,7 @@ export function draw(input: DrawInput): DrawStats {
     }
     const style = lineStyle(line.kind, palette);
     const color = style.color ?? colors[line.target] ?? palette.muted;
-    const key = `${color}|${line.kind === 'similarity' ? 'd' : ''}|${style.alpha}`;
+    const key = `${color}|${line.kind === 'similarity' ? 'd' : ''}|${String(style.alpha)}`;
     const group = groups.get(key);
     if (group) {
       group.lines.push(i);
@@ -468,7 +470,15 @@ export function draw(input: DrawInput): DrawStats {
     const s = toScreen(view, x[i] ?? 0, y[i] ?? 0);
     const r = Math.max((network.radius[i] ?? 5) * k, MIN_RADIUS_PX);
     const w = input.measure(i, text);
-    return { i, text, x: s.x + r + 4, y: s.y - LABEL_FONT_PX / 2 - 2, width: w + 6, height: LABEL_FONT_PX + 4, force: forced.has(i) };
+    return {
+      i,
+      text,
+      x: s.x + r + 4,
+      y: s.y - LABEL_FONT_PX / 2 - 2,
+      width: w + 6,
+      height: LABEL_FONT_PX + 4,
+      force: forced.has(i),
+    };
   });
   const placed = placeLabels(want, LABEL_BUDGET);
   for (const index of placed) {

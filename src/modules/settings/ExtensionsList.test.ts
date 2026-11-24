@@ -31,7 +31,7 @@ describe('the list of built-in extensions', () => {
     expect(exporters[0]).toBe('txt');
     expect(exporters).toEqual(expect.arrayContaining(['print', 'pdf']));
     expect(new Set(exporters).size).toBe(exporters.length);
-    expect(groups.get('meshRenderers')?.map((entry) => entry.id)).toEqual(['react-flow']);
+    expect(groups.get('meshRenderers')?.map((entry) => entry.id)).toEqual(['canvas']);
     expect(groups.get('editorFeatures')?.length).toBeGreaterThan(5);
   });
 });
