@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { create } from 'zustand';
+import { NativeMenuGuard } from '@/components/NativeMenuGuard';
 import { NoticeBar } from '@/components/NoticeBar';
 import { useLocale, useT } from '@/i18n';
 import { CommandPalette, type PaletteEntry } from '@/modules/commands/CommandPalette';
@@ -282,6 +283,7 @@ export function App() {
       {closePrompt ? <ClosePrompt /> : null}
       <PromptDialog />
       <NoticeBar notice={shownNotice} onClose={closeNotice} />
+      <NativeMenuGuard />
     </>
   );
 }

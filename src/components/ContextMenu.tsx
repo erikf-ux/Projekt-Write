@@ -97,12 +97,17 @@ export function ContextMenu({ x, y, items, label, onClose }: ContextMenuProps) {
   // Which level has the keyboard: the main menu or the submenu.
   const [level, setLevel] = useState<'root' | 'sub'>('root');
 
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => {
+  // Taken while rendering: the lists below focus their first item in their
+  // own effects, which run before this component's.
+  const [previous] = useState(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
+  useEffect(
+    () => () => {
       previous?.focus();
-    };
-  }, []);
+    },
+    [previous],
+  );
 
   const select = (item: ContextMenuItem | undefined) => {
     if (item) {

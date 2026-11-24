@@ -58,6 +58,7 @@ import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { useStructureDialogs } from '@/modules/structure/dialogStore';
 import { useStructure } from '@/modules/structure/structureStore';
+import { TagCombobox } from '@/modules/structure/TagCombobox';
 import { colorValue, pathTo, type SubnetIndex } from '@/modules/structure/tree';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
@@ -899,14 +900,6 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   const tagName = (id: string) => tags.find((tag) => tag.id === id)?.name ?? '';
   const [tagQuery, setTagQuery] = useState('');
   const [tagListOpen, setTagListOpen] = useState(false);
-  const tagChoices = useMemo(() => {
-    const query = tagQuery.trim().toLocaleLowerCase(locale);
-    return tags
-      .filter((tag) => !filter.tagIds.includes(tag.id))
-      .filter((tag) => query === '' || tag.name.toLocaleLowerCase(locale).includes(query))
-      .slice(0, 50);
-  }, [tags, tagQuery, filter.tagIds, locale]);
-
   return (
     <section aria-labelledby="explorer-title" className="flex h-full min-h-0 flex-col" data-testid="explorer">
       <header className="flex h-9 shrink-0 items-center justify-between px-3">
@@ -1022,32 +1015,20 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
               className="flex flex-col gap-1 rounded-pw border border-muted p-1"
               data-testid="explorer-filter-tag-list"
             >
-              <input
-                type="search"
-                className="text-ui h-6 rounded-pw border border-muted bg-surface px-1.5 text-fg"
-                aria-label={t('explorer.filterTagSearch')}
-                placeholder={t('explorer.filterTagSearch')}
-                value={tagQuery}
-                onChange={(event) => {
-                  setTagQuery(event.target.value);
+              <TagCombobox
+                label={t('explorer.filterTagSearch')}
+                labelHidden
+                alwaysOpen
+                query={tagQuery}
+                onQueryChange={setTagQuery}
+                exclude={filter.tagIds}
+                onPick={(tag) => {
+                  explorer().toggleFilterTag(tag.id);
                 }}
+                optionAttribute="data-tag-choice"
+                inputTestId="explorer-filter-tag-search"
+                inputClassName="text-ui h-6 rounded-pw border border-muted bg-surface px-1.5 text-fg"
               />
-              <ul className="max-h-40 overflow-y-auto">
-                {tagChoices.map((tag) => (
-                  <li key={tag.id}>
-                    <button
-                      type="button"
-                      data-tag-choice={tag.id}
-                      className="w-full truncate rounded-pw px-1.5 py-0.5 text-left text-fg hover:bg-surface"
-                      onClick={() => {
-                        explorer().toggleFilterTag(tag.id);
-                      }}
-                    >
-                      # {tag.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </div>
           ) : null}
           {model.filtering ? (
