@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { MeshGraph } from '@/types/generated/MeshGraph';
-import type { MeshNode } from '@/types/generated/MeshNode';
 import { convexHull, draw, labelAlpha, placeLabels } from './draw';
 import { emphasis, focusSet, NO_FOCUS } from './highlight';
 import { around, buildNetwork, inSubnet } from './network';
+import { preventPageZoom } from './pageZoom';
 import { ALPHA_MIN, Simulation } from './simulation';
 import { createDriver, type FromSimulation } from './simulationProtocol';
 import { lineAt, nearest, NodeGrid, segmentDistance } from './spatial';
+import { fakeContext, sample } from './testing';
 import {
   boundsOf,
   clampZoom,
@@ -19,45 +19,6 @@ import {
   wheelFactor,
   zoomAt,
 } from './viewport';
-
-export function node(id: string, extra: Partial<MeshNode> = {}): MeshNode {
-  return {
-    id,
-    kind: 'document',
-    mediaKind: null,
-    title: id,
-    color: null,
-    archived: false,
-    subnetIds: [],
-    count: 0,
-    tagIds: [],
-    x: null,
-    y: null,
-    pinned: false,
-    ...extra,
-  };
-}
-
-/** Subnets s > s1; a and b in s (b also in s1), c alone links to a, m a medium in s1. */
-export function sample(): MeshGraph {
-  return {
-    nodes: [
-      node('s', { kind: 'subnet', color: 'blue', count: 3 }),
-      node('s1', { kind: 'subnet', color: 'green', subnetIds: ['s'], count: 2 }),
-      node('a', { subnetIds: ['s'], tagIds: ['t'] }),
-      node('b', { subnetIds: ['s', 's1'] }),
-      node('c', { tagIds: ['t'] }),
-      node('m', { kind: 'media', mediaKind: 'image', subnetIds: ['s1'] }),
-      node('z', { archived: true }),
-    ],
-    edges: [
-      { id: 'reference:c:a', source: 'c', target: 'a', kind: 'reference', connectionId: null },
-      { id: 'manual:a:b', source: 'a', target: 'b', kind: 'manual', connectionId: 'k1' },
-      { id: 'reference:c:gone', source: 'c', target: 'gone', kind: 'reference', connectionId: null },
-    ],
-    hidden: 0,
-  };
-}
 
 describe('network', () => {
   it('draws references, connections and memberships as lines between known nodes', () => {
@@ -410,34 +371,6 @@ describe('zoom and pan', () => {
   });
 });
 
-/** A 2D context that only counts what is drawn. */
-export function fakeContext() {
-  const calls = new Map<string, number>();
-  const texts: string[] = [];
-  const target: Record<string, unknown> = {
-    measureText: (text: string) => ({ width: text.length * 6 }),
-    fillText: (text: string) => {
-      texts.push(text);
-      calls.set('fillText', (calls.get('fillText') ?? 0) + 1);
-    },
-  };
-  const context = new Proxy(target, {
-    get: (object, key: string) => {
-      if (key in object) {
-        return object[key];
-      }
-      return () => {
-        calls.set(key, (calls.get(key) ?? 0) + 1);
-      };
-    },
-    set: (object, key: string, value) => {
-      object[key] = value;
-      return true;
-    },
-  });
-  return { context: context as unknown as CanvasRenderingContext2D, calls, texts };
-}
-
 describe('drawing', () => {
   it('places labels without overlap, forced ones always', () => {
     const rect = (x: number, force = false) => ({ x, y: 0, width: 50, height: 10, force });
@@ -503,5 +436,21 @@ describe('drawing', () => {
     texts.length = 0;
     draw({ ...input, x: x.map((value) => value * 20), view: { x: 20, y: 150, k: 0.2 } });
     expect(texts.sort()).toEqual(['s', 's1']);
+  });
+});
+
+describe('page zoom', () => {
+  it('cancels a pinch (Ctrl + wheel) anywhere, so the webview never zooms the page', () => {
+    const stop = preventPageZoom(window);
+    const pinch = new WheelEvent('wheel', { deltaY: -4, ctrlKey: true, cancelable: true, bubbles: true });
+    document.body.dispatchEvent(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+    const scroll = new WheelEvent('wheel', { deltaY: 40, cancelable: true, bubbles: true });
+    document.body.dispatchEvent(scroll);
+    expect(scroll.defaultPrevented).toBe(false);
+    stop();
+    const later = new WheelEvent('wheel', { deltaY: -4, ctrlKey: true, cancelable: true, bubbles: true });
+    document.body.dispatchEvent(later);
+    expect(later.defaultPrevented).toBe(false);
   });
 });
