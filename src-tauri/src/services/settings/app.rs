@@ -496,7 +496,10 @@ mod tests {
         let written: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(written["print"]["lastUsed"], "standard");
         assert_eq!(written["print"]["templates"][0]["id"], "standard");
-        assert_eq!(written["formatVersion"], 1, "a new key needs no new version");
+        assert_eq!(
+            written["formatVersion"], 1,
+            "a new key needs no new version"
+        );
         let (again, _) = AppSettingsStore::load(dir.path(), now());
         assert_eq!(again.get().ui.print.last_used.as_deref(), Some("standard"));
     }

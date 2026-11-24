@@ -261,8 +261,8 @@ impl PrintSettings {
             }
             _ => None,
         };
-        let default_template = id_of(object.remove("defaultTemplate"))
-            .unwrap_or_else(|| templates[0].id.clone());
+        let default_template =
+            id_of(object.remove("defaultTemplate")).unwrap_or_else(|| templates[0].id.clone());
         let last_used = id_of(object.remove("lastUsed"));
         Self {
             author: author_from(&mut object),
@@ -348,8 +348,9 @@ mod tests {
         };
         assert_eq!(check(|s| s.templates.clear()), Err("no template"));
         assert_eq!(
-            check(|s| s.templates =
-                (0..=MAX_TEMPLATES).map(|n| template(&format!("t{n}"), "T")).collect()),
+            check(|s| s.templates = (0..=MAX_TEMPLATES)
+                .map(|n| template(&format!("t{n}"), "T"))
+                .collect()),
             Err("too many templates")
         );
         assert_eq!(
@@ -364,9 +365,18 @@ mod tests {
             check(|s| s.last_used = Some("fehlt".to_owned())),
             Err("last used template")
         );
-        assert_eq!(check(|s| s.templates[0].id = "Gross".to_owned()), Err("template id"));
-        assert_eq!(check(|s| s.templates[0].name = "  ".to_owned()), Err("template name"));
-        assert_eq!(check(|s| s.templates[0].name = "x".repeat(61)), Err("template name"));
+        assert_eq!(
+            check(|s| s.templates[0].id = "Gross".to_owned()),
+            Err("template id")
+        );
+        assert_eq!(
+            check(|s| s.templates[0].name = "  ".to_owned()),
+            Err("template name")
+        );
+        assert_eq!(
+            check(|s| s.templates[0].name = "x".repeat(61)),
+            Err("template name")
+        );
         assert_eq!(
             check(|s| s.templates[0].header.center = "Zeile\nzwei".to_owned()),
             Err("header or footer text")
@@ -406,7 +416,10 @@ mod tests {
         }));
         assert_eq!(loaded.templates.len(), 1);
         assert_eq!(loaded.templates[0].name, "Brief");
-        assert_eq!(loaded.default_template, "standard", "dangling default repaired");
+        assert_eq!(
+            loaded.default_template, "standard",
+            "dangling default repaired"
+        );
         assert_eq!(loaded.last_used.as_deref(), Some("standard"));
         assert_eq!(loaded.author, "Anna Beispiel");
         assert_eq!(loaded.validate(), Ok(()));
