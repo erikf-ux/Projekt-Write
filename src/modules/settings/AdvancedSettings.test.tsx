@@ -12,6 +12,7 @@ import type { UiState } from '@/types/generated/UiState';
 import { AdvancedSettings } from './AdvancedSettings';
 import { formatSettingValue, settingLabel } from './settingsTransfer';
 import { useUi } from './uiStore';
+import { DEFAULT_PRINT_SETTINGS } from '@/modules/export/printTemplate';
 
 const TOKEN = '0123456789abcdef0123456789abcdef';
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
@@ -35,6 +36,7 @@ const uiState: UiState = {
       defaultLanguage: null,
       detect: true,
     },
+    print: DEFAULT_PRINT_SETTINGS,
   },
   locale: 'de',
   platform: 'linux',

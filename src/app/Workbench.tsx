@@ -64,6 +64,7 @@ import { useSearch } from '@/modules/search/searchStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { Breadcrumbs } from '@/modules/structure/Breadcrumbs';
 import { SubnetDialog } from '@/modules/structure/SubnetDialog';
+import { PrintChoiceDialog } from '@/modules/export/PrintChoiceDialog';
 import { SubnetPicker } from '@/modules/structure/SubnetPicker';
 import { createSampleSubnets } from '@/modules/structure/sampleSubnets';
 import { useStructure } from '@/modules/structure/structureStore';
@@ -442,6 +443,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       <PartLanguageDialog />
       <VersionNameDialog />
       <SubnetDialog />
+      <PrintChoiceDialog />
       <SubnetPicker />
       <TagsDialog />
       <TagManager />

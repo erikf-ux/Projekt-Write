@@ -2,6 +2,7 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UiState } from '@/types/generated/UiState';
 import { applyThemeSetting, nextZoom, useUi } from './uiStore';
+import { DEFAULT_PRINT_SETTINGS } from '@/modules/export/printTemplate';
 
 const state: UiState = {
   settings: {
@@ -21,6 +22,7 @@ const state: UiState = {
       defaultLanguage: null,
       detect: true,
     },
+    print: DEFAULT_PRINT_SETTINGS,
   },
   locale: 'de',
   platform: 'windows',

@@ -221,7 +221,9 @@ export async function layOutSheets(
   const blocks: { element: HTMLElement; inCopy: boolean }[] = [
     ...[...flow.children].filter((child) => child !== surface).map((element) => ({ element, inCopy: false })),
     ...[...surface.children].map((element) => ({ element, inCopy: true })),
-  ].filter((entry): entry is { element: HTMLElement; inCopy: boolean } => entry.element instanceof HTMLElement);
+  ].filter(
+    (entry): entry is { element: HTMLElement; inCopy: boolean } => entry.element instanceof HTMLElement,
+  );
   for (const { element } of blocks) {
     if (getComputedStyle(element).display === 'block') {
       element.style.display = 'flow-root';
@@ -266,7 +268,13 @@ export async function layOutSheets(
     });
     // The copy's own element keeps the styles of the writing surface.
     const shell = surface.cloneNode(false) as HTMLElement;
-    Object.assign(shell.style, { position: 'absolute', inset: '0', padding: '0', margin: '0', minHeight: '0' });
+    Object.assign(shell.style, {
+      position: 'absolute',
+      inset: '0',
+      padding: '0',
+      margin: '0',
+      minHeight: '0',
+    });
     for (const unit of units) {
       if (unit.bottom <= slice.start + EPSILON || unit.top >= slice.end - EPSILON) {
         continue;

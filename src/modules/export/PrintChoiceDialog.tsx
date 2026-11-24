@@ -3,7 +3,7 @@
  * radio buttons, the one used last preselected and focused, so Enter goes
  * straight on to the system dialog.
  */
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type SyntheticEvent } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { useT } from '@/i18n';
 import { useUi } from '@/modules/settings/uiStore';
@@ -11,7 +11,8 @@ import { usePrintChoice, type PrintChoiceRequest } from './printChoice';
 import { preselectedTemplate } from './printTemplate';
 
 const SECONDARY = 'text-ui inline-flex h-7 items-center gap-2 rounded-pw border border-muted px-3 text-fg';
-const PRIMARY = 'text-ui inline-flex h-7 items-center gap-2 rounded-pw bg-accent px-3 font-medium text-surface';
+const PRIMARY =
+  'text-ui inline-flex h-7 items-center gap-2 rounded-pw bg-accent px-3 font-medium text-surface';
 
 export function PrintChoiceDialog() {
   const request = usePrintChoice((store) => store.request);
@@ -28,7 +29,7 @@ function Choice({ request }: { request: PrintChoiceRequest }) {
   const cancel = () => {
     answer(null);
   };
-  const confirm = (event?: FormEvent) => {
+  const confirm = (event?: SyntheticEvent) => {
     event?.preventDefault();
     answer(settings.templates.find((template) => template.id === selected) ?? null);
   };

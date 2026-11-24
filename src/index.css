@@ -112,19 +112,106 @@
 }
 
 /*
- * Printing and PDF (section 21, ADR 0021): the app copies the writing
- * surface of the active document into #pw-print; only that is printed,
- * in black on white, with page margins.
+ * Printing and PDF (section 21, ADR 0021, ADR 0030): the app copies the
+ * writing surface of the active document into #pw-print; only that is
+ * printed, in black on white. The page rules (size, margins, header and
+ * footer) come from the print template (`#pw-print-page`, printTemplate.ts).
+ *
+ * The rules of the copy apply on screen too: without margin boxes
+ * (WebKitGTK) the app measures the copy off screen to cut it into sheets
+ * (printLayout.ts), and the measured layout must be the printed one.
  */
 #pw-print {
   display: none;
+  /* The design tokens inside the copy: black on white, whatever the theme. */
+  --pw-color-text: #000;
+  --pw-color-text-muted: #444;
+  --pw-color-accent: #000;
+  --pw-color-surface: #fff;
+  --pw-color-sidebar: #f2f2f2;
+  --pw-color-error: #000;
+  --pw-color-success: #000;
+  background: #fff;
+  color: #000;
+  font-family: var(--font-serif, Georgia, serif);
+  font-size: 11pt;
+  line-height: 1.5;
+}
+
+#pw-print[data-measuring] {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: -100000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#pw-print .pw-print-title {
+  font-size: 18pt;
+  font-weight: 600;
+  margin: 0 0 1em;
+}
+
+/* The copy keeps the styles of the writing surface, not its frame. */
+#pw-print .pw-surface {
+  min-height: 0;
+  padding: 0;
+  box-shadow: none;
+  outline: none;
+}
+
+#pw-print img {
+  max-width: 100%;
+  break-inside: avoid;
+}
+
+#pw-print pre {
+  white-space: pre-wrap;
+}
+
+/* Web addresses printed after their link text. */
+#pw-print a[href^='http']::after {
+  content: ' (' attr(href) ')';
+  font-size: 0.9em;
+}
+
+/* Links in the text colour; the underline says it is one. */
+#pw-print a {
+  color: inherit;
+}
+
+/* Marks of the screen are removed from the copy (stripScreenMarks); should
+   one remain, it prints as plain text. */
+#pw-print [class*='pw-check'],
+#pw-print .find-and-replace-result,
+#pw-print .find-and-replace-result-current,
+#pw-print .ProseMirror-selectednode,
+#pw-print .selectedCell,
+#pw-print .pw-lang {
+  text-decoration: none !important;
+  background: none !important;
+  border: 0 !important;
+  outline: none !important;
+}
+
+#pw-print .ProseMirror-gapcursor {
+  display: none !important;
+}
+
+/* A page made by the app (printLayout.ts). */
+#pw-print .pw-print-sheet {
+  break-after: page;
+  page-break-after: always;
+  break-inside: avoid;
+}
+
+#pw-print .pw-print-sheet:last-child {
+  break-after: auto;
+  page-break-after: auto;
 }
 
 @media print {
-  @page {
-    margin: 2cm;
-  }
-
   html[data-printing] body > :not(#pw-print) {
     display: none !important;
   }
@@ -139,16 +226,6 @@
 
   html[data-printing] #pw-print {
     display: block;
-    font-family: var(--font-serif, Georgia, serif);
-    font-size: 11pt;
-    line-height: 1.5;
-    color: #000;
-  }
-
-  #pw-print .pw-print-title {
-    font-size: 18pt;
-    font-weight: 600;
-    margin: 0 0 1em;
   }
 
   #pw-print h1,
@@ -164,37 +241,13 @@
     widows: 3;
   }
 
-  #pw-print img {
-    max-width: 100%;
-    break-inside: avoid;
-  }
-
   #pw-print pre,
   #pw-print blockquote,
   #pw-print table {
     break-inside: avoid;
   }
 
-  #pw-print pre {
-    white-space: pre-wrap;
-  }
-
-  /* Web addresses printed after their link text. */
-  #pw-print a[href^='http']::after {
-    content: ' (' attr(href) ')';
-    font-size: 0.9em;
-  }
-
-  #pw-print [contenteditable] {
-    outline: none;
-  }
-
-  /* Marks of the screen are removed from the copy; should one remain, it
-     prints as plain text. */
-  #pw-print .find-and-replace-result,
-  #pw-print .find-and-replace-result-current,
-  #pw-print .ProseMirror-selectednode {
-    background: none;
-    outline: none;
+  #pw-print ::selection {
+    background: transparent;
   }
 }

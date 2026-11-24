@@ -130,7 +130,10 @@ export function expandText(text: string, values: PrintValues, page?: PageNumber)
 
 /** A CSS string literal; the text has no line breaks (Rust checks that). */
 export function cssString(text: string): string {
-  return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\n\r\f]/g, ' ')}"`;
+  return `"${text
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/[\n\r\f]/g, ' ')}"`;
 }
 
 /**
@@ -141,14 +144,16 @@ export function cssContent(text: string, values: PrintValues): string {
   const parts: string[] = [];
   let literal = '';
   for (const segment of parsePlaceholders(text)) {
-    if ('field' in segment && (segment.field === 'page' || segment.field === 'pages')) {
+    if ('text' in segment) {
+      literal += segment.text;
+    } else if (segment.field === 'page' || segment.field === 'pages') {
       if (literal !== '') {
         parts.push(cssString(literal));
         literal = '';
       }
       parts.push(`counter(${segment.field})`);
     } else {
-      literal += 'text' in segment ? segment.text : values[segment.field];
+      literal += values[segment.field];
     }
   }
   if (literal !== '' || parts.length === 0) {
@@ -245,6 +250,25 @@ export function pageCss(template: PrintTemplate, values: PrintValues, marginBoxe
   }
   return `${page.join('\n')}\n`;
 }
+
+/** The defaults of Rust (`PrintSettings::default`), until the settings are loaded. */
+export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
+  templates: [
+    {
+      id: 'standard',
+      name: 'Standard',
+      header: { left: '{title}', center: '', right: '{date}', line: true },
+      footer: { left: '', center: '{page} / {pages}', right: '', line: false },
+      fontSize: 9,
+      firstPage: true,
+      paper: 'a4',
+      margins: { top: 20, right: 20, bottom: 20, left: 20 },
+    },
+  ],
+  defaultTemplate: 'standard',
+  lastUsed: null,
+  author: '',
+};
 
 /** The template with `id`, else the default, else the first. */
 export function templateById(settings: PrintSettings, id: string | null | undefined): PrintTemplate {

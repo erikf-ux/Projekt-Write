@@ -5,7 +5,8 @@
  *
  * * TXT and Markdown: what the conversion would lose is asked first, like
  *   converting a document (section 10, "Verlustschutz").
- * * Printing and PDF: print CSS and `window.print`, the system dialog.
+ * * Printing and PDF: print CSS and `window.print`, the system dialog;
+ *   header, footer and page layout from a print template (ADR 0030).
  * * Library export: Markdown and text are written by Rust at once; every
  *   `.pwrite` document is read, converted and sent one by one.
  */
@@ -26,7 +27,13 @@ import type { PrintSettings } from '@/types/generated/PrintSettings';
 import type { PrintTemplate } from '@/types/generated/PrintTemplate';
 import { choosePrintTemplate } from './printChoice';
 import { layOutSheets } from './printLayout';
-import { pageCss, preselectedTemplate, supportsMarginBoxes, type PrintValues } from './printTemplate';
+import {
+  DEFAULT_PRINT_SETTINGS,
+  pageCss,
+  preselectedTemplate,
+  supportsMarginBoxes,
+  type PrintValues,
+} from './printTemplate';
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
   translate(useLocale.getState().locale, key, params);
@@ -290,25 +297,6 @@ export function stripScreenMarks(copy: HTMLElement): void {
   copy.normalize();
 }
 
-/** The defaults of Rust (`PrintSettings::default`), until the settings are loaded. */
-export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
-  templates: [
-    {
-      id: 'standard',
-      name: 'Standard',
-      header: { left: '{title}', center: '', right: '{date}', line: true },
-      footer: { left: '', center: '{page} / {pages}', right: '', line: false },
-      fontSize: 9,
-      firstPage: true,
-      paper: 'a4',
-      margins: { top: 20, right: 20, bottom: 20, left: 20 },
-    },
-  ],
-  defaultTemplate: 'standard',
-  lastUsed: null,
-  author: '',
-};
-
 /** The print templates of the settings. */
 export function printSettings(): PrintSettings {
   return useUi.getState().state?.settings.print ?? DEFAULT_PRINT_SETTINGS;
@@ -318,13 +306,14 @@ export function printSettings(): PrintSettings {
 export async function printValues(document: {
   id: string;
   title: string;
-  external?: boolean;
+  external?: unknown;
 }): Promise<PrintValues> {
   const locale = useLocale.getState().locale;
   const now = new Date();
   const library = useLibrary.getState().status;
   let subnet = '';
-  if (document.external !== true && library?.state === 'open') {
+  const inLibrary = !document.external && library?.state === 'open';
+  if (inLibrary) {
     if (!(document.id in useStructure.getState().byElement)) {
       await useStructure
         .getState()
@@ -339,7 +328,7 @@ export async function printValues(document: {
     title: document.title,
     date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(now),
     time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(now),
-    library: document.external !== true && library?.state === 'open' ? library.library.name : '',
+    library: inLibrary ? library.library.name : '',
     subnet,
     author: printSettings().author,
   };
@@ -353,7 +342,9 @@ export async function printValues(document: {
 async function chooseTemplate(asPdf: boolean): Promise<PrintTemplate | null> {
   const settings = printSettings();
   const template =
-    settings.templates.length > 1 ? await choosePrintTemplate(asPdf, settings) : preselectedTemplate(settings);
+    settings.templates.length > 1
+      ? await choosePrintTemplate(asPdf, settings)
+      : preselectedTemplate(settings);
   if (template && settings.lastUsed !== template.id && useUi.getState().state) {
     // Printing does not wait for the settings file.
     void useUi.getState().update({ print: { ...settings, lastUsed: template.id } });
