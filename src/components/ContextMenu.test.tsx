@@ -1,6 +1,94 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ContextMenu, isContextMenuKey } from './ContextMenu';
+import { ContextMenu, isContextMenuKey, tidyEntries } from './ContextMenu';
+
+describe('ContextMenu groups and submenus (ADR 0032)', () => {
+  it('skips separators, marks switched items and drops empty groups', () => {
+    const entries = tidyEntries([
+      { id: 's0', separator: true },
+      { id: 'cut', label: 'Ausschneiden', onSelect: vi.fn() },
+      { id: 's1', separator: true },
+      { id: 's2', separator: true },
+      { id: 'bold', label: 'Fett', checked: true, onSelect: vi.fn() },
+      { id: 's3', separator: true },
+    ]);
+    expect(entries.map((entry) => entry.id)).toEqual(['cut', 's1', 'bold']);
+    render(<ContextMenu x={0} y={0} label="Bearbeiten" onClose={vi.fn()} items={entries} />);
+    const cut = screen.getByRole('menuitem');
+    const bold = screen.getByRole('menuitemcheckbox');
+    expect(bold.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
+    expect(document.activeElement).toBe(cut);
+    fireEvent.keyDown(cut, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(bold);
+  });
+
+  it('opens a submenu with ArrowRight and goes back with ArrowLeft', () => {
+    const heading = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ContextMenu
+        x={0}
+        y={0}
+        label="Bearbeiten"
+        onClose={onClose}
+        items={[
+          { id: 'copy', label: 'Kopieren', onSelect: vi.fn() },
+          {
+            id: 'block',
+            label: 'Absatzformat',
+            onSelect: vi.fn(),
+            submenu: [
+              { id: 'paragraph', label: 'Normaler Text', onSelect: vi.fn() },
+              { id: 'heading1', label: 'Überschrift 1', onSelect: heading },
+            ],
+          },
+        ]}
+      />,
+    );
+    const parent = screen.getByRole('menuitem', { name: /Absatzformat/ });
+    expect(parent.getAttribute('aria-haspopup')).toBe('menu');
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(parent);
+    fireEvent.keyDown(parent, { key: 'ArrowRight' });
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('context-submenu').getAttribute('aria-label')).toBe('Absatzformat');
+    expect(document.activeElement?.textContent).toContain('Normaler Text');
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowLeft' });
+    expect(screen.queryByTestId('context-submenu')).toBeNull();
+    expect(document.activeElement).toBe(parent);
+    fireEvent.keyDown(parent, { key: 'Enter' });
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' });
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Enter' });
+    expect(heading).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('keeps the focus on the first item when the entries change', () => {
+    const { rerender } = render(
+      <ContextMenu
+        x={0}
+        y={0}
+        label="L"
+        onClose={vi.fn()}
+        items={[{ id: 'searching', label: '…', onSelect: vi.fn() }]}
+      />,
+    );
+    rerender(
+      <ContextMenu
+        x={0}
+        y={0}
+        label="L"
+        onClose={vi.fn()}
+        items={[
+          { id: 'suggestion-0', label: 'Fenster', onSelect: vi.fn() },
+          { id: 'add', label: 'Hinzufügen', onSelect: vi.fn() },
+        ]}
+      />,
+    );
+    expect(document.activeElement?.getAttribute('data-item')).toBe('suggestion-0');
+  });
+});
 
 describe('ContextMenu', () => {
   it('is operated with the keyboard and returns the focus', () => {
