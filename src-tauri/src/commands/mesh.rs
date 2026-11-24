@@ -1,5 +1,5 @@
-//! The Mesh (Phase 11, section 15, ADR 0022): views, confirmed
-//! connections and the positions of each view.
+//! The Mesh (Phase 11, section 15, ADR 0022 and 0029): the network,
+//! confirmed connections and the stored positions.
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -11,13 +11,10 @@ use crate::commands::input::{EmptyRequest, Input, Validate};
 use crate::error::{CommandError, ErrorCode};
 use crate::services::mesh::suggestions::{AnalysisProgress, AnalysisReport};
 use crate::services::mesh::{
-    GraphQuery, MAX_NOTE_CHARS, MAX_POSITIONS, MeshConnection, MeshEdgeKind, MeshError, MeshGraph,
-    MeshPosition, MeshSuggestion, MeshView, SuggestionDecision, UNASSIGNED_ID,
+    MAX_NOTE_CHARS, MAX_POSITIONS, MeshConnection, MeshEdgeKind, MeshError, MeshGraph,
+    MeshPosition, MeshSuggestion, SuggestionDecision,
 };
 use crate::state::AppState;
-
-/// Subnets one view may draw open.
-const MAX_EXPANDED: usize = 1000;
 
 pub(crate) fn mesh_error(error: MeshError) -> CommandError {
     match error {
@@ -49,80 +46,15 @@ fn check_id(field: &str, id: &str) -> Result<(), CommandError> {
     }
 }
 
-/// The scope of a view: none for the Global View, a subnet or a node.
-fn check_scope(view: MeshView, scope: &str) -> Result<(), CommandError> {
-    match view {
-        MeshView::Global if scope.is_empty() => Ok(()),
-        MeshView::Global => Err(CommandError::invalid_input(
-            "scopeId",
-            "empty in the Global View",
-        )),
-        _ => check_id("scopeId", scope),
-    }
-}
-
-/// Request of `mesh_graph`.
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[ts(export)]
-pub struct MeshGraphRequest {
-    pub view: MeshView,
-    /// The subnet of a Subnet View, the node of a Focus View; empty or
-    /// missing in the Global View.
-    #[serde(default)]
-    #[ts(optional)]
-    pub scope_id: Option<String>,
-    /// Subnets drawn open (and `unassigned`).
-    #[serde(default)]
-    #[ts(optional)]
-    pub expanded: Option<Vec<String>>,
-    /// Focus View: 1 (default) or 2 steps.
-    #[serde(default)]
-    #[ts(optional)]
-    pub depth: Option<u8>,
-}
-
-impl MeshGraphRequest {
-    fn query(&self) -> GraphQuery {
-        GraphQuery {
-            view: self.view,
-            scope_id: self.scope_id.clone().unwrap_or_default(),
-            expanded: self.expanded.iter().flatten().cloned().collect(),
-            depth: self.depth.unwrap_or(1),
-        }
-    }
-}
-
-impl Validate for MeshGraphRequest {
-    fn validate(&self) -> Result<(), CommandError> {
-        check_scope(self.view, self.scope_id.as_deref().unwrap_or(""))?;
-        let expanded = self.expanded.as_deref().unwrap_or_default();
-        if expanded.len() > MAX_EXPANDED {
-            return Err(CommandError::invalid_input("expanded", "too many"));
-        }
-        if expanded
-            .iter()
-            .any(|id| id != UNASSIGNED_ID && !is_uuid(id))
-        {
-            return Err(CommandError::invalid_input("expanded", "not an id"));
-        }
-        if self.depth.is_some_and(|depth| !(1..=2).contains(&depth)) {
-            return Err(CommandError::invalid_input("depth", "1 or 2"));
-        }
-        Ok(())
-    }
-}
-
-/// A view of the Mesh.
+/// The network of the Mesh (ADR 0029).
 #[tauri::command]
 pub async fn mesh_graph(
     state: State<'_, AppState>,
-    request: Input<MeshGraphRequest>,
+    _request: Input<EmptyRequest>,
 ) -> Result<MeshGraph, CommandError> {
-    let query = request.into_inner().query();
     state
         .session
-        .with_mesh(|mesh, _| async move { mesh.graph(&query).await.map_err(mesh_error) })
+        .with_mesh(|mesh, _| async move { mesh.graph().await.map_err(mesh_error) })
         .await
 }
 
@@ -256,24 +188,15 @@ pub async fn mesh_restore_connection(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct MeshPositionsRequest {
-    pub view: MeshView,
-    #[serde(default)]
-    #[ts(optional)]
-    pub scope_id: Option<String>,
     pub positions: Vec<MeshPosition>,
-    /// Stored positions to drop (undo of an automatic layout).
+    /// Stored positions to drop (undo).
     #[serde(default)]
     #[ts(optional)]
     pub remove: Option<Vec<String>>,
-    /// The automatic layout that placed them.
-    #[serde(default)]
-    #[ts(optional)]
-    pub algorithm: Option<String>,
 }
 
 impl Validate for MeshPositionsRequest {
     fn validate(&self) -> Result<(), CommandError> {
-        check_scope(self.view, self.scope_id.as_deref().unwrap_or(""))?;
         let remove = self.remove.as_deref().unwrap_or_default();
         if self.positions.len() > MAX_POSITIONS || remove.len() > MAX_POSITIONS {
             return Err(CommandError::invalid_input("positions", "too many"));
@@ -291,21 +214,11 @@ impl Validate for MeshPositionsRequest {
         for node in remove {
             check_id("remove", node)?;
         }
-        if self
-            .algorithm
-            .as_ref()
-            .is_some_and(|name| name.is_empty() || name.len() > 100)
-        {
-            return Err(CommandError::invalid_input(
-                "algorithm",
-                "1 to 100 characters",
-            ));
-        }
         Ok(())
     }
 }
 
-/// Saves where nodes of a view are.
+/// Saves where nodes of the network are.
 #[tauri::command]
 pub async fn mesh_save_positions(
     state: State<'_, AppState>,
@@ -316,11 +229,8 @@ pub async fn mesh_save_positions(
         .session
         .with_mesh(|mesh, _| async move {
             mesh.save_positions(
-                request.view,
-                request.scope_id.as_deref().unwrap_or(""),
                 &request.positions,
                 request.remove.as_deref().unwrap_or_default(),
-                request.algorithm.as_deref(),
             )
             .await
             .map_err(mesh_error)

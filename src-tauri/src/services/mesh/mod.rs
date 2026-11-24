@@ -1,6 +1,6 @@
-//! The Mesh of one open library (section 15, ADR 0022): the views, the
-//! confirmed connections and the positions of each view. Suggestions of
-//! the grouping analysis are in [`suggestions`].
+//! The Mesh of one open library (section 15, ADR 0022 and 0029): the
+//! network, the confirmed connections and the stored positions. Suggestions
+//! of the grouping analysis are in [`suggestions`].
 
 pub mod graph;
 pub mod suggestions;
@@ -15,8 +15,7 @@ use crate::clock::Generators;
 use crate::database::Database;
 use crate::database::mesh::{self as rows, ConnectionRow, PositionRow};
 pub use graph::{
-    GraphQuery, MAX_DRAWN_NODES, MeshCrumb, MeshData, MeshEdge, MeshEdgeKind, MeshGraph, MeshNode,
-    MeshNodeKind, MeshView, UNASSIGNED_ID,
+    MAX_NETWORK_NODES, MeshData, MeshEdge, MeshEdgeKind, MeshGraph, MeshNode, MeshNodeKind,
 };
 use suggestions::{
     AnalysisElement, AnalysisProgress, AnalysisRegistry, AnalysisReport, AnalysisStep,
@@ -25,6 +24,12 @@ use suggestions::{
 
 /// Positions one call may save.
 pub const MAX_POSITIONS: usize = 5000;
+/// The network is stored in the layout row of the former Global View
+/// (ADR 0029); the algorithm marks positions of the network. Positions of
+/// the cluster views (ADR 0022) under that row are dropped when the network
+/// is first saved; those of the Subnet and Focus Views are no longer read.
+const NETWORK_VIEW: &str = "global";
+pub const NETWORK_ALGORITHM: &str = "force";
 pub const MAX_NOTE_CHARS: usize = 2000;
 
 #[derive(Debug, thiserror::Error)]
@@ -391,17 +396,17 @@ impl Mesh {
         })
     }
 
-    /// A view, with the positions stored for it.
-    pub async fn graph(&self, query: &GraphQuery) -> Result<MeshGraph, MeshError> {
+    /// The network, with the positions stored for it.
+    pub async fn graph(&self) -> Result<MeshGraph, MeshError> {
         let data = self.data().await?;
-        let positions =
-            match rows::layout_id(self.database.reader(), query.view.as_str(), &query.scope_id)
-                .await?
-            {
-                Some(layout) => rows::positions(self.database.reader(), &layout).await?,
-                None => Vec::new(),
-            };
-        Ok(graph::build(&data, query, &positions))
+        let mut connection = self.database.reader().acquire().await?;
+        let positions = match rows::layout(&mut connection, NETWORK_VIEW, "").await? {
+            Some((layout, algorithm)) if algorithm == NETWORK_ALGORITHM => {
+                rows::positions(&mut connection, &layout).await?
+            }
+            _ => Vec::new(),
+        };
+        Ok(graph::build(&data, &positions, MAX_NETWORK_NODES))
     }
 
     /// Confirmed connections, for checks and tests.
@@ -494,28 +499,32 @@ impl Mesh {
         Ok(row.into())
     }
 
-    /// Saves positions of a view; `remove` drops stored ones (undo of an
-    /// automatic layout). Positions of nodes that no longer exist are
-    /// skipped.
+    /// Saves positions in the network; `remove` drops stored ones (undo).
+    /// Positions of nodes that no longer exist are skipped.
     pub async fn save_positions(
         &self,
-        view: MeshView,
-        scope_id: &str,
         positions: &[MeshPosition],
         remove: &[String],
-        algorithm: Option<&str>,
     ) -> Result<(), MeshError> {
         let _guard = self.write_lock.lock().await;
         let mut tx = self.database.writer().begin().await?;
+        let legacy = rows::layout(&mut tx, NETWORK_VIEW, "")
+            .await?
+            .is_some_and(|(_, algorithm)| algorithm != NETWORK_ALGORITHM);
         let layout = rows::ensure_layout(
             &mut tx,
             &self.generators.new_id().hyphenated().to_string(),
-            view.as_str(),
-            scope_id,
-            algorithm,
+            NETWORK_VIEW,
+            "",
+            Some(NETWORK_ALGORITHM),
             &self.generators.now().to_iso(),
         )
         .await?;
+        if legacy {
+            // Places of clusters and of elements inside their hulls: they
+            // mean nothing in the network.
+            rows::clear_positions(&mut tx, &layout).await?;
+        }
         let wanted: BTreeSet<&str> = positions.iter().map(|p| p.node_id.as_str()).collect();
         for node in remove {
             if !wanted.contains(node.as_str()) {

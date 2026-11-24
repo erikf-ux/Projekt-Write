@@ -229,17 +229,19 @@ pub async fn delete_connection(
         .rows_affected())
 }
 
-/// The id of the layout of a view, if it has one.
-pub async fn layout_id(
-    pool: &SqlitePool,
+/// The id and the algorithm of the layout of a view, if it has one.
+pub async fn layout(
+    connection: &mut SqliteConnection,
     view: &str,
     scope_id: &str,
-) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT id FROM mesh_layouts WHERE view = ?1 AND scope_id = ?2")
+) -> Result<Option<(String, String)>, sqlx::Error> {
+    sqlx::query("SELECT id, algorithm FROM mesh_layouts WHERE view = ?1 AND scope_id = ?2")
         .bind(view)
         .bind(scope_id)
-        .fetch_optional(pool)
-        .await
+        .fetch_optional(connection)
+        .await?
+        .map(|row| Ok((row.try_get(0)?, row.try_get(1)?)))
+        .transpose()
 }
 
 /// The layout of a view, created if missing.
@@ -271,14 +273,26 @@ pub async fn ensure_layout(
         .await
 }
 
+/// Drops every position of a layout.
+pub async fn clear_positions(
+    connection: &mut SqliteConnection,
+    layout_id: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM mesh_positions WHERE layout_id = ?1")
+        .bind(layout_id)
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
 /// Positions of a layout.
 pub async fn positions(
-    pool: &SqlitePool,
+    connection: &mut SqliteConnection,
     layout_id: &str,
 ) -> Result<Vec<PositionRow>, sqlx::Error> {
     sqlx::query("SELECT node_id, x, y, pinned FROM mesh_positions WHERE layout_id = ?1")
         .bind(layout_id)
-        .fetch_all(pool)
+        .fetch_all(connection)
         .await?
         .iter()
         .map(|row| {

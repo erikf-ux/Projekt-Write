@@ -1,58 +1,72 @@
 /**
  * What the Mesh view needs from a renderer (section 7: "Der Renderer liegt
- * hinter einer Schnittstelle"). React Flow implements it (MeshCanvas.tsx);
- * Sigma.js would be the fallback (ADR 0022). `MeshPanel` takes the renderer
- * from the registry.
+ * hinter einer Schnittstelle"). Since Phase 15 the Mesh is one network
+ * with physics, drawn on a 2D canvas (MeshCanvas.tsx, ADR 0029); it
+ * replaced React Flow (ADR 0022). `MeshPanel` takes the renderer from the
+ * registry.
  */
 import type { ComponentType } from 'react';
 import type { RegistryEntry } from '@/core/registry';
-import type { MeshEdge } from '@/types/generated/MeshEdge';
 import type { MeshGraph } from '@/types/generated/MeshGraph';
 import type { MeshNode } from '@/types/generated/MeshNode';
 import type { MeshPosition } from '@/types/generated/MeshPosition';
+import type { Focus } from './highlight';
+import type { Line, Network } from './network';
 
-/** A drawn node, in absolute coordinates of the canvas. */
+/** A drawn node, in world coordinates (its centre). */
 export interface DrawnNode {
   id: string;
   x: number;
   y: number;
-  width: number;
-  height: number;
 }
 
 /** What the view can ask of a drawn canvas. */
 export interface MeshCanvasControl {
+  /** Zooms around the middle (keys, buttons). */
   zoomBy: (factor: number) => void;
+  /** Shows the whole network. */
   fit: () => void;
+  /** Pans (at the same zoom) until the node is in view. */
   centerOn: (id: string) => void;
+  /** Pans (at the same zoom) to the middle of these nodes. */
+  showNodes: (ids: readonly string[]) => void;
+  /** Where the nodes are now. */
   positions: () => DrawnNode[];
+  /** Lays out the nodes that are not pinned anew. */
+  relayout: () => void;
 }
 
 export interface MeshRendererProps {
   graph: MeshGraph;
+  /** The graph by index, with lines and neighbours (network.ts). */
+  network: Network;
   selected: readonly string[];
   selectedEdge: string | null;
-  /** A tag to highlight: elements without it are dimmed (section 15). */
-  highlightTag: string | null;
+  /** What stands out while nothing is hovered (highlight.ts). */
+  focus: Focus;
+  /** Lines from elements to their subnets are drawn. */
+  memberships: boolean;
+  /** A connection being made by keyboard or menu, from this node. */
+  connectFrom: string | null;
   titleOf: (node: MeshNode) => string;
   onSelect: (ids: readonly string[]) => void;
   onSelectEdge: (id: string | null) => void;
-  /** Double click, Enter: open a document or medium; show a subnet. */
+  /** Double click: open a document or medium; focus a subnet. */
   onOpen: (node: MeshNode) => void;
-  /** Open or close a cluster in place. */
-  onToggle: (id: string) => void;
-  /** Nodes moved by hand (now pinned), and where they were before. */
+  /** Nodes moved by hand (now pinned), and where they were stored before. */
   onMoved: (positions: MeshPosition[], before: MeshPosition[]) => void;
-  /** A connection drawn from a handle. */
+  /** The layout settled; positions of nodes that moved since they were stored. */
+  onSettled: (positions: MeshPosition[]) => void;
+  /** A connection drawn with Alt + drag, or a click while connecting. */
   onConnect: (a: string, b: string) => void;
   /** A node, or an element from the Explorer, dropped on a subnet. */
   onDropOnSubnet: (elementId: string, subnetId: string) => void;
-  /** An element from the Explorer dropped beside every subnet. */
+  /** An element from the Explorer dropped on the canvas but not on a subnet. */
   onDropElement: (elementId: string) => void;
   onReady: (control: MeshCanvasControl) => void;
-  /** Right click on a node or an edge, at screen coordinates. */
+  /** Right click on a node or a line, at screen coordinates. */
   onNodeMenu: (node: MeshNode, x: number, y: number) => void;
-  onEdgeMenu: (edge: MeshEdge, x: number, y: number) => void;
+  onEdgeMenu: (line: Line, x: number, y: number) => void;
 }
 
 /** A Mesh renderer in the registry (ADR 0027, decision 2). */
@@ -62,4 +76,4 @@ export interface MeshRenderer extends RegistryEntry {
 }
 
 /** The renderer the Mesh view uses. */
-export const MESH_RENDERER = 'react-flow';
+export const MESH_RENDERER = 'canvas';
