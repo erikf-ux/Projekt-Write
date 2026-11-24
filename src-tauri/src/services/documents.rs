@@ -1090,7 +1090,7 @@ pub(crate) fn markdown_media(content: &[u8]) -> Vec<(String, u32)> {
     uses.into_iter().collect()
 }
 
-/// The media of a `.pwrite` file: image sources and link marks.
+/// The media of a `.pwrite` file: image sources, references and link marks.
 pub(crate) fn pwrite_media(content: &[u8]) -> Vec<(String, u32)> {
     let mut uses = std::collections::BTreeSet::new();
     if let Ok(pwrite::Parsed::Current(file)) = pwrite::parse(content) {
@@ -1136,6 +1136,13 @@ fn collect_media(node: &serde_json::Value, uses: &mut std::collections::BTreeSet
         && let Some((id, _)) = media_target(&src)
     {
         uses.insert((id, 0));
+    }
+    // A reference to a medium (format version 3, ADR 0031), with its page.
+    if node.get("type").and_then(serde_json::Value::as_str) == Some("pdfReference")
+        && let Some(href) = attribute(node, "href")
+        && let Some(found) = media_target(&href)
+    {
+        uses.insert(found);
     }
     if let Some(marks) = node.get("marks").and_then(serde_json::Value::as_array) {
         for mark in marks {
@@ -1279,6 +1286,28 @@ mod link_tests {
         assert_eq!(
             links_in(DocumentFormat::Pwrite, &pwrite::to_bytes(&file)),
             [A]
+        );
+    }
+
+    #[test]
+    fn media_of_references_are_found_with_their_page() {
+        // Markdown: the options after the page do not change it (ADR 0031).
+        let markdown =
+            format!("[S](pwmedia://{A}#page=2&pages=1-3,5&width=50) [T](pwmedia://{B}#pages=all)");
+        assert_eq!(
+            media_in(DocumentFormat::Md, markdown.as_bytes()),
+            [(A.to_owned(), 2), (B.to_owned(), 0)]
+        );
+
+        // `.pwrite` version 3: the node `pdfReference`, besides link marks.
+        let content = serde_json::json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [
+            { "type": "pdfReference", "attrs": { "href": format!("pwmedia://{A}#page=3"), "text": "S", "pages": "all", "width": "50%" } },
+            { "type": "text", "text": "T", "marks": [{ "type": "bold" }, { "type": "link", "attrs": { "href": format!("pwmedia://{B}") } }] }
+        ] }] });
+        let file = pwrite::new_file(B, "B", "2026-11-23T10:00:00Z", "de-DE", content);
+        assert_eq!(
+            media_in(DocumentFormat::Pwrite, &pwrite::to_bytes(&file)),
+            [(A.to_owned(), 3), (B.to_owned(), 0)]
         );
     }
 }
