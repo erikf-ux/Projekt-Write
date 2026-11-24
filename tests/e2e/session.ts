@@ -18,7 +18,7 @@ export async function pinMainWindow(): Promise<void> {
 
 /** Opens the settings dialog on one of its sections (from the toolbar). */
 export async function openSettings(
-  section: 'general' | 'language' | 'shortcuts' | 'library' | 'advanced',
+  section: 'general' | 'language' | 'shortcuts' | 'library' | 'print' | 'advanced',
 ): Promise<void> {
   const dialog = $('[data-testid="settings-dialog"]');
   if (!(await dialog.isExisting())) {

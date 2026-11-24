@@ -169,6 +169,9 @@ describe('Export, printing and backups (Phase 10)', () => {
       '',
       'Ein **fetter** Satz und ein Link zum [Hafenamt](https://example.org/hafenamt).',
       '',
+      // Marked by the language check on screen, never in print (Phase 15).
+      'Im Kontor liegt ein Brief mit einem Fehlr und und einem doppelten Wort.',
+      '',
       `![Ankunft](pwmedia://${image?.id ?? ''})`,
       '',
       '- Erster Punkt',
@@ -206,6 +209,58 @@ describe('Export, printing and backups (Phase 10)', () => {
       { timeoutMsg: 'the image was not shown in the text' },
     );
 
+    // The language check underlines the misspelling on screen.
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            document.querySelectorAll('[role="tabpanel"]:not([hidden]) [data-testid="editor"] .pw-check')
+              .length > 0,
+        ),
+      { timeout: 60_000, timeoutMsg: 'the language check marked nothing' },
+    );
+
+    // A print template of its own (ADR 0030), made in the settings: header
+    // and footer with placeholders instead of those of the browser.
+    await openSettings('print');
+    await $('[data-testid="settings-print"]').waitForDisplayed();
+    await $('[data-testid="print-template-new"]').click();
+    await browser.waitUntil(
+      async () => (await $('[data-testid="print-template-name"]').getValue()) === 'Neue Vorlage',
+      { timeoutMsg: 'no new template' },
+    );
+    const fill = async (testId: string, text: string) => {
+      const field = $(`[data-testid="${testId}"]`);
+      await field.click();
+      await field.clearValue();
+      await field.setValue(text);
+      await browser.keys('Tab');
+      await browser.waitUntil(async () => (await field.getValue()) === text, {
+        timeoutMsg: `${testId} did not take the text`,
+      });
+    };
+    await fill('print-template-name', 'Probe');
+    await fill('print-header-center', 'Kopf {Bibliothek}');
+    await fill('print-header-right', '{Autor}');
+    await fill('print-footer-center', 'Seite {Seite} von {Seiten}');
+    await fill('print-author', 'Erika Probe');
+    const template = await browser.waitUntil(
+      async () => {
+        const state = await invoke<{
+          settings: {
+            print: { templates: { id: string; name: string; footer: { center: string } }[]; author: string };
+          };
+        }>('ui_state', {});
+        const found = state.settings.print.templates.find((entry) => entry.name === 'Probe');
+        return found?.footer.center === 'Seite {Seite} von {Seiten}' &&
+          state.settings.print.author === 'Erika Probe'
+          ? found
+          : false;
+      },
+      { timeoutMsg: 'the template was not saved' },
+    );
+    await closeSettings();
+
     // The print copy as Ctrl+P makes it; the engine prints the page
     // (WebKitGTK: a print operation to a file, WebView2: PrintToPdf, the way
     // "Als PDF speichern" does). The dialog itself is the system's.
@@ -213,7 +268,35 @@ describe('Export, printing and backups (Phase 10)', () => {
       window.print = () => undefined;
     });
     await browser.keys(['Control', 'p']);
+    // Two templates: the quick selection asks first.
+    const choice = $('[data-testid="print-choice"]');
+    await choice.waitForDisplayed({ timeoutMsg: 'no quick selection of the template' });
+    expect(await $('[data-testid="print-choice-standard"]').isSelected()).toBe(true);
+    await $(`[data-testid="print-choice-${template.id}"]`).click();
+    await $('[data-testid="print-choice-confirm"]').click();
     await $('#pw-print').waitForExist({ timeoutMsg: 'Ctrl+P made no print copy' });
+    // No mark of the language check, and no underline but that of a link,
+    // reaches the print copy (Phase 15).
+    const marks = await browser.execute(() => {
+      const root = document.getElementById('pw-print');
+      return {
+        screen: document.querySelectorAll('[role="tabpanel"]:not([hidden]) [data-testid="editor"] .pw-check')
+          .length,
+        print: root?.querySelectorAll('[class*="pw-check"], [data-check-rule]').length ?? -1,
+        underlined: [...(root?.querySelectorAll('*') ?? [])]
+          .filter(
+            (element) =>
+              getComputedStyle(element).textDecorationLine.includes('underline') &&
+              element.closest('a, u') === null,
+          )
+          .map((element) => element.outerHTML.slice(0, 120)),
+        text: root?.textContent ?? '',
+      };
+    });
+    expect(marks.screen).toBeGreaterThan(0);
+    expect(marks.print).toBe(0);
+    expect(marks.underlined).toEqual([]);
+    expect(marks.text).toContain('einem Fehlr und und einem');
     // Opened from a search hit, the find bar marks the hit on screen; the
     // print copy has no such marks (F-52).
     expect(
@@ -222,7 +305,9 @@ describe('Export, printing and backups (Phase 10)', () => {
         print: document.querySelectorAll('#pw-print .find-and-replace-result').length,
       })),
     ).toEqual({ screen: 1, print: 0 });
-    const pdf = Buffer.from(await browser.printPage(), 'base64');
+    // A4 with the margins of the template (WebDriver's default is Letter
+    // with 1 cm).
+    const pdf = Buffer.from(await browser.printPage('portrait', 1, false, 21, 29.7, 2, 2, 2, 2), 'base64');
     await browser.execute(() => {
       window.dispatchEvent(new Event('afterprint'));
     });
@@ -241,6 +326,20 @@ describe('Export, printing and backups (Phase 10)', () => {
     for (let n = 1; n <= 40; n += 1) {
       expect(all).toContain(`Absatz ${String(n)}:`);
     }
+    // Header and footer of the template on every page, page numbers
+    // included; nothing of the browser's (address, its own page numbers).
+    for (const [index, page] of pages.entries()) {
+      expect(page.text).toMatch(/Kopf \S/);
+      expect(page.text).toContain('Erika Probe');
+      expect(page.text).toMatch(
+        new RegExp(`Seite\\s*${String(index + 1)}\\s*von\\s*${String(pages.length)}`),
+      );
+    }
+    expect(all).not.toContain('{Bibliothek}');
+    expect(all).not.toContain('localhost');
+    // The choice is remembered for the quick selection.
+    const remembered = await invoke<{ settings: { print: { lastUsed: string | null } } }>('ui_state', {});
+    expect(remembered.settings.print.lastUsed).toBe(template.id);
     // Only the document: no tab, no Explorer, no other window content.
     expect(all).not.toContain('Bericht');
     expect(all).not.toContain('Papierkorb');
