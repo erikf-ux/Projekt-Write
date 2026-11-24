@@ -681,14 +681,22 @@ export class MeshScene {
     });
     this.renderMinimap();
     this.placeRing();
+    // What was drawn, for the tests and the load test: nodes and lines in
+    // view, the zoom, and how many nodes stand out (empty: none dimmed).
+    const strong = this.emphasisCache
+      ? String(this.emphasisCache.nodes.reduce((sum, value) => sum + value, 0))
+      : '';
+    const facts: Record<string, string> = {
+      nodes: String(this.stats.nodes),
+      lines: String(this.stats.lines),
+      zoom: this.view.k.toFixed(4),
+      strong,
+    };
     const data = this.canvas.dataset;
-    const nodes = String(this.stats.nodes);
-    if (data['nodes'] !== nodes) {
-      data['nodes'] = nodes;
-    }
-    const lines = String(this.stats.lines);
-    if (data['lines'] !== lines) {
-      data['lines'] = lines;
+    for (const [key, value] of Object.entries(facts)) {
+      if (data[key] !== value) {
+        data[key] = value;
+      }
     }
   }
 

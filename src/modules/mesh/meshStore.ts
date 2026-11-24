@@ -238,6 +238,8 @@ export const useMesh = create<MeshStore>((set, get) => {
     },
 
     autoLayout: async (all) => {
+      // What is pinned now, not what was drawn last.
+      await get().load();
       const graph = get().graph;
       if (!graph) {
         return false;
