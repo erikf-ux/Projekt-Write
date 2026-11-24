@@ -29,6 +29,8 @@ import {
   runFromPalette,
 } from '../editing';
 import { cvePdf, docx, pdf, png, SCRIPT_SVG } from '../fixtures';
+import { longGermanText } from '../longText';
+import { measured } from '../measurements';
 import { mediaOriginals, pickedMedia } from '../sandbox';
 import { pinMainWindow } from '../session';
 
@@ -470,6 +472,283 @@ describe('Media (Phase 8)', () => {
           fs.readFileSync(documentFile(id, 'md'), 'utf8'),
         ),
       { timeout: 10_000, timeoutMsg: 'caption and size were not saved in the allowed HTML subset' },
+    );
+  });
+
+  it('resizes a library image by dragging a corner and with Alt+Shift+arrow keys, one undo step each', async () => {
+    const arrival = await mediumId('image', 'Ankunft');
+    const id = await newDocument();
+    await appendText('Bild ');
+    await runFromPalette('format.image');
+    await $('[data-testid="media-picker"]').waitForDisplayed();
+    await $('[data-testid="media-picker-search"]').setValue('Ankunft');
+    await $(`[data-testid="media-picker-list"] [data-media="${arrival}"]`).waitForDisplayed();
+    await browser.keys('Enter');
+    const figure = $(`${SHOWN} [data-pw-media-image="${arrival}"]`);
+    await browser.waitUntil(async () => Number(await figure.$('img').getProperty('naturalWidth')) === 320);
+    const saved = () => {
+      const file = documentFile(id, 'md');
+      return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    };
+    const savedWidth = async (width: string | null) =>
+      browser.waitUntil(
+        () =>
+          width === null
+            ? saved().includes(`![Ankunft](pwmedia://${arrival})`)
+            : saved().includes(`<img src="pwmedia://${arrival}" alt="Ankunft" width="${width}">`),
+        { timeout: 10_000, timeoutMsg: `the width ${String(width)} was not saved` },
+      );
+
+    // Drag the lower right corner to half the line, as the pointer does it.
+    const live = await browser.execute((shown: string) => {
+      const box = document.querySelector<HTMLElement>(shown);
+      const handle = box?.querySelector<HTMLElement>('.pw-resize-handle[data-corner="se"]');
+      const line = box?.parentElement;
+      if (!box || !handle || !line) {
+        throw new Error('no handle');
+      }
+      const start = handle.getBoundingClientRect();
+      const x = start.left + start.width / 2;
+      const y = start.top + start.height / 2;
+      const target = line.clientWidth * 0.5 - box.getBoundingClientRect().width;
+      const pointer = (type: string, dx: number) =>
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId: 1,
+          isPrimary: true,
+          pointerType: 'mouse',
+          button: 0,
+          buttons: type === 'pointerup' ? 0 : 1,
+          clientX: x + dx,
+          clientY: y,
+        });
+      handle.dispatchEvent(pointer('pointerdown', 0));
+      handle.dispatchEvent(pointer('pointermove', target / 2));
+      handle.dispatchEvent(pointer('pointermove', target));
+      const during = box.style.width;
+      handle.dispatchEvent(pointer('pointerup', target));
+      return during;
+    }, `${SHOWN} [data-pw-media-image="${arrival}"]`);
+    // Shown while dragging, saved when let go.
+    expect(live).toBe('50%');
+    await savedWidth('50%');
+    expect(await figure.getAttribute('style')).toContain('width: 50%');
+
+    // Selected (or next to the cursor), Alt+Shift+Left makes it 5 % narrower.
+    await figure.click();
+    await browser.keys(['Alt', 'Shift', 'ArrowLeft']);
+    await savedWidth('45%');
+    // Each change is one step of the undo history.
+    await browser.keys(['Control', 'z']);
+    await savedWidth('50%');
+    await browser.keys(['Control', 'z']);
+    await savedWidth(null);
+  });
+
+  it('shows a PDF reference as a card that opens with a click, with its pages in the document', async () => {
+    const study = await mediumId('pdf', 'Studie');
+    const id = await newDocument();
+    await renameActive('Seitenschau');
+    await appendText('Anhang: ');
+    await runFromPalette('format.pdfReference');
+    const picker = $('[data-testid="media-picker"]');
+    await picker.waitForDisplayed();
+    await $('[data-testid="media-picker-search"]').setValue('Studie');
+    await $(`[data-testid="media-picker-list"] [data-media="${study}"]`).waitForDisplayed();
+    await $('[data-testid="media-picker-page"]').setValue('2');
+    // As a choice in the list arrives (WebDriver's option click does not
+    // reach the change handler in WebKitGTK).
+    const choose = (testId: string, value: string) =>
+      browser.execute(
+        (selector: string, chosen: string) => {
+          const select = document.querySelector<HTMLSelectElement>(selector);
+          if (!select) {
+            throw new Error(`no ${selector}`);
+          }
+          select.value = chosen;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        },
+        `[data-testid="${testId}"]`,
+        value,
+      );
+    await choose('pdf-pages-show', 'selection');
+    await $('[data-testid="pdf-pages-selection"]').setValue('2-3');
+    await choose('pdf-pages-width', '50%');
+    await $('[data-testid="media-picker-insert"]').click();
+    await picker.waitForExist({ reverse: true });
+
+    // A card with file name and page, and the two pages drawn below it.
+    const card = $(`${SHOWN} [data-pw-pdf-ref="${study}"]`);
+    await card.waitForExist();
+    await expect(card.$('.pw-pdf-meta')).toHaveText(expect.stringContaining('Seite 2 von 3'));
+    const drawnPages = () =>
+      browser.execute(
+        (shown: string) =>
+          [...document.querySelectorAll<HTMLElement>(`${shown} .pw-pdf-page`)].map((page) => ({
+            page: page.getAttribute('data-page'),
+            drawn: page.hasAttribute('data-drawn') && (page.querySelector('canvas')?.width ?? 0) > 0,
+          })),
+        SHOWN,
+      );
+    await browser.waitUntil(
+      async () => {
+        const pages = await drawnPages();
+        return pages.length === 2 && pages.every((page) => page.drawn);
+      },
+      { timeout: 30_000, timeoutMsg: 'the pages of the PDF were not drawn in the document' },
+    );
+    expect((await drawnPages()).map((page) => page.page)).toEqual(['2', '3']);
+    const reference = `pwmedia://${study}#page=2&pages=2-3&width=50`;
+    await browser.waitUntil(
+      () => fs.readFileSync(documentFile(id, 'md'), 'utf8').includes(`](${reference})`),
+      {
+        timeout: 10_000,
+        timeoutMsg: 'the reference with its pages was not saved',
+      },
+    );
+
+    // A plain click opens the PDF on the page of the reference.
+    await card.$('a.pw-pdf-chip').click();
+    await browser.waitUntil(async () => (await activeDocumentId()) === `view:media:${study}`, {
+      timeoutMsg: 'a click on the card did not open the PDF',
+    });
+    const view = $(`${SHOWN} [data-testid="pdf-view"]`);
+    await browser.waitUntil(async () => (await view.getAttribute('data-page')) === '2');
+
+    // "PDF-Verweis bearbeiten …": all pages instead of the selection.
+    await $(`[data-testid="tabs"] [data-tab="${id}"]`).click();
+    await browser.waitUntil(async () => (await activeDocumentId()) === id);
+    await runFromPalette('format.pdfReferenceEdit');
+    const dialog = $('[data-testid="pdf-reference-dialog"]');
+    await dialog.waitForDisplayed();
+    await choose('pdf-pages-show', 'all');
+    await $('[data-testid="pdf-reference-apply"]').click();
+    await dialog.waitForExist({ reverse: true });
+    await browser.waitUntil(async () => (await drawnPages()).filter((page) => page.drawn).length === 3, {
+      timeout: 30_000,
+      timeoutMsg: 'not all pages were drawn after the edit',
+    });
+    await browser.waitUntil(
+      () =>
+        fs
+          .readFileSync(documentFile(id, 'md'), 'utf8')
+          .includes(`](pwmedia://${study}#page=2&pages=all&width=50)`),
+      { timeout: 10_000, timeoutMsg: 'the edited reference was not saved' },
+    );
+  });
+
+  it('keeps the typing latency within the target next to shown PDF pages (50,000 words)', async () => {
+    const study = await mediumId('pdf', 'Studie');
+    const blocks = longGermanText(50_000).markdown.trimEnd().split('\n\n');
+    const middle = Math.floor(blocks.length / 2);
+    blocks.splice(
+      middle,
+      0,
+      'Vor den Seiten der Studie schreibt sie weiter.',
+      `[Studie](pwmedia://${study}#pages=all)`,
+    );
+    const created = await browser.execute(
+      async (markdown: string) => {
+        const internals = (
+          window as unknown as {
+            __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> };
+          }
+        ).__TAURI_INTERNALS__;
+        const document = (await internals.invoke('document_create', {
+          request: { title: 'Seitenleistung', format: 'md' },
+        })) as { id: string };
+        await internals.invoke('document_save', { request: { id: document.id, text: markdown } });
+        return document.id;
+      },
+      `${blocks.join('\n\n')}\n`,
+    );
+    // Opened over the search, the way a user finds it.
+    await browser.keys(['Control', 'Shift', 'f']);
+    await $('[data-testid="search-field"]').waitForDisplayed();
+    await browser.execute(() => {
+      const field = document.querySelector<HTMLInputElement>('[data-testid="search-field"]');
+      field?.focus();
+      field?.select();
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- the path the WebDriver types on
+      document.execCommand('insertText', false, 'Seiten der Studie schreibt');
+    });
+    const hit = $(`[data-testid="search-results"] [data-hit="${created}"]`);
+    await hit.waitForDisplayed({ timeout: 20_000, timeoutMsg: 'the long document was not found' });
+    await hit.click();
+    await browser.waitUntil(async () => (await activeDocumentId()) === created, { timeout: 20_000 });
+    await browser.setTimeout({ script: 180_000 });
+    const typed =
+      ' Die Seiten liegen darunter, und sie tippt in Ruhe weiter, Wort für Wort, bis der Absatz fertig ist';
+    const latencies = await browser.execute(
+      async (documentId: string, keys: string) => {
+        const panel = document.getElementById(`pw-panel-${documentId}`);
+        const editor = [...(panel?.querySelectorAll<HTMLElement>('[data-testid="editor"]') ?? [])].find(
+          (element) => element.getClientRects().length > 0,
+        );
+        const target = editor?.querySelector('.pw-pdf-ref')?.closest('p')?.previousElementSibling;
+        if (!editor || !target) {
+          throw new Error('no paragraph before the reference');
+        }
+        const drawn = () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              const channel = new MessageChannel();
+              channel.port1.onmessage = () => {
+                resolve();
+              };
+              channel.port2.postMessage(null);
+            });
+          });
+        const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+        // The pages below are in view while typing: they are drawn meanwhile.
+        target.scrollIntoView({ block: 'start' });
+        editor.focus();
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        range.collapse(false);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+        await drawn();
+        const result: number[] = [];
+        for (const character of keys) {
+          const options = { key: character, bubbles: true, cancelable: true, composed: true };
+          const start = performance.now();
+          const active = document.activeElement ?? editor;
+          if (active.dispatchEvent(new KeyboardEvent('keydown', options))) {
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the path the WebDriver types on
+            document.execCommand('insertText', false, character);
+          }
+          active.dispatchEvent(new KeyboardEvent('keyup', options));
+          await drawn();
+          result.push(performance.now() - start);
+          await sleep(Math.max(0, (character === ' ' ? 180 : 110) - (performance.now() - start)));
+        }
+        return result;
+      },
+      created,
+      typed,
+    );
+    const sorted = [...latencies].sort((a, b) => a - b);
+    const at = (share: number) => sorted[Math.max(0, Math.ceil(share * sorted.length) - 1)] ?? Number.NaN;
+    const pages = await browser.execute(
+      (shown: string) => document.querySelectorAll(`${shown} .pw-pdf-page[data-drawn]`).length,
+      SHOWN,
+    );
+    measured(
+      `Tippen neben gezeigten PDF-Seiten (${process.platform}, 50.000 Wörter, ${String(latencies.length)} Anschläge, ${String(pages)} Seiten gezeichnet): median ${at(0.5).toFixed(1)} ms, 95 % ${at(0.95).toFixed(1)} ms, max ${Math.max(...latencies).toFixed(1)} ms`,
+    );
+    expect(latencies).toHaveLength(typed.length);
+    expect(pages).toBe(3);
+    // CI shows the trend only (section 6): only a gross regression fails.
+    expect(at(0.95)).toBeLessThan(500);
+    await browser.waitUntil(
+      async () => (await $('[data-testid="status-save"]').getAttribute('data-state')) === 'saved',
+      { timeout: 20_000, timeoutMsg: 'the typed text was not saved' },
+    );
+    expect(fs.readFileSync(documentFile(created, 'md'), 'utf8')).toContain(
+      `Vor den Seiten der Studie schreibt sie weiter.${typed}\n\n[Studie](pwmedia://${study}#pages=all)`,
     );
   });
 });
