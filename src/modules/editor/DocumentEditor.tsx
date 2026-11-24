@@ -12,58 +12,26 @@
  * "Als UTF-8 speichern").
  */
 import { FilePlus, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef, type CSSProperties } from 'react';
+import { isContextMenuKey } from '@/components/ContextMenu';
 import { errorText } from '@/components/errorText';
 import { translate, useLocale, useT, type MessageKey } from '@/i18n';
 import { useWorkspace, setDocumentSource, type OpenDocument } from '@/modules/documents/workspaceStore';
 import { LOSS_KEYS } from './markdown/lossKeys';
 import type { Loss } from './markdown/losses';
 import type { ProbeIssue } from './markdown/probe';
-import { useUi } from '@/modules/settings/uiStore';
-import { call } from '@/services/ipc';
 import { FindBar } from './find/FindBar';
 import { useFind } from './find/findStore';
-import { mediaById, useMedia } from '@/modules/media/mediaStore';
-import { parseMediaReference } from '@/modules/media/mediaUrl';
+import { useMedia } from '@/modules/media/mediaStore';
+import { DEFAULT_LINE_WIDTH } from '@/modules/settings/lineWidth';
 import { useImageDialog } from './ImageDialog';
 import { useInternalLinkPicker } from './InternalLinkPicker';
 import { setImageEditor } from './schema/image';
-import { internalLinkTarget } from './schema/extensions';
+import { openLink } from './links';
 import { takePendingSelection } from '@/modules/documents/sessionTabs';
-import { getSession, openSession } from './session';
-import { openCheckMenu, openCheckMenuAtCursor } from '@/modules/language-check/CheckMenu';
+import { getSession, linkAt, openSession } from './session';
+import { openEditorMenuAt, openEditorMenuAtCursor } from './EditorMenu';
 import './editor.css';
-
-/**
- * Opens a link: an internal one (`pwrite://<id>`) as a tab of the app, a
- * medium (`pwmedia://<id>`, a PDF on its page) in its tab, a web link in
- * the system browser (only http, https and mailto; Rust checks).
- */
-async function openLink(href: string): Promise<void> {
-  const medium = parseMediaReference(href.trim());
-  if (medium !== null) {
-    if (!mediaById(useMedia.getState(), medium.id)) {
-      useUi.getState().showNotice({ tone: 'error', key: 'editor.mediaGone' });
-      return;
-    }
-    useWorkspace.getState().openMedia(medium.id, medium.page);
-    return;
-  }
-  const target = internalLinkTarget(href);
-  if (target !== null) {
-    const workspace = useWorkspace.getState();
-    if (!workspace.documents.some((document) => document.id === target)) {
-      useUi.getState().showNotice({ tone: 'error', key: 'links.missing' });
-      return;
-    }
-    await workspace.openDocument(target);
-    return;
-  }
-  const result = await call('link_open', { url: href });
-  if (!result.ok) {
-    useUi.getState().showNotice({ tone: 'error', key: 'error.linkOpenFailed', error: result.error });
-  }
-}
 
 // A double click on a library image opens "Bild bearbeiten" (`ImageDialog`).
 setImageEditor((position) => {
@@ -96,6 +64,8 @@ interface DocumentEditorProps {
   active: string | null;
   tabElementId: (id: string) => string;
   limitLineWidth: boolean;
+  /** Characters per line while `limitLineWidth` (ADR 0032). */
+  lineWidth?: number;
   focusMode: boolean;
   /** While the library moves, nothing can be saved. */
   readOnly: boolean;
@@ -109,6 +79,7 @@ export function DocumentEditor({
   active,
   tabElementId,
   limitLineWidth,
+  lineWidth = DEFAULT_LINE_WIDTH,
   focusMode,
   readOnly,
   onNewDocument,
@@ -149,6 +120,7 @@ export function DocumentEditor({
             hidden={id !== active}
             labelledBy={tabElementId(id)}
             limitLineWidth={limitLineWidth}
+            lineWidth={lineWidth}
             focusMode={focusMode}
             readOnly={readOnly}
           />
@@ -168,6 +140,7 @@ interface DocumentPanelProps {
   hidden: boolean;
   labelledBy: string;
   limitLineWidth: boolean;
+  lineWidth: number;
   focusMode: boolean;
   readOnly: boolean;
 }
@@ -177,6 +150,7 @@ function DocumentPanel({
   hidden,
   labelledBy,
   limitLineWidth,
+  lineWidth,
   focusMode,
   readOnly: libraryReadOnly,
 }: DocumentPanelProps) {
@@ -203,8 +177,9 @@ function DocumentPanel({
       onBlur: () => {
         void useWorkspace.getState().flush(id);
       },
+      // Ctrl+click: a document opens in a new tab (ADR 0032).
       onOpenLink: (href) => {
-        void openLink(href);
+        void openLink(href, 'newTab', id);
       },
       onInternalLinkRequest: () => {
         useInternalLinkPicker.getState().open(id);
@@ -301,29 +276,47 @@ function DocumentPanel({
       {loaded ? (
         <div
           ref={host}
+          // The menu of the app replaces the webview's (ADR 0032).
           onContextMenu={(event) => {
             const view = getSession(id)?.editor.view;
             if (!view || !(event.target instanceof Node) || !view.dom.contains(event.target)) {
               return;
             }
-            const found = view.posAtCoords({ left: event.clientX, top: event.clientY });
-            if (found && openCheckMenu(view, found.pos, event.clientX, event.clientY, libraryId(id))) {
-              event.preventDefault();
-            }
+            event.preventDefault();
+            openEditorMenuAt(id, event.clientX, event.clientY, libraryId(id));
           }}
           onKeyDown={(event) => {
-            if (!((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu')) {
+            if (!isContextMenuKey(event)) {
               return;
             }
             const view = getSession(id)?.editor.view;
-            if (view?.hasFocus() && openCheckMenuAtCursor(view, libraryId(id))) {
+            if (view?.hasFocus() && openEditorMenuAtCursor(id, libraryId(id))) {
               event.preventDefault();
               event.stopPropagation();
+            }
+          }}
+          // A middle click opens a link in a new tab, like Ctrl+click.
+          onAuxClick={(event) => {
+            const view = getSession(id)?.editor.view;
+            if (
+              event.button !== 1 ||
+              !view ||
+              !(event.target instanceof Node) ||
+              !view.dom.contains(event.target)
+            ) {
+              return;
+            }
+            const found = view.posAtCoords({ left: event.clientX, top: event.clientY });
+            const href = found ? linkAt(view.state.doc, found.pos) : null;
+            if (href !== null) {
+              event.preventDefault();
+              void openLink(href, 'newTab', id);
             }
           }}
           className="min-h-0 flex-1 overflow-auto"
           data-limit-width={limitLineWidth}
           data-focus-mode={focusMode}
+          style={{ '--pw-line-width': String(lineWidth) } as CSSProperties}
         />
       ) : (
         <p role="status" className="text-ui p-6 text-muted">

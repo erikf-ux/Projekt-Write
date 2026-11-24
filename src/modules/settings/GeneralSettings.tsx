@@ -1,4 +1,4 @@
-/** Language, design, line width and zoom (section 11). */
+/** Language, design, line width (ADR 0032) and zoom (section 11). */
 import { Trash2, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { errorText } from '@/components/errorText';
@@ -6,6 +6,7 @@ import { useT } from '@/i18n';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { LanguageSetting } from '@/types/generated/LanguageSetting';
+import { isLineWidth, MAX_LINE_WIDTH, MIN_LINE_WIDTH } from './lineWidth';
 import { nextZoom, useUi } from './uiStore';
 
 const SECONDARY =
@@ -162,7 +163,8 @@ export function GeneralSettings() {
           />
           {t('settings.limitLineWidth')}
         </label>
-        <label className="text-ui mt-2 flex items-center gap-2">
+        <LineWidth value={settings.lineWidth} disabled={!settings.limitLineWidth} />
+        <label className="text-ui mt-3 flex items-center gap-2">
           <input
             type="checkbox"
             checked={settings.autosaveExternal}
@@ -229,6 +231,109 @@ export function GeneralSettings() {
           </button>
         </div>
       </fieldset>
+    </div>
+  );
+}
+
+/** Saving waits for a pause while the slider moves; the text follows at once. */
+const LINE_WIDTH_SAVE_DELAY_MS = 250;
+
+/**
+ * Characters per line (ADR 0032): a slider and a number field. The writing
+ * surface behind the dialog follows every step at once (live preview);
+ * the value is saved after a short pause, or when the field is left.
+ */
+function LineWidth({ value, disabled }: { value: number; disabled: boolean }) {
+  const t = useT();
+  const id = useId();
+  // What is typed or dragged; null shows the saved value.
+  const [draft, setDraft] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shown = draft ?? String(value);
+
+  const save = (width: number) => {
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    void useUi
+      .getState()
+      .update({ lineWidth: width })
+      .then(() => {
+        setDraft(null);
+      });
+  };
+
+  const change = (text: string) => {
+    setDraft(text);
+    const width = Number(text);
+    if (!isLineWidth(width)) {
+      return;
+    }
+    // Preview: the editor reads the width from the store.
+    const state = useUi.getState().state;
+    if (state) {
+      useUi.setState({ state: { ...state, settings: { ...state.settings, lineWidth: width } } });
+    }
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => {
+      save(width);
+    }, LINE_WIDTH_SAVE_DELAY_MS);
+  };
+
+  const commit = () => {
+    const width = Number(shown);
+    if (isLineWidth(width)) {
+      save(width);
+    } else {
+      setDraft(null);
+    }
+  };
+
+  return (
+    <div className="mt-2 flex flex-col gap-1">
+      <div className="text-ui flex items-center gap-2">
+        <label htmlFor={`${id}-range`}>{t('settings.lineWidth.label')}</label>
+        <input
+          id={`${id}-range`}
+          type="range"
+          min={MIN_LINE_WIDTH}
+          max={MAX_LINE_WIDTH}
+          step={5}
+          value={isLineWidth(Number(shown)) ? shown : String(value)}
+          disabled={disabled}
+          aria-valuetext={t('settings.lineWidth.value', { count: shown })}
+          data-testid="line-width-range"
+          className="w-40 accent-accent disabled:opacity-60"
+          onChange={(event) => {
+            change(event.target.value);
+          }}
+          onBlur={commit}
+        />
+        <input
+          type="number"
+          min={MIN_LINE_WIDTH}
+          max={MAX_LINE_WIDTH}
+          step={1}
+          value={shown}
+          disabled={disabled}
+          aria-label={t('settings.lineWidth.slider')}
+          data-testid="line-width"
+          className="w-20 rounded-pw border border-muted bg-surface px-2 py-0.5 text-fg disabled:opacity-60"
+          onChange={(event) => {
+            change(event.target.value);
+          }}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commit();
+            }
+          }}
+        />
+      </div>
+      <p className="text-ui text-muted">{t('settings.lineWidth.hint')}</p>
     </div>
   );
 }

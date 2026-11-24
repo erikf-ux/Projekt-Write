@@ -962,6 +962,7 @@ mod tests {
                 visible: false,
                 width: 300,
             },
+            line_width: 120,
             ..UiSettings::default()
         };
         settings
@@ -1047,6 +1048,7 @@ mod tests {
                 (SettingsArea::App, "keybindings"),
                 (SettingsArea::App, "language"),
                 (SettingsArea::App, "languageCheck"),
+                (SettingsArea::App, "lineWidth"),
                 (SettingsArea::App, "sidebar"),
                 (SettingsArea::App, "theme"),
                 (SettingsArea::App, "zoom"),
@@ -1054,7 +1056,7 @@ mod tests {
                 (SettingsArea::Library, "trash.retentionDays"),
             ]
         );
-        let zoom = &preview.changes[5];
+        let zoom = &preview.changes[6];
         assert_eq!(
             (zoom.before.clone(), zoom.after.clone()),
             (json!(1.0), json!(1.25))
@@ -1148,6 +1150,8 @@ mod tests {
                 "app.sidebar",
             ),
             (json!({ "sidebar": { "visible": true } }), "app.sidebar"),
+            (json!({ "lineWidth": 300 }), "app.lineWidth"),
+            (json!({ "lineWidth": "breit" }), "app.lineWidth"),
             (
                 json!({ "languageCheck": { "enabled": true, "rules": true, "autocorrect": false,
                     "defaultLanguage": "Deutsch", "detect": true } }),
@@ -1206,6 +1210,37 @@ mod tests {
         );
         assert!(fixture.backups().is_empty());
         assert!(lock(&transfer.pending).is_none());
+    }
+
+    #[tokio::test]
+    async fn files_without_the_line_width_keep_it_and_off_stays_full_width() {
+        // An export of Phase 14 knows `limitLineWidth` only (ADR 0032).
+        let fixture = fixture().await;
+        let mut before = UiSettings::default();
+        before.line_width = 140;
+        fixture.ui.update(before.clone()).unwrap();
+        let data = json!({
+            "format": FORMAT,
+            "formatVersion": 1,
+            "app": { "limitLineWidth": false }
+        });
+        let transfer = SettingsTransfer::default();
+        let preview = transfer
+            .preview(&fixture.target(false), data.to_string().as_bytes())
+            .await
+            .unwrap();
+        let keys: Vec<&str> = preview
+            .changes
+            .iter()
+            .map(|change| change.key.as_str())
+            .collect();
+        assert_eq!(keys, ["limitLineWidth"]);
+        let applied = transfer
+            .apply(&fixture.target(false), &preview.token)
+            .await
+            .unwrap();
+        assert!(!applied.ui.settings.limit_line_width);
+        assert_eq!(applied.ui.settings.line_width, 140);
     }
 
     #[tokio::test]

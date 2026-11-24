@@ -23,6 +23,7 @@ const LABELS: Record<SettingsArea, Record<string, MessageKey>> = {
     zoom: 'settings.zoom',
     sidebar: 'settings.transfer.key.sidebar',
     limitLineWidth: 'settings.limitLineWidth',
+    lineWidth: 'settings.lineWidth.label',
     readingTime: 'settings.readingTime',
     autosaveExternal: 'settings.autosaveExternal',
     keybindings: 'settings.shortcuts',
@@ -80,6 +81,9 @@ export function formatSettingValue(
       return t(builtIn);
     }
     return customThemes.find((theme) => `custom:${theme.id}` === value)?.name ?? value;
+  }
+  if (key === 'lineWidth' && typeof value === 'number') {
+    return t('settings.lineWidth.value', { count: value.toLocaleString(locale) });
   }
   if (key === 'language' && typeof value === 'string') {
     return value === 'system' ? t('settings.language.system') : (LANGUAGES[value] ?? value);

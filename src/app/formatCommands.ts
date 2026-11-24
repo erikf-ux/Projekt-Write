@@ -123,6 +123,7 @@ export function createFormatCommands(): CommandDefinition[] {
       id: 'format.imageEdit',
       category: 'edit',
       titleKey: 'command.format.imageEdit',
+      contextMenu: 'object',
       isAvailable: () => {
         const tab = useWorkspace.getState().active;
         return richEditor() !== null && tab !== null && selectedImage(tab) !== null;

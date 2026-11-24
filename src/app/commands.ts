@@ -23,6 +23,7 @@ import { openPartDialog, openProfileDialog } from '@/modules/language-check/Docu
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useMedia } from '@/modules/media/mediaStore';
 import { useMesh } from '@/modules/mesh/meshStore';
+import { MAX_LINE_WIDTH, MIN_LINE_WIDTH, nextLineWidth } from '@/modules/settings/lineWidth';
 import { nextZoom, useUi } from '@/modules/settings/uiStore';
 import { useStructureDialogs } from '@/modules/structure/dialogStore';
 import { useStructure } from '@/modules/structure/structureStore';
@@ -876,6 +877,47 @@ export function createAppCommands(): CommandDefinition[] {
         if (current) {
           await ui().update({ limitLineWidth: !current.limitLineWidth });
         }
+      },
+    },
+    // The line width in characters (ADR 0032); a wider or narrower line
+    // also turns the limit on.
+    {
+      id: 'lineWidth.wider',
+      category: 'view',
+      titleKey: 'settings.lineWidth.wider',
+      isAvailable: () => {
+        const current = settings();
+        return current !== null && (!current.limitLineWidth || current.lineWidth < MAX_LINE_WIDTH);
+      },
+      run: async () => {
+        const current = settings();
+        if (current) {
+          await ui().update({ limitLineWidth: true, lineWidth: nextLineWidth(current.lineWidth, 1) });
+        }
+      },
+    },
+    {
+      id: 'lineWidth.narrower',
+      category: 'view',
+      titleKey: 'settings.lineWidth.narrower',
+      isAvailable: () => {
+        const current = settings();
+        return current !== null && (!current.limitLineWidth || current.lineWidth > MIN_LINE_WIDTH);
+      },
+      run: async () => {
+        const current = settings();
+        if (current) {
+          await ui().update({ limitLineWidth: true, lineWidth: nextLineWidth(current.lineWidth, -1) });
+        }
+      },
+    },
+    {
+      id: 'lineWidth.settings',
+      category: 'view',
+      titleKey: 'settings.lineWidth.open',
+      isAvailable: () => ui().state !== null,
+      run: () => {
+        ui().openSettings('general');
       },
     },
   ];

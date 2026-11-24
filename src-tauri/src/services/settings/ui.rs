@@ -25,6 +25,12 @@ pub const DEFAULT_SIDEBAR_WIDTH: u32 = 260;
 pub const DEFAULT_WORDS_PER_MINUTE: u32 = 200;
 pub const MIN_WORDS_PER_MINUTE: u32 = 50;
 pub const MAX_WORDS_PER_MINUTE: u32 = 1000;
+/// Characters per line of the writing surface while the line width is
+/// limited (ADR 0032: the client found the 72 characters of section 11 too
+/// narrow, so the width is a setting and starts wider).
+pub const DEFAULT_LINE_WIDTH: u32 = 90;
+pub const MIN_LINE_WIDTH: u32 = 50;
+pub const MAX_LINE_WIDTH: u32 = 200;
 /// Commands with their own shortcuts at most.
 const MAX_BOUND_COMMANDS: usize = 300;
 /// Shortcuts per command at most.
@@ -153,8 +159,13 @@ pub struct UiSettings {
     /// Zoom factor of the interface, 0.5 to 2.
     pub zoom: f64,
     pub sidebar: SidebarSettings,
-    /// Lines of the writing surface at most 72 characters wide (section 11).
+    /// Lines of the writing surface at most [`UiSettings::line_width`]
+    /// characters wide (section 11); off: the full width of the window.
     pub limit_line_width: bool,
+    /// Characters per line while the width is limited, 50 to 200 (ADR 0032).
+    /// Settings files without it (before Phase 15) get the default; their
+    /// `limitLineWidth` keeps its meaning, so `false` stays the full width.
+    pub line_width: u32,
     pub reading_time: ReadingTimeSettings,
     /// External files are saved automatically like library documents
     /// (ADR 0015: optional, off by default).
@@ -173,6 +184,7 @@ impl Default for UiSettings {
             zoom: 1.0,
             sidebar: SidebarSettings::default(),
             limit_line_width: true,
+            line_width: DEFAULT_LINE_WIDTH,
             reading_time: ReadingTimeSettings::default(),
             autosave_external: false,
             keybindings: BTreeMap::new(),
@@ -188,6 +200,7 @@ const KEY_THEME: &str = "theme";
 const KEY_ZOOM: &str = "zoom";
 const KEY_SIDEBAR: &str = "sidebar";
 const KEY_LIMIT_LINE_WIDTH: &str = "limitLineWidth";
+const KEY_LINE_WIDTH: &str = "lineWidth";
 const KEY_READING_TIME: &str = "readingTime";
 const KEY_AUTOSAVE_EXTERNAL: &str = "autosaveExternal";
 const KEY_KEYBINDINGS: &str = "keybindings";
@@ -202,6 +215,8 @@ impl UiSettings {
         validate_zoom(self.zoom).map_err(|reason| CommandError::invalid_input("zoom", reason))?;
         validate_sidebar(&self.sidebar)
             .map_err(|reason| CommandError::invalid_input("sidebar", reason))?;
+        validate_line_width(self.line_width)
+            .map_err(|reason| CommandError::invalid_input("lineWidth", reason))?;
         validate_reading_time(&self.reading_time)
             .map_err(|reason| CommandError::invalid_input("readingTime", reason))?;
         validate_keybindings(&self.keybindings)
@@ -224,6 +239,10 @@ impl UiSettings {
             sidebar: take(object, KEY_SIDEBAR, validate_sidebar).unwrap_or(defaults.sidebar),
             limit_line_width: take(object, KEY_LIMIT_LINE_WIDTH, |_| Ok(()))
                 .unwrap_or(defaults.limit_line_width),
+            line_width: take(object, KEY_LINE_WIDTH, |width: &u32| {
+                validate_line_width(*width)
+            })
+            .unwrap_or(defaults.line_width),
             reading_time: take(object, KEY_READING_TIME, validate_reading_time)
                 .unwrap_or(defaults.reading_time),
             autosave_external: take(object, KEY_AUTOSAVE_EXTERNAL, |_| Ok(()))
@@ -346,6 +365,14 @@ fn validate_sidebar(sidebar: &SidebarSettings) -> Result<(), &'static str> {
         Ok(())
     } else {
         Err("width range")
+    }
+}
+
+fn validate_line_width(width: u32) -> Result<(), &'static str> {
+    if (MIN_LINE_WIDTH..=MAX_LINE_WIDTH).contains(&width) {
+        Ok(())
+    } else {
+        Err("line width range")
     }
 }
 
@@ -595,6 +622,7 @@ mod tests {
             "zoom": 1.25,
             "sidebar": { "visible": false, "width": 9000 },
             "limitLineWidth": "yes",
+            "lineWidth": 20,
             "readingTime": { "visible": true, "wordsPerMinute": 20 },
             "keybindings": { "palette.show": ["Ctrl+K"] },
             "window": { "x": 10, "y": 20, "width": 900, "height": 700, "maximized": true },
@@ -609,6 +637,8 @@ mod tests {
         assert_eq!(settings.zoom, 1.25);
         assert_eq!(settings.sidebar, SidebarSettings::default());
         assert!(settings.limit_line_width);
+        // 20 characters per line are below the range: the default.
+        assert_eq!(settings.line_width, DEFAULT_LINE_WIDTH);
         // 20 words per minute is below the range: the default.
         assert_eq!(settings.reading_time, ReadingTimeSettings::default());
         assert_eq!(settings.keybindings["palette.show"], vec!["Ctrl+K"]);
@@ -644,6 +674,7 @@ mod tests {
                 width: 300,
             },
             limit_line_width: false,
+            line_width: 120,
             reading_time: ReadingTimeSettings {
                 visible: true,
                 words_per_minute: 250,
@@ -662,6 +693,7 @@ mod tests {
         let mut object = Map::new();
         settings.put_into(&mut object);
         assert_eq!(object["limitLineWidth"], json!(false));
+        assert_eq!(object["lineWidth"], json!(120));
         assert_eq!(object["autosaveExternal"], json!(true));
         assert_eq!(
             object["readingTime"],
@@ -669,5 +701,56 @@ mod tests {
         );
         assert_eq!(UiSettings::take_from(&mut object), settings);
         assert!(object.is_empty());
+    }
+
+    #[test]
+    fn settings_before_the_line_width_load_compatibly() {
+        // A file of Phase 14 knows only the switch: off stays the full width,
+        // on gets the new default width.
+        for limit in [false, true] {
+            let mut object = json!({ "limitLineWidth": limit })
+                .as_object()
+                .unwrap()
+                .clone();
+            let settings = UiSettings::take_from(&mut object);
+            assert_eq!(settings.limit_line_width, limit);
+            assert_eq!(settings.line_width, DEFAULT_LINE_WIDTH);
+            assert!(object.is_empty());
+        }
+        // No file yet: limited, with the default width.
+        let settings = UiSettings::take_from(&mut Map::new());
+        assert!(settings.limit_line_width);
+        assert_eq!(settings.line_width, 90);
+    }
+
+    #[test]
+    fn line_width_is_checked() {
+        for width in [MIN_LINE_WIDTH, 72, DEFAULT_LINE_WIDTH, MAX_LINE_WIDTH] {
+            let settings = UiSettings {
+                line_width: width,
+                ..UiSettings::default()
+            };
+            assert_eq!(settings.validate(), Ok(()), "{width}");
+        }
+        for width in [0, MIN_LINE_WIDTH - 1, MAX_LINE_WIDTH + 1, u32::MAX] {
+            let settings = UiSettings {
+                line_width: width,
+                ..UiSettings::default()
+            };
+            assert_eq!(
+                settings.validate().unwrap_err().details.unwrap()["field"],
+                "lineWidth",
+                "{width}"
+            );
+        }
+        for value in [json!(49), json!(201), json!(90.5), json!("90"), json!(-1)] {
+            let mut object = Map::new();
+            object.insert("lineWidth".to_owned(), value.clone());
+            assert_eq!(
+                UiSettings::take_from(&mut object).line_width,
+                DEFAULT_LINE_WIDTH,
+                "{value}"
+            );
+        }
     }
 }

@@ -19,9 +19,12 @@
   box-shadow: inset 2px 0 0 0 var(--pw-color-accent);
 }
 
-/* Lines of at most 72 characters (section 11), with the bar at the edge. */
+/*
+ * Lines of at most `--pw-line-width` characters (section 11; the number is
+ * a setting since ADR 0032, 90 by default), with the bar at the edge.
+ */
 [data-limit-width='true'] > .pw-session .pw-surface {
-  padding-inline: max(1.5rem, calc((100% - 72ch) / 2));
+  padding-inline: max(1.5rem, calc((100% - var(--pw-line-width, 90) * 1ch) / 2));
 }
 
 [data-focus-mode='true'] > .pw-session .pw-surface {
