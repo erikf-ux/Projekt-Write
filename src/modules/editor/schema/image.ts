@@ -18,6 +18,7 @@
  */
 import { Node, type JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
 import { NodeSelection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { translate, useLocale } from '@/i18n';
@@ -192,13 +193,10 @@ function addHandles(dom: HTMLElement, resizing: Resizing) {
       const before = dom.style.width;
       let percent: number | null = null;
       const finish = (apply: boolean) => {
-        handle.removeEventListener('pointermove', move);
-        handle.removeEventListener('pointerup', up);
-        handle.removeEventListener('pointercancel', cancel);
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', up, true);
+        window.removeEventListener('pointercancel', cancel, true);
         window.removeEventListener('keydown', escape, true);
-        if (handle.hasPointerCapture(event.pointerId)) {
-          handle.releasePointerCapture(event.pointerId);
-        }
         dom.removeAttribute('data-resizing');
         if (apply && percent !== null) {
           resizing.commit(percent);
@@ -229,11 +227,11 @@ function addHandles(dom: HTMLElement, resizing: Resizing) {
           finish(false);
         }
       };
-      handle.setPointerCapture(event.pointerId);
+      // On the window: the pointer leaves the small handle at once.
       dom.setAttribute('data-resizing', '');
-      handle.addEventListener('pointermove', move);
-      handle.addEventListener('pointerup', up);
-      handle.addEventListener('pointercancel', cancel);
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', up, true);
+      window.addEventListener('pointercancel', cancel, true);
       window.addEventListener('keydown', escape, true);
     });
     dom.append(handle);
@@ -251,10 +249,13 @@ export function setImageWidth(view: EditorView, position: number, percent: numbe
     return false;
   }
   const width = `${String(clampPercent(percent))}%`;
+  // Its own step: not merged with typing or a resize just before.
   const transaction =
     node.attrs['width'] === width && node.attrs['height'] === null
       ? view.state.tr
-      : view.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, width, height: null });
+      : closeHistory(
+          view.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, width, height: null }),
+        );
   view.dispatch(transaction.setSelection(NodeSelection.create(transaction.doc, position)));
   return true;
 }

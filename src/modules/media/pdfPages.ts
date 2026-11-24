@@ -133,27 +133,35 @@ function pageImage(
     });
     queue.push({
       signal,
-      run: async () => {
-        const pdf = await openDocument(id);
-        const proxy = await pdf.getPage(page);
-        const unscaled = proxy.getViewport({ scale: 1 });
-        const pageRatio = unscaled.height / unscaled.width;
-        ratios.set(`${id}:${String(page)}`, pageRatio);
-        const viewport = proxy.getViewport({ scale: width / unscaled.width });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.floor(viewport.width));
-        canvas.height = Math.max(1, Math.floor(viewport.height));
-        try {
-          await proxy.render({ canvas, viewport, background: '#ffffff' }).promise;
-        } finally {
-          proxy.cleanup();
-        }
-        remember(key, canvas);
-        resolve({ image: canvas, ratio: pageRatio });
-      },
+      run: () => drawPage(id, page, width, key).then(resolve, reject),
     });
     void work();
   });
+}
+
+/** Draws a page `width` pixels wide with PDF.js and keeps it under `key`. */
+async function drawPage(
+  id: string,
+  page: number,
+  width: number,
+  key: string,
+): Promise<{ image: HTMLCanvasElement; ratio: number }> {
+  const pdf = await openDocument(id);
+  const proxy = await pdf.getPage(page);
+  const unscaled = proxy.getViewport({ scale: 1 });
+  const pageRatio = unscaled.height / unscaled.width;
+  ratios.set(`${id}:${String(page)}`, pageRatio);
+  const viewport = proxy.getViewport({ scale: width / unscaled.width });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.floor(viewport.width));
+  canvas.height = Math.max(1, Math.floor(viewport.height));
+  try {
+    await proxy.render({ canvas, viewport, background: '#ffffff' }).promise;
+  } finally {
+    proxy.cleanup();
+  }
+  remember(key, canvas);
+  return { image: canvas, ratio: pageRatio };
 }
 
 /** Copies a drawn page into `canvas`. */

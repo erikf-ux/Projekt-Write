@@ -102,53 +102,74 @@ export function parseReferenceDestination(destination: string): Omit<PdfReferenc
   return { href, pages, width };
 }
 
-/** A link mark a reference can stand for: to a medium, without a title. */
-function referenceLink(node: JSONContent): Omit<PdfReferenceAttributes, 'text'> | null {
-  const marks = node.marks ?? [];
-  const [mark] = marks;
-  if (node.type !== 'text' || marks.length !== 1 || mark?.type !== 'link') {
+/** The address of the link mark of a text node, or null. */
+function linkHref(node: JSONContent): string | null {
+  if (node.type !== 'text') {
     return null;
   }
-  const href: unknown = mark.attrs?.['href'];
-  const title: unknown = mark.attrs?.['title'];
-  if (typeof href !== 'string' || (typeof title === 'string' && title !== '')) {
-    return null;
+  const href: unknown = node.marks?.find((mark) => mark.type === 'link')?.attrs?.['href'];
+  return typeof href === 'string' ? href : null;
+}
+
+/**
+ * The reference a run of linked text can stand for: a link to a medium,
+ * without a title, and no other formatting on any part of its text.
+ */
+function referenceOfRun(run: readonly JSONContent[]): Omit<PdfReferenceAttributes, 'text'> | null {
+  let href: string | null = null;
+  for (const node of run) {
+    const marks = node.marks ?? [];
+    const [mark] = marks;
+    if (marks.length !== 1 || mark?.type !== 'link') {
+      return null;
+    }
+    const title: unknown = mark.attrs?.['title'];
+    if (typeof title === 'string' && title !== '') {
+      return null;
+    }
+    href = linkHref(node);
   }
-  return parseReferenceDestination(href);
+  return href === null ? null : parseReferenceDestination(href);
 }
 
 /**
  * Turns links to media whose text carries no other formatting into
- * reference nodes (Markdown read, `.pwrite` files before version 3).
- * Adjacent text of the same link becomes one node.
+ * reference nodes (Markdown read, `.pwrite` files before version 3). The
+ * text of a link can come in several text nodes; it becomes one node. A
+ * link with formatting in any part of its text stays a link.
  */
 export function pdfReferencesFromLinks(document: JSONContent): JSONContent {
   if (!Array.isArray(document.content)) {
     return document;
   }
+  const children = document.content;
   const content: JSONContent[] = [];
   let changed = false;
-  // The reference made from the sibling before, while the same link goes on.
-  let open = null as { node: JSONContent; destination: string } | null;
-  for (const child of document.content) {
-    const reference = referenceLink(child);
-    if (reference === null) {
-      open = null;
+  for (let index = 0; index < children.length;) {
+    const child = children[index] as JSONContent;
+    const href = linkHref(child);
+    if (href === null || !href.startsWith(MEDIA_PREFIX)) {
       const next = pdfReferencesFromLinks(child);
       changed ||= next !== child;
       content.push(next);
+      index += 1;
       continue;
     }
-    changed = true;
-    const text = child.text ?? '';
-    const destination = referenceDestination({ ...reference, text: '' });
-    if (open?.destination === destination) {
-      open.node.attrs = { ...open.node.attrs, text: `${String(open.node.attrs?.['text'] ?? '')}${text}` };
-      continue;
+    // The whole link: adjacent text with the same address.
+    let end = index + 1;
+    while (end < children.length && linkHref(children[end] as JSONContent) === href) {
+      end += 1;
     }
-    const node: JSONContent = { type: PDF_REFERENCE, attrs: { ...reference, text } };
-    content.push(node);
-    open = { node, destination };
+    const run = children.slice(index, end);
+    const reference = referenceOfRun(run);
+    if (reference === null) {
+      content.push(...run);
+    } else {
+      changed = true;
+      const text = run.map((node) => node.text ?? '').join('');
+      content.push({ type: PDF_REFERENCE, attrs: { ...reference, text } });
+    }
+    index = end;
   }
   return changed ? { ...document, content } : document;
 }
