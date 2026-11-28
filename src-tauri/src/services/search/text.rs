@@ -5,7 +5,7 @@
 //!   (`pwrite://<id>`, `pwmedia://<id>#page=<n>`): they are no words of the
 //!   author and would match parts of words.
 //! * `.pwrite`: the text of every text node, the alternative text and title
-//!   of images; one line per block.
+//!   of images, the text of references to media; one line per block.
 //!
 //! Control characters (except line break and tab) and the two hit markers of
 //! the snippets become spaces.
@@ -55,7 +55,8 @@ fn clean(text: &str) -> String {
         .collect()
 }
 
-/// Removes `pwrite://<id>` and `pwmedia://<id>` (with `#page=<n>`).
+/// Removes `pwrite://<id>` and `pwmedia://<id>` (with its fragment, such as
+/// `#page=<n>` or `#page=2&pages=1-3,5&width=50`).
 fn without_ids(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -77,9 +78,17 @@ fn without_ids(text: &str) -> String {
             .count();
         if id_length == 36 {
             let mut tail = &after[36..];
-            if let Some(page) = tail.strip_prefix("#page=") {
-                let digits = page.chars().take_while(char::is_ascii_digit).count();
-                tail = &page[digits..];
+            if prefix == MEDIA_PREFIX
+                && let Some(fragment) = tail.strip_prefix('#')
+            {
+                // The fragment of a reference: `#page=2&pages=1-3,5&width=50`.
+                let length = fragment
+                    .chars()
+                    .take_while(|ch| {
+                        ch.is_ascii_alphanumeric() || matches!(ch, '=' | '&' | ',' | '-')
+                    })
+                    .count();
+                tail = &fragment[length..];
             }
             rest = tail;
         } else {
@@ -101,6 +110,17 @@ fn collect_text(node: &Value, out: &mut String) {
         }
         "hardBreak" => {
             out.push('\n');
+            return;
+        }
+        "pdfReference" => {
+            // The text of a reference to a medium (ADR 0031).
+            if let Some(text) = node
+                .get("attrs")
+                .and_then(|attrs| attrs.get("text"))
+                .and_then(Value::as_str)
+            {
+                out.push_str(text);
+            }
             return;
         }
         "image" => {
@@ -151,11 +171,11 @@ mod tests {
     #[test]
     fn markdown_loses_the_ids_of_links_and_media() {
         let markdown = format!(
-            "Siehe [Plan](pwrite://{ID}) und ![Skizze](pwmedia://{ID}) oder [S. 2](pwmedia://{ID}#page=2), pwrite://kein-id"
+            "Siehe [Plan](pwrite://{ID}) und ![Skizze](pwmedia://{ID}) oder [S. 2](pwmedia://{ID}#page=2), pwrite://kein-id, [Anhang](pwmedia://{ID}#page=2&pages=1-3,5&width=50)"
         );
         assert_eq!(
             searchable_text(DocumentFormat::Md, markdown.as_bytes()),
-            "Siehe [Plan]() und ![Skizze]() oder [S. 2](), pwrite://kein-id"
+            "Siehe [Plan]() und ![Skizze]() oder [S. 2](), pwrite://kein-id, [Anhang]()"
         );
     }
 
@@ -172,6 +192,11 @@ mod tests {
                     {"type": "text", "text": "Straße"},
                     {"type": "image", "attrs": {"src": format!("pwmedia://{ID}"), "alt": "Häuser", "title": "Am Fluss"}}
                 ]},
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "Siehe "},
+                    {"type": "pdfReference", "attrs": {"href": format!("pwmedia://{ID}#page=2"), "text": "Studie", "pages": "all", "width": null}},
+                    {"type": "text", "text": " dort"}
+                ]},
                 {"type": "bulletList", "content": [
                     {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "C++"}]}]}
                 ]}
@@ -181,7 +206,7 @@ mod tests {
         let text = searchable_text(DocumentFormat::Pwrite, &pwrite::to_bytes(&file));
         assert_eq!(
             text,
-            "Krankenhaus\nHerr Müller\nStraße Häuser Am Fluss\nC++\n"
+            "Krankenhaus\nHerr Müller\nStraße Häuser Am Fluss\nSiehe Studie dort\nC++\n"
         );
     }
 

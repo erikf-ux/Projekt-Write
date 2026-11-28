@@ -208,7 +208,7 @@ mod tests {
         assert_eq!(checked.content, data);
         let newer = String::from_utf8(data)
             .unwrap()
-            .replace("\"formatVersion\":2", "\"formatVersion\":3");
+            .replace("\"formatVersion\":3", "\"formatVersion\":4");
         assert_eq!(
             check("Neu.pwrite", newer.as_bytes()),
             Err(ImportError::NotText("newer .pwrite"))

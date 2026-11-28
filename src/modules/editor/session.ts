@@ -28,6 +28,7 @@ import { plainClipboardText, plainDocument, plainText } from './plain/schema';
 import { isDocumentFile } from '@/modules/documents/importFiles';
 import { mediaReference } from '@/modules/media/mediaUrl';
 import { handleRichPaste } from './paste';
+import { PDF_REFERENCE } from './schema/pdfReference';
 import { editorExtensions, type EditorSchema } from './features';
 import { formatAdapter, type DocumentFormatAdapter, type OpenedText } from './formats';
 import { plainStatistics, richStatistics, selectionStatistics, type TextStatistics } from './statistics';
@@ -80,12 +81,34 @@ export interface SessionOptions {
 }
 
 /**
- * A medium to insert: an image, or a link to a medium with its text (a PDF
- * reference with its page, or an attachment).
+ * A medium to insert: an image, or a reference to a medium with its text
+ * (a PDF with its page and the pages it shows, or an attachment).
  */
 export type InsertedMedium =
   | { kind: 'image'; id: string; alt: string }
-  | { kind: 'link'; id: string; text: string; page: number | null };
+  | {
+      kind: 'link';
+      id: string;
+      text: string;
+      page: number | null;
+      /** Pages shown in the document (`all`, `1-3,5`), ADR 0031. */
+      pages?: string | null;
+      width?: string | null;
+    };
+
+/** The node of an inserted reference. */
+function referenceNode(item: Extract<InsertedMedium, { kind: 'link' }>, text: string): JSONContent {
+  const pages = item.pages ?? null;
+  return {
+    type: PDF_REFERENCE,
+    attrs: {
+      href: mediaReference(item.id, item.page),
+      text,
+      pages,
+      width: pages === null ? null : (item.width ?? null),
+    },
+  };
+}
 
 export interface ViewSwitch {
   ok: boolean;
@@ -230,9 +253,10 @@ export class EditorSession {
 
   /**
    * Inserts media at the cursor or at `position`: images as image nodes,
-   * PDF references and attachments as links. A single link over selected
-   * text links that text. False if rich text is not shown or not editable.
-   * The position comes from before an import and is kept inside the text.
+   * PDF references and attachments as reference cards (ADR 0031). A single
+   * reference over selected text takes that text. False if rich text is not
+   * shown or not editable. The position comes from before an import and is
+   * kept inside the text.
    */
   insertMedia(items: readonly InsertedMedium[], position: number | null = null): boolean {
     const editor = this.rich;
@@ -240,11 +264,13 @@ export class EditorSession {
       return false;
     }
     const [only] = items;
-    if (items.length === 1 && only?.kind === 'link' && position === null && !editor.state.selection.empty) {
+    const { selection } = editor.state;
+    if (items.length === 1 && only?.kind === 'link' && position === null && !selection.empty) {
+      const selected = editor.state.doc.textBetween(selection.from, selection.to, ' ').trim();
       return editor
         .chain()
         .focus()
-        .setLink({ href: mediaReference(only.id, only.page) })
+        .insertContent(referenceNode(only, selected === '' ? only.text : selected))
         .run();
     }
     const content: JSONContent[] = [];
@@ -255,11 +281,7 @@ export class EditorSession {
       content.push(
         item.kind === 'image'
           ? { type: 'image', attrs: { src: mediaReference(item.id), alt: item.alt, title: null } }
-          : {
-              type: 'text',
-              text: item.text,
-              marks: [{ type: 'link', attrs: { href: mediaReference(item.id, item.page) } }],
-            },
+          : referenceNode(item, item.text),
       );
     });
     const chain = editor.chain().focus();

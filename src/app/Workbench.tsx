@@ -50,6 +50,7 @@ import {
 import { documentLanguage, useLanguage } from '@/modules/language-check/languageStore';
 import { useLanguageTool } from '@/modules/language-check/languageToolStore';
 import { ImageDialog } from '@/modules/editor/ImageDialog';
+import { PdfReferenceDialog } from '@/modules/editor/PdfReferenceDialog';
 import { LinkDialog } from '@/modules/editor/LinkDialog';
 import { MediaPicker } from '@/modules/editor/MediaPicker';
 import { StatisticsDialog } from '@/modules/editor/StatisticsDialog';
@@ -436,6 +437,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       <InternalLinkPicker />
       <MediaPicker />
       <ImageDialog />
+      <PdfReferenceDialog />
       <HistoryDialog />
       <RecoveryDialog />
       <CheckMenu />

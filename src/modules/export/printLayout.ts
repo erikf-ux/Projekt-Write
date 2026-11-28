@@ -106,6 +106,25 @@ export function paginate(spans: readonly Span[], total: number, pageHeight: numb
 const ATOMIC = 'img, svg, canvas, video, iframe, hr, tr, input';
 const HEADING = 'h1, h2, h3, h4, h5, h6, .pw-print-title';
 
+/**
+ * A clone of a canvas is blank: `cloneNode` copies its size, not what is
+ * drawn on it. Shown PDF pages are canvases (ADR 0031), so their drawing is
+ * copied into the clones of a sheet.
+ */
+export function copyCanvases(source: Element, clone: Element): void {
+  const from = source instanceof HTMLCanvasElement ? [source] : [...source.querySelectorAll('canvas')];
+  const to = clone instanceof HTMLCanvasElement ? [clone] : [...clone.querySelectorAll('canvas')];
+  from.forEach((canvas, index) => {
+    const target = to[index];
+    if (!target || canvas.width === 0 || canvas.height === 0) {
+      return;
+    }
+    target.width = canvas.width;
+    target.height = canvas.height;
+    target.getContext('2d')?.drawImage(canvas, 0, 0);
+  });
+}
+
 /** The spans of everything inside `flow`, relative to its top. */
 function measureSpans(flow: HTMLElement): Span[] {
   const origin = flow.getBoundingClientRect().top;
@@ -280,6 +299,7 @@ export async function layOutSheets(
         continue;
       }
       const clone = unit.element.cloneNode(true) as HTMLElement;
+      copyCanvases(unit.element, clone);
       Object.assign(clone.style, {
         position: 'absolute',
         top: `${String(unit.top - slice.start)}px`,

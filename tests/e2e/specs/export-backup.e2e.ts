@@ -159,9 +159,15 @@ describe('Export, printing and backups (Phase 10)', () => {
 
   it('prints a document of several pages with image and link to a PDF in the engine of the webview', async () => {
     // A medium of media.e2e.ts, a raster image.
-    const media = await invoke<{ id: string; kind: string; mimeType: string }[]>('media_list', {});
+    const media = await invoke<{ id: string; kind: string; mimeType: string; title: string }[]>(
+      'media_list',
+      {},
+    );
     const image = media.find((medium) => medium.kind === 'image' && medium.mimeType === 'image/png');
     expect(image).toBeDefined();
+    // The three-page PDF of media.e2e.ts, shown in the document (ADR 0031).
+    const study = media.find((medium) => medium.kind === 'pdf' && medium.title === 'Studie');
+    expect(study).toBeDefined();
     const paragraph = (n: number) =>
       `Absatz ${String(n)}: Die Fähre legt am Kai an, die Möwen kreisen über dem Wasser, und im Kontor zählt jemand die Kisten ein, eine nach der anderen, bis der Abend kommt und das Licht über dem Hafen langsam verschwindet.`;
     const markdown = [
@@ -173,6 +179,8 @@ describe('Export, printing and backups (Phase 10)', () => {
       'Im Kontor liegt ein Brief mit einem Fehlr und und einem doppelten Wort.',
       '',
       `![Ankunft](pwmedia://${image?.id ?? ''})`,
+      '',
+      `Die Studie im Anhang: [Studie](pwmedia://${study?.id ?? ''}#page=2&pages=all&width=50)`,
       '',
       '- Erster Punkt',
       '- Zweiter Punkt',
@@ -305,6 +313,23 @@ describe('Export, printing and backups (Phase 10)', () => {
         print: document.querySelectorAll('#pw-print .find-and-replace-result').length,
       })),
     ).toEqual({ screen: 1, print: 0 });
+    // Every shown page is drawn in the print copy; the reference links to
+    // the page it names in the printed document.
+    expect(
+      await browser.execute(() => ({
+        // Drawn means pixels, not just a size: a cloned canvas keeps its
+        // size but is blank (the sheets of WebKitGTK clone the copy).
+        drawn: [...document.querySelectorAll<HTMLCanvasElement>('#pw-print .pw-pdf-page canvas')].filter(
+          (canvas) => {
+            if (canvas.width === 0 || canvas.height === 0) return false;
+            const pixels = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data;
+            return pixels !== undefined && pixels.some((value, index) => index % 4 === 3 && value > 0);
+          },
+        ).length,
+        href: document.querySelector('#pw-print a.pw-pdf-chip')?.getAttribute('href') ?? null,
+        target: document.querySelector('#pw-print #pw-print-pdf-1-2')?.getAttribute('data-page') ?? null,
+      })),
+    ).toEqual({ drawn: 3, href: '#pw-print-pdf-1-2', target: '2' });
     // A4 with the margins of the template (WebDriver's default is Letter
     // with 1 cm).
     const pdf = Buffer.from(await browser.printPage('portrait', 1, false, 21, 29.7, 2, 2, 2, 2), 'base64');
@@ -347,6 +372,12 @@ describe('Export, printing and backups (Phase 10)', () => {
     // link as a link area; WebKitGTK prints no link areas (bericht-phase-10.md).
     expect(pages.reduce((sum, page) => sum + page.images, 0)).toBeGreaterThanOrEqual(1);
     expect(all).toContain('example.org/hafenamt');
+    // The reference with its label, and the three pages with theirs.
+    expect(all).toContain('Studie.pdf');
+    for (let n = 1; n <= 3; n += 1) {
+      expect(all).toContain(`Studie.pdf – Seite ${String(n)} von 3`);
+    }
+    expect(pages.reduce((sum, page) => sum + page.images, 0)).toBeGreaterThanOrEqual(4);
     if (process.platform === 'win32') {
       expect(pages.flatMap((page) => page.links)).toContain('https://example.org/hafenamt');
     }

@@ -8,6 +8,7 @@ import type { AnyExtension } from '@tiptap/core';
 import { TableKit } from '@tiptap/extension-table';
 import StarterKit from '@tiptap/starter-kit';
 import { Image } from './image';
+import { PdfReference } from './pdfReference';
 import {
   Entities,
   LinkedImages,
@@ -117,8 +118,9 @@ export function tableExtensions(): AnyExtension[] {
   return [TableKit.configure({ table: false }), MarkdownTable.configure({ resizable: false })];
 }
 
+/** Images and references to media (PDF pages, attachments). */
 export function imageExtensions(): AnyExtension[] {
-  return [Image];
+  return [Image, PdfReference];
 }
 
 /** Raw HTML and footnotes, kept as atoms. */

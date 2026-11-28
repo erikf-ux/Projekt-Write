@@ -10,9 +10,11 @@
  * * Tabs that are content survive list items (marked expands them).
  * * Before writing, leading and trailing empty paragraphs are dropped and
  *   adjacent lists get different markers.
+ * * A link to a medium with plain text is a PDF reference (ADR 0031).
  */
 import type { JSONContent } from '@tiptap/core';
 import { markdownExtensions } from '../schema/extensions';
+import { pdfReferencesFromLinks } from '../schema/pdfReference';
 import { ProjectWriteMarkdownManager } from './manager';
 
 export interface MarkdownDocument {
@@ -42,7 +44,9 @@ export function parseMarkdown(markdown: string): MarkdownDocument {
   const { frontMatter, body } = splitFrontMatter(markdown.replace(/\r\n?/g, '\n'));
   const protectedBody = protectTabs(body);
   const parsed = markdownManager().parse(protectedBody);
-  const normalized = normalizeParsed(protectedBody === body ? parsed : restoreTabs(parsed));
+  const normalized = pdfReferencesFromLinks(
+    normalizeParsed(protectedBody === body ? parsed : restoreTabs(parsed)),
+  );
   // An empty file is one empty paragraph (the schema wants a block).
   const blocks = normalized.content ?? [];
   const content = blocks.length > 0 ? blocks : [{ type: 'paragraph', content: [] }];

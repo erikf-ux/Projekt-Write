@@ -18,6 +18,7 @@ import { panelElementId } from '@/modules/editor/DocumentEditor';
 import { getSession } from '@/modules/editor/session';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useMedia } from '@/modules/media/mediaStore';
+import { preparePrintCopy } from '@/modules/media/pdfPages';
 import { useUi } from '@/modules/settings/uiStore';
 import { useStructure } from '@/modules/structure/structureStore';
 import { call } from '@/services/ipc';
@@ -135,7 +136,7 @@ export async function exportPackActive(): Promise<boolean> {
   const summary = useWorkspace.getState().documents.find((entry) => entry.id === document.id);
   const envelope = {
     format: 'pwrite',
-    formatVersion: 2,
+    formatVersion: 3,
     id: document.id,
     title: document.title,
     createdAt: summary?.createdAt ?? new Date().toISOString(),
@@ -402,6 +403,11 @@ export async function printWithTemplate(asPdf: boolean, template: PrintTemplate)
   title.textContent = document.title;
   const copy = surface.cloneNode(true) as HTMLElement;
   stripScreenMarks(copy);
+  // Shown PDF pages are drawn for print, references become links (ADR 0031).
+  if (copy.querySelector('.pw-pdf-page') !== null) {
+    useUi.getState().showNotice({ tone: 'info', key: 'editor.pdf.preparingPrint' });
+  }
+  await preparePrintCopy(copy);
   flow.append(title, copy);
   root.append(flow);
   const marginBoxes = supportsMarginBoxes();

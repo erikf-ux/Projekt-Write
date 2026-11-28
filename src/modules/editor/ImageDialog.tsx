@@ -2,7 +2,8 @@
  * "Bild bearbeiten" (section 12; ADR 0019, decision 10): alternative text,
  * caption (the image title, shown below the picture) and display size. The
  * size is part of the allowed HTML subset (`<img … width="50%">`) and only
- * changes how the image is shown; the medium itself stays as it is.
+ * changes how the image is shown; the medium itself stays as it is. A size
+ * set by dragging a corner (ADR 0031) is offered as it is.
  */
 import { NodeSelection } from '@tiptap/pm/state';
 import { useId, useState } from 'react';
@@ -180,10 +181,13 @@ function ImageForm({ tab, position, initial }: { tab: string; position: number; 
             <option value="">{t('editor.image.sizeOriginal')}</option>
             {sizes.map((size) => (
               <option key={size} value={size}>
-                {size}
+                {IMAGE_SIZES.some((offered) => offered === size)
+                  ? size
+                  : t('editor.image.sizeCustom', { size })}
               </option>
             ))}
           </select>
+          <span className="text-muted">{t('editor.image.resizeHint')}</span>
         </label>
         <div className="flex justify-end gap-2">
           <button type="button" className="h-7 rounded-pw border border-muted px-3" onClick={close}>

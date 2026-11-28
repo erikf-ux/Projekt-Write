@@ -243,9 +243,211 @@
   padding: 0.5em 1em;
 }
 
-/* PDF references (`pwmedia://<id>#page=N`): Ctrl+click opens the page. */
+/* Links to media with formatting inside (`pwmedia://…`): Ctrl+click opens. */
 .pw-rich a[href^='pwmedia:'] {
   text-decoration-style: dashed;
+}
+
+/* Resizing a library image (ADR 0031): a handle at each corner while the
+   image is selected or under the pointer. */
+.pw-rich .pw-media-image {
+  position: relative;
+}
+
+.pw-rich .pw-resize-handle {
+  display: none;
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--pw-color-surface);
+  border-radius: 2px;
+  background: var(--pw-color-accent);
+  touch-action: none;
+}
+
+.pw-rich .pw-resize-handle[data-corner='nw'] {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.pw-rich .pw-resize-handle[data-corner='ne'] {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.pw-rich .pw-resize-handle[data-corner='sw'] {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.pw-rich .pw-resize-handle[data-corner='se'] {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+
+.pw-rich[contenteditable='true'] .pw-media-image:hover > .pw-resize-handle,
+.pw-rich[contenteditable='true'] .pw-media-image.ProseMirror-selectednode > .pw-resize-handle,
+.pw-rich[contenteditable='true'] .pw-media-image[data-resizing] > .pw-resize-handle {
+  display: block;
+}
+
+.pw-rich .pw-media-image[data-resizing] {
+  outline: 2px dashed var(--pw-color-accent);
+}
+
+/* References to media (ADR 0031): a card with icon, text, file name and
+   page count; a click or Enter opens the medium. */
+.pw-rich .pw-pdf-ref {
+  display: inline;
+  white-space: normal;
+}
+
+.pw-rich .pw-pdf-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  max-width: 100%;
+  padding: 0 0.45em;
+  border: 1px solid color-mix(in srgb, var(--pw-color-accent) 55%, transparent);
+  border-radius: var(--radius-pw);
+  background: color-mix(in srgb, var(--pw-color-accent) 8%, transparent);
+  color: var(--pw-color-text);
+  text-decoration: none;
+  cursor: pointer;
+  vertical-align: baseline;
+}
+
+.pw-rich .pw-pdf-chip:hover {
+  background: color-mix(in srgb, var(--pw-color-accent) 16%, transparent);
+}
+
+.pw-rich .pw-pdf-icon {
+  width: 0.95em;
+  height: 0.95em;
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--pw-color-accent);
+}
+
+.pw-rich .pw-pdf-text {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.pw-rich .pw-pdf-meta {
+  color: var(--pw-color-text-muted);
+  font-size: 0.85em;
+}
+
+.pw-rich .pw-pdf-ref[data-missing] .pw-pdf-chip {
+  border-style: dashed;
+  border-color: var(--pw-color-text-muted);
+  background: none;
+}
+
+.pw-rich .pw-pdf-ref.ProseMirror-selectednode {
+  outline: none;
+}
+
+.pw-rich .pw-pdf-ref.ProseMirror-selectednode .pw-pdf-chip {
+  outline: 2px solid var(--pw-color-accent);
+}
+
+/* A reference that shows pages takes the whole line, the pages below it. */
+.pw-rich .pw-pdf-ref[data-shows-pages] {
+  display: block;
+  margin-block: 0.5em;
+}
+
+.pw-rich .pw-pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1em;
+  margin-top: 0.75em;
+}
+
+.pw-rich .pw-pdf-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25em;
+  width: 100%;
+  cursor: pointer;
+}
+
+.pw-rich .pw-pdf-sheet {
+  display: block;
+  width: 100%;
+  background: #fff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pw-color-text) 18%, transparent);
+}
+
+.pw-rich .pw-pdf-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pw-rich .pw-pdf-page-label,
+.pw-rich .pw-pdf-pages-note {
+  color: var(--pw-color-text-muted);
+  font-size: 0.85em;
+  text-align: center;
+}
+
+.pw-rich .pw-pdf-page[data-failed] .pw-pdf-sheet {
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 8px,
+    color-mix(in srgb, var(--pw-color-text) 8%, transparent) 8px 16px
+  );
+}
+
+@media print {
+  .pw-resize-handle {
+    display: none !important;
+  }
+
+  /* A reference prints as a link with its label: text, file and page. */
+  .pw-pdf-chip {
+    border: 1px solid #888 !important;
+    background: none !important;
+    color: #000 !important;
+  }
+
+  .pw-pdf-icon {
+    color: #000 !important;
+  }
+
+  .pw-pdf-meta {
+    color: #333 !important;
+  }
+
+  /* Each page whole on a printed page, at most as high as the page. */
+  .pw-pdf-page {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    cursor: auto;
+  }
+
+  .pw-pdf-sheet {
+    max-height: 23cm;
+    box-shadow: 0 0 0 0.5pt #999 !important;
+  }
+
+  .pw-pdf-canvas {
+    object-fit: contain;
+  }
+
+  .pw-pdf-page-label,
+  .pw-pdf-pages-note {
+    color: #333 !important;
+  }
 }
 
 .pw-rich .ProseMirror-selectednode {

@@ -94,6 +94,7 @@ export type CommandId =
   | 'format.image'
   | 'format.pdfReference'
   | 'format.imageEdit'
+  | 'format.pdfReferenceEdit'
   | 'format.horizontalRule'
   | 'format.table'
   | 'focus.toggle'

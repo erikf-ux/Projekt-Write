@@ -1,4 +1,4 @@
-//! The `.pwrite` format, version 1 (section 10, `docs/pwrite-format.md`).
+//! The `.pwrite` format (section 10, `docs/pwrite-format.md`).
 //!
 //! Rust owns the envelope: it checks `format` and `formatVersion`, keeps
 //! fields it does not know (also in `media` entries) and writes title and
@@ -14,9 +14,12 @@ use crate::services::locale::Locale;
 /// The value of `format`.
 pub const FORMAT: &str = "pwrite";
 /// The format version this build reads and writes. Version 2 (Phase 12)
-/// adds the mark `lang` for parts of a text in another language; a
-/// version-1 file is a valid version-2 file and is written as version 2.
-pub const FORMAT_VERSION: u64 = 2;
+/// adds the mark `lang` for parts of a text in another language; version 3
+/// (Phase 15, ADR 0031) the node `pdfReference` for references to media
+/// that can show pages of a PDF. Older files are read and written as the
+/// current version; the interface turns their links to media into
+/// references (`docs/pwrite-format.md`).
+pub const FORMAT_VERSION: u64 = 3;
 
 /// One medium the document refers to (Phase 8).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -188,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn version_1_round_trips_with_unknown_fields_as_version_2() {
+    fn version_1_round_trips_with_unknown_fields_as_the_current_version() {
         let data = serde_json::to_vec(&sample()).unwrap();
         let Parsed::Current(file) = parse(&data).unwrap() else {
             panic!("version 1 is read as current");
@@ -200,8 +203,19 @@ mod tests {
         assert_eq!(file.media[0].unknown["caption"], "neu");
         let again: Value = serde_json::from_slice(&to_bytes(&file)).unwrap();
         let mut expected = sample();
-        expected["formatVersion"] = serde_json::json!(2);
+        expected["formatVersion"] = serde_json::json!(FORMAT_VERSION);
         assert_eq!(again, expected);
+    }
+
+    #[test]
+    fn version_2_files_are_current_and_written_as_version_3() {
+        let mut value = sample();
+        value["formatVersion"] = serde_json::json!(2);
+        let Parsed::Current(file) = parse(&serde_json::to_vec(&value).unwrap()).unwrap() else {
+            panic!("version 2 is read as current");
+        };
+        let again: Value = serde_json::from_slice(&to_bytes(&file)).unwrap();
+        assert_eq!(again["formatVersion"], 3);
     }
 
     #[test]
@@ -224,6 +238,7 @@ mod tests {
             br#"{"format": "pwrite", "formatVersion": "1"}"#,
             br#"{"format": "pwrite", "formatVersion": 1, "content": {"type": "doc"}}"#,
             br#"{"format": "pwrite", "formatVersion": 3, "content": {"type": "paragraph"}}"#,
+            br#"{"format": "pwrite", "formatVersion": 4, "content": {"type": "paragraph"}}"#,
         ] {
             assert!(parse(data).is_err(), "{}", String::from_utf8_lossy(data));
         }
@@ -243,7 +258,7 @@ mod tests {
         );
         let value: Value = serde_json::from_slice(&to_bytes(&file)).unwrap();
         assert_eq!(value["format"], "pwrite");
-        assert_eq!(value["formatVersion"], 2);
+        assert_eq!(value["formatVersion"], 3);
         assert_eq!(value["language"], "de-DE");
         assert_eq!(value["tags"], serde_json::json!([]));
         assert_eq!(value["media"], serde_json::json!([]));

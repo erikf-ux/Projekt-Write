@@ -9,10 +9,18 @@
  *
  * Size is part of the allowed HTML subset: an image with `width` or
  * `height` is written as `<img>`, otherwise as `![alt](src "title")`.
+ *
+ * A library image is resized by dragging one of its corners (ADR 0031): the
+ * picture follows the pointer, the aspect ratio stays, and letting go is one
+ * undo step. Alt+Shift+Left/Right does the same in steps of 5 % (or "Bild
+ * bearbeiten"). The width is a share of the line (`50%`), so it never grows
+ * beyond the writing area and prints at the same share of the page.
  */
 import { Node, type JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { closeHistory } from '@tiptap/pm/history';
 import { NodeSelection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import { translate, useLocale } from '@/i18n';
 import { mediaUrl, parseMediaReference } from '@/modules/media/mediaUrl';
 import { stringAttribute, tokenString } from './attributes';
@@ -93,6 +101,204 @@ function noteContent(dom: HTMLElement, image: ImageAttributes) {
   dom.textContent = image.alt === '' ? image.src : image.alt;
 }
 
+/** Smallest width of a resized image, a share of the line. */
+export const MIN_IMAGE_PERCENT = 5;
+/** Step of Alt+Shift+Left/Right. */
+export const IMAGE_PERCENT_STEP = 5;
+
+export type Corner = 'nw' | 'ne' | 'sw' | 'se';
+const CORNERS: readonly Corner[] = ['nw', 'ne', 'sw', 'se'];
+
+/** A width as a whole share of the line, between the smallest and 100 %. */
+export function clampPercent(percent: number): number {
+  return Math.min(100, Math.max(MIN_IMAGE_PERCENT, Math.round(percent)));
+}
+
+/**
+ * The share of the line a corner drag gives, from the size at the start
+ * (`width`, `height` in pixels), the movement and the line width. Corners
+ * on the right grow to the right, those on the left to the left, lower
+ * corners downwards; the larger of both movements counts, so the aspect
+ * ratio stays.
+ */
+export function resizedPercent(
+  start: { width: number; height: number },
+  corner: Corner,
+  dx: number,
+  dy: number,
+  lineWidth: number,
+): number {
+  const horizontal = corner.endsWith('e') ? dx : -dx;
+  const vertical = (corner.startsWith('s') ? dy : -dy) * (start.height > 0 ? start.width / start.height : 1);
+  const change = Math.abs(vertical) > Math.abs(horizontal) ? vertical : horizontal;
+  return clampPercent(((start.width + change) / Math.max(1, lineWidth)) * 100);
+}
+
+/**
+ * The next width of Alt+Shift+Left/Right from the current share: the next
+ * step of [`IMAGE_PERCENT_STEP`] in that direction.
+ */
+export function steppedPercent(current: number, direction: 1 | -1): number {
+  const steps = current / IMAGE_PERCENT_STEP;
+  const next = direction > 0 ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
+  return clampPercent(next * IMAGE_PERCENT_STEP);
+}
+
+/** The width of the line an inline image sits in (its containing block). */
+function lineWidth(dom: HTMLElement): number {
+  const parent = dom.parentElement;
+  if (!parent) {
+    return 0;
+  }
+  const style = getComputedStyle(parent);
+  return (
+    parent.clientWidth -
+    (Number.parseFloat(style.paddingLeft) || 0) -
+    (Number.parseFloat(style.paddingRight) || 0)
+  );
+}
+
+/** The current width of a shown image as a share of its line. */
+function shownPercent(dom: HTMLElement): number | null {
+  const line = lineWidth(dom);
+  const width = dom.getBoundingClientRect().width;
+  return line > 0 && width > 0 ? (width / line) * 100 : null;
+}
+
+interface Resizing {
+  /** Sets the new width (one undo step). */
+  commit: (percent: number) => void;
+  editable: () => boolean;
+}
+
+/**
+ * Corner handles of a library image: dragging one shows the new size at
+ * once and commits it when the pointer is let go; Escape or a cancelled
+ * pointer puts the old size back.
+ */
+function addHandles(dom: HTMLElement, resizing: Resizing) {
+  for (const corner of CORNERS) {
+    const handle = document.createElement('span');
+    handle.className = 'pw-resize-handle';
+    handle.setAttribute('data-corner', corner);
+    handle.setAttribute('aria-hidden', 'true');
+    handle.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || !resizing.editable()) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const box = dom.getBoundingClientRect();
+      const line = lineWidth(dom);
+      const before = dom.style.width;
+      let percent: number | null = null;
+      const finish = (apply: boolean) => {
+        window.removeEventListener('pointermove', move, true);
+        window.removeEventListener('pointerup', up, true);
+        window.removeEventListener('pointercancel', cancel, true);
+        window.removeEventListener('keydown', escape, true);
+        dom.removeAttribute('data-resizing');
+        if (apply && percent !== null) {
+          resizing.commit(percent);
+        } else {
+          dom.style.width = before;
+        }
+      };
+      const move = (next: PointerEvent) => {
+        percent = resizedPercent(
+          box,
+          corner,
+          next.clientX - event.clientX,
+          next.clientY - event.clientY,
+          line,
+        );
+        dom.style.width = `${String(percent)}%`;
+      };
+      const up = () => {
+        finish(true);
+      };
+      const cancel = () => {
+        finish(false);
+      };
+      const escape = (key: KeyboardEvent) => {
+        if (key.key === 'Escape') {
+          key.preventDefault();
+          key.stopPropagation();
+          finish(false);
+        }
+      };
+      // On the window: the pointer leaves the small handle at once.
+      dom.setAttribute('data-resizing', '');
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', up, true);
+      window.addEventListener('pointercancel', cancel, true);
+      window.addEventListener('keydown', escape, true);
+    });
+    dom.append(handle);
+  }
+}
+
+/**
+ * Sets the width of the image at `position` to a share of the line, as one
+ * step of the undo history, and keeps it selected. The height then follows
+ * the picture.
+ */
+export function setImageWidth(view: EditorView, position: number, percent: number): boolean {
+  const node = view.state.doc.nodeAt(position);
+  if (node?.type.name !== 'image') {
+    return false;
+  }
+  const width = `${String(clampPercent(percent))}%`;
+  // Its own step: not merged with typing or a resize just before.
+  const transaction =
+    node.attrs['width'] === width && node.attrs['height'] === null
+      ? view.state.tr
+      : closeHistory(
+          view.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, width, height: null }),
+        );
+  view.dispatch(transaction.setSelection(NodeSelection.create(transaction.doc, position)));
+  return true;
+}
+
+function isLibraryImage(node: ProseMirrorNode | null | undefined): node is ProseMirrorNode {
+  return node?.type.name === 'image' && parseMediaReference(String(node.attrs['src']))?.page === null;
+}
+
+/** A library image that is selected, or next to an empty cursor (as `ImageDialog.selectedImage`). */
+function imageNear(view: EditorView): number | null {
+  const { selection } = view.state;
+  if (selection instanceof NodeSelection) {
+    return isLibraryImage(selection.node) ? selection.from : null;
+  }
+  if (!selection.empty) {
+    return null;
+  }
+  const { $from } = selection;
+  if (isLibraryImage($from.nodeAfter)) {
+    return $from.pos;
+  }
+  if (isLibraryImage($from.nodeBefore)) {
+    return $from.pos - $from.nodeBefore.nodeSize;
+  }
+  return null;
+}
+
+/** Alt+Shift+Left/Right: the image near the cursor a step narrower or wider. */
+function stepImage(view: EditorView, direction: 1 | -1): boolean {
+  const position = imageNear(view);
+  if (position === null || !view.editable) {
+    return false;
+  }
+  const written = cssSize(stringAttribute({ attrs: view.state.doc.nodeAt(position)?.attrs }, 'width'));
+  const dom = view.nodeDOM(position);
+  const current = written?.endsWith('%')
+    ? Number.parseFloat(written)
+    : dom instanceof HTMLElement
+      ? shownPercent(dom)
+      : null;
+  return setImageWidth(view, position, steppedPercent(current ?? 100, direction));
+}
+
 /** An image of the library: the picture through the handler, the caption below. */
 function mediaContent(dom: HTMLElement, image: ImageAttributes, id: string) {
   dom.className = 'pw-media-image';
@@ -124,8 +330,9 @@ function mediaContent(dom: HTMLElement, image: ImageAttributes, id: string) {
   dom.replaceChildren(...parts);
 }
 
-function renderInto(dom: HTMLElement, node: ProseMirrorNode) {
+function renderInto(dom: HTMLElement, node: ProseMirrorNode, resizing: Resizing) {
   const image = attributes({ type: node.type.name, attrs: node.attrs });
+  const selected = dom.classList.contains('ProseMirror-selectednode');
   for (const name of ['class', 'style', 'data-pw-image', 'data-pw-media-image']) {
     dom.removeAttribute(name);
   }
@@ -133,9 +340,18 @@ function renderInto(dom: HTMLElement, node: ProseMirrorNode) {
   const medium = parseMediaReference(image.src);
   if (medium && medium.page === null) {
     mediaContent(dom, image, medium.id);
+    addHandles(dom, resizing);
   } else {
     noteContent(dom, image);
   }
+  dom.classList.toggle('ProseMirror-selectednode', selected);
+}
+
+/** Only the size changed: the picture stays, its box follows. */
+function sizeOnly(previous: ProseMirrorNode, next: ProseMirrorNode): boolean {
+  return ['src', 'alt', 'title', 'href', 'linkTitle'].every(
+    (name) => previous.attrs[name] === next.attrs[name],
+  );
 }
 
 export const Image = Node.create({
@@ -207,7 +423,16 @@ export const Image = Node.create({
       const dom = document.createElement('span');
       dom.contentEditable = 'false';
       let current = node;
-      renderInto(dom, current);
+      const resizing: Resizing = {
+        commit: (percent) => {
+          const position = typeof getPos === 'function' ? getPos() : undefined;
+          if (position !== undefined) {
+            setImageWidth(editor.view, position, percent);
+          }
+        },
+        editable: () => editor.isEditable,
+      };
+      renderInto(dom, current, resizing);
       // A click selects the image (outline; "Bild bearbeiten" then works
       // on it), whatever the webview makes of a click on a picture.
       dom.addEventListener('mousedown', (event) => {
@@ -234,17 +459,41 @@ export const Image = Node.create({
             return false;
           }
           if (next.attrs !== current.attrs) {
+            const resized = sizeOnly(current, next) && dom.hasAttribute('data-pw-media-image');
             current = next;
-            renderInto(dom, current);
+            if (resized) {
+              const image = attributes({ type: next.type.name, attrs: next.attrs });
+              dom.style.width = cssSize(image.width) ?? '';
+              const picture = dom.querySelector('img');
+              if (picture) {
+                picture.style.height = image.width === null ? (cssSize(image.height) ?? '') : '';
+              }
+            } else {
+              renderInto(dom, current, resizing);
+            }
           }
           return true;
+        },
+        selectNode: () => {
+          dom.classList.add('ProseMirror-selectednode');
+        },
+        deselectNode: () => {
+          dom.classList.remove('ProseMirror-selectednode');
         },
         // The picture loading or failing is no change of the document.
         ignoreMutation: () => true,
         // The click above selects the image; ProseMirror would put a text
-        // selection next to it on mouse up instead.
-        stopEvent: (event) => event.type === 'mousedown',
+        // selection next to it on mouse up instead. Dragging a corner is the
+        // image's own.
+        stopEvent: (event) => event.type === 'mousedown' || event.type.startsWith('pointer'),
       };
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      'Alt-Shift-ArrowRight': ({ editor }) => stepImage(editor.view, 1),
+      'Alt-Shift-ArrowLeft': ({ editor }) => stepImage(editor.view, -1),
     };
   },
 

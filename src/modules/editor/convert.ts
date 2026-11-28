@@ -16,6 +16,7 @@ import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import { serializeMarkdown } from './markdown/adapter';
 import { findLosses, type Loss } from './markdown/losses';
 import { markdownSchema, probeMarkdown, type ProbeIssue } from './markdown/probe';
+import { pdfReferencesFromLinks } from './schema/pdfReference';
 
 /** What the editor of a tab holds. */
 export type ConversionSource =
@@ -81,7 +82,11 @@ function richOf(
     return { content: paragraphsFromText(source.text), frontMatter: '', issues: [] };
   }
   if (from === 'pwrite') {
-    return { content: JSON.parse(source.text) as JSONContent, frontMatter: '', issues: [] };
+    return {
+      content: pdfReferencesFromLinks(JSON.parse(source.text) as JSONContent),
+      frontMatter: '',
+      issues: [],
+    };
   }
   // Markdown in the source view: the editor reads it as it would open it.
   const probe = probeMarkdown(source.text);
