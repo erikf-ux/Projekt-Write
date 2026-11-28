@@ -356,33 +356,36 @@ describe('Search with the reference library (Phase 9)', () => {
 /** Section 6: "Mesh beim Zoomen und Verschieben ≥ 30 Bilder pro Sekunde". */
 const MESH_FRAME_TARGET_MS = 1000 / 30;
 
-describe('Mesh with the reference library (Phase 11, load test)', () => {
-  it('draws 1,000 nodes and zooms and pans them (target 30 frames per second)', async () => {
-    // The measurement takes longer than the default 30 s for a script.
-    await browser.setTimeout({ script: 180_000 });
+describe('Mesh with the reference library (Phase 11 load test, one network since Phase 15)', () => {
+  it('draws the whole network and zooms and pans it (target 30 frames per second)', async () => {
+    // The first layout of 15,000 nodes and the measurement take longer than
+    // the default 30 s for a script.
+    await browser.setTimeout({ script: 300_000 });
     const started = await browser.execute(() => performance.now());
     await runFromPalette('mesh.open');
-    await $('[data-testid="mesh"] .react-flow__node').waitForDisplayed({ timeout: 30_000 });
-    const opened = await browser.execute(() => performance.now());
-    // The cluster of elements without a subnet: 2,788 elements, so the view
-    // reaches the limit of 1,000 drawn nodes.
-    await $('[data-mesh-node="unassigned"] [data-testid="mesh-expand"]').click();
-    await $('[data-testid="mesh-hidden"]').waitForDisplayed({ timeout: 30_000 });
-    // Fitted into view: React Flow draws only what is in view.
-    await $('[data-testid="mesh-canvas"]').click();
-    await browser.keys('0');
-    await browser.waitUntil(
-      async () =>
-        (await browser.execute(
-          () => document.querySelectorAll('[data-testid="mesh"] .react-flow__node').length,
-        )) >= 900,
-      { timeout: 30_000, timeoutMsg: 'the opened cluster was not drawn' },
-    );
-    const expanded = await browser.execute(() => performance.now());
+    const surface = $('[data-testid="mesh-surface"]');
+    await surface.waitForDisplayed({ timeout: 60_000 });
+    await browser.waitUntil(async () => Number(await surface.getAttribute('data-nodes')) > 0, {
+      timeout: 120_000,
+      timeoutMsg: 'the network was not drawn',
+    });
+    const drawn = await browser.execute(() => performance.now());
+    // The physics settles by itself (ADR 0029); then nothing runs any more.
+    await browser.waitUntil(async () => (await surface.getAttribute('data-settled')) === 'true', {
+      timeout: 240_000,
+      interval: 500,
+      timeoutMsg: 'the network did not settle',
+    });
+    const settledAt = await browser.execute(() => performance.now());
+    const graph = (await browser.execute(async () => {
+      const internals = (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__;
+      return internals.invoke('mesh_graph', { request: {} });
+    })) as { nodes: unknown[]; edges: unknown[]; hidden: number };
     const result = await browser.execute(async () => {
-      const pane = document.querySelector<HTMLElement>('[data-testid="mesh"] .react-flow__pane');
-      const viewport = document.querySelector<HTMLElement>('[data-testid="mesh"] .react-flow__viewport');
-      if (!pane || !viewport) {
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="mesh-surface"]');
+      if (!canvas) {
         throw new Error('no Mesh canvas');
       }
       const frame = () =>
@@ -391,7 +394,7 @@ describe('Mesh with the reference library (Phase 11, load test)', () => {
             resolve(performance.now());
           });
         });
-      const box = pane.getBoundingClientRect();
+      const box = canvas.getBoundingClientRect();
       const cx = box.left + box.width / 2;
       const cy = box.top + box.height / 2;
       const settle = async () => {
@@ -399,133 +402,135 @@ describe('Mesh with the reference library (Phase 11, load test)', () => {
           await frame();
         }
       };
+      const facts = () => ({
+        nodes: Number(canvas.dataset['nodes']),
+        lines: Number(canvas.dataset['lines']),
+        zoom: Number(canvas.dataset['zoom']),
+      });
+      /** One wheel step a frame, in and out again (ctrlKey: a touchpad pinch). */
+      const wheel = async (delta: number, ctrlKey: boolean) => {
+        const deltas: number[] = [];
+        let before = await frame();
+        for (let step = 0; step < 120; step += 1) {
+          canvas.dispatchEvent(
+            new WheelEvent('wheel', {
+              deltaY: step < 60 ? -delta : delta,
+              ctrlKey,
+              clientX: cx,
+              clientY: cy,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          const now = await frame();
+          deltas.push(now - before);
+          before = now;
+        }
+        return deltas;
+      };
+      /** Drag the background 12 px a frame, there and back (from a corner, away from the nodes). */
+      const pan = async () => {
+        const x0 = box.left + 6;
+        const y0 = box.top + 6;
+        const deltas: number[] = [];
+        const event = (type: string, x: number, y: number, buttons: number) =>
+          new PointerEvent(type, {
+            pointerId: 7,
+            pointerType: 'mouse',
+            button: 0,
+            buttons,
+            clientX: x,
+            clientY: y,
+            bubbles: true,
+            cancelable: true,
+          });
+        canvas.dispatchEvent(event('pointerdown', x0, y0, 1));
+        let before = await frame();
+        for (let step = 0; step < 120; step += 1) {
+          const offset = step < 60 ? step * 12 : (120 - step) * 12;
+          canvas.dispatchEvent(event('pointermove', x0 + offset, y0 + offset / 2, 1));
+          const now = await frame();
+          deltas.push(now - before);
+          before = now;
+        }
+        canvas.dispatchEvent(event('pointerup', x0, y0, 0));
+        return deltas;
+      };
       await settle();
-      const nodes = document.querySelectorAll('[data-testid="mesh"] .react-flow__node').length;
-      const edges = document.querySelectorAll('[data-testid="mesh"] .react-flow__edge').length;
-      // Zoom: one wheel step a frame, in and out again.
-      const zoom: number[] = [];
-      let before = await frame();
-      for (let step = 0; step < 120; step += 1) {
-        pane.dispatchEvent(
+      // The whole network in view, as it opens.
+      const whole = facts();
+      const zoom = await wheel(60, false);
+      await settle();
+      const pinch = await wheel(6, true);
+      await settle();
+      const panned = await pan();
+      await settle();
+      // Closer, where labels show (zoom about 1).
+      for (let step = 0; step < 40 && facts().zoom < 1; step += 1) {
+        canvas.dispatchEvent(
           new WheelEvent('wheel', {
-            deltaY: step < 60 ? -60 : 60,
+            deltaY: -100,
             clientX: cx,
             clientY: cy,
             bubbles: true,
             cancelable: true,
           }),
         );
-        const now = await frame();
-        zoom.push(now - before);
-        before = now;
+        await frame();
       }
-      const zoomed = viewport.style.transform;
       await settle();
-      // Pan: drag the canvas 12 px a frame, there and back.
-      const pan: number[] = [];
-      pane.dispatchEvent(
-        new MouseEvent('mousedown', {
-          clientX: cx,
-          clientY: cy,
-          button: 0,
-          buttons: 1,
-          bubbles: true,
-          view: window,
-        }),
-      );
-      before = await frame();
-      for (let step = 0; step < 120; step += 1) {
-        const offset = step < 60 ? step * 12 : (120 - step) * 12;
-        window.dispatchEvent(
-          new MouseEvent('mousemove', {
-            clientX: cx + offset,
-            clientY: cy + offset / 2,
-            buttons: 1,
-            bubbles: true,
-            view: window,
-          }),
-        );
-        const now = await frame();
-        pan.push(now - before);
-        before = now;
-      }
-      window.dispatchEvent(
-        new MouseEvent('mouseup', { clientX: cx, clientY: cy, bubbles: true, view: window }),
-      );
-      const panned = viewport.style.transform;
+      const close = facts();
+      const zoomClose = await wheel(30, false);
       await settle();
-      // What costs: the same pan without the edges, and without the nodes.
-      const panWithout = async (selector: string) => {
-        const layer = document.querySelector<HTMLElement>(`[data-testid="mesh"] ${selector}`);
-        if (layer) {
-          layer.style.display = 'none';
-        }
-        await settle();
-        const deltas: number[] = [];
-        pane.dispatchEvent(
-          new MouseEvent('mousedown', {
-            clientX: cx,
-            clientY: cy,
-            button: 0,
-            buttons: 1,
-            bubbles: true,
-            view: window,
-          }),
-        );
-        let last = await frame();
-        for (let step = 0; step < 60; step += 1) {
-          window.dispatchEvent(
-            new MouseEvent('mousemove', {
-              clientX: cx + step * 6,
-              clientY: cy,
-              buttons: 1,
-              bubbles: true,
-              view: window,
-            }),
-          );
-          const now = await frame();
-          deltas.push(now - last);
-          last = now;
-        }
-        window.dispatchEvent(
-          new MouseEvent('mouseup', { clientX: cx, clientY: cy, bubbles: true, view: window }),
-        );
-        if (layer) {
-          layer.style.display = '';
-        }
-        await settle();
-        return deltas;
-      };
-      const noEdges = await panWithout('.react-flow__edges');
-      const noNodes = await panWithout('.react-flow__nodes');
+      const panClose = await pan();
+      await settle();
       // The same frames without work, for comparison.
       const idle: number[] = [];
-      before = await frame();
+      let before = await frame();
       for (let step = 0; step < 60; step += 1) {
         const now = await frame();
         idle.push(now - before);
         before = now;
       }
-      return { nodes, edges, zoom, pan, idle, zoomed, panned, noEdges, noNodes };
+      return {
+        whole,
+        close,
+        zoom,
+        pinch,
+        panned,
+        zoomClose,
+        panClose,
+        idle,
+        pageScale: window.visualViewport?.scale ?? 1,
+      };
     });
     measured(
-      `Mesh of the reference library (${process.platform}): open ${(opened - started).toFixed(0)} ms, cluster with 1,000 nodes ${(expanded - opened).toFixed(0)} ms; ${String(result.nodes)} nodes and ${String(result.edges)} edges in the DOM; zoom ${format(result.zoom)}; pan ${format(result.pan)}; pan without edges ${format(result.noEdges)}, without nodes ${format(result.noNodes)}; without work ${format(result.idle)}`,
+      `Mesh of the reference library (${process.platform}): ${String(graph.nodes.length)} nodes and ${String(graph.edges.length)} edges sent, ${String(graph.hidden)} hidden; first drawing ${(drawn - started).toFixed(0)} ms, settled after ${(settledAt - started).toFixed(0)} ms; whole network in view: ${String(result.whole.nodes)} nodes and ${String(result.whole.lines)} lines drawn, zoom ${format(result.zoom)}, pinch ${format(result.pinch)}, pan ${format(result.panned)}; up close (zoom ${result.close.zoom.toFixed(2)}, ${String(result.close.nodes)} nodes, ${String(result.close.lines)} lines): zoom ${format(result.zoomClose)}, pan ${format(result.panClose)}; without work ${format(result.idle)}`,
     );
-    expect(result.nodes).toBeGreaterThanOrEqual(900);
-    // The canvas did move.
-    expect(result.zoomed).not.toBe('');
-    expect(result.panned).not.toBe(result.zoomed);
-    // The load test of section 15 measures first; the renderer is decided
-    // per ADR 0022 from these values on Windows and Linux. Until then the
-    // target is reported, not enforced.
+    // The whole network is in view at first.
+    expect(result.whole.nodes).toBeGreaterThanOrEqual(10_000);
+    expect(graph.hidden).toBe(0);
+    // Pinching zoomed the network, never the page.
+    expect(result.pageScale).toBe(1);
+    const all = [result.zoom, result.pinch, result.panned, result.zoomClose, result.panClose];
     measured(
-      `Mesh target 30 frames per second (${MESH_FRAME_TARGET_MS.toFixed(1)} ms): zoom ${percentile(result.zoom, 0.95) <= MESH_FRAME_TARGET_MS ? 'met' : 'missed'}, pan ${percentile(result.pan, 0.95) <= MESH_FRAME_TARGET_MS ? 'met' : 'missed'}`,
+      `Mesh target 30 frames per second (${MESH_FRAME_TARGET_MS.toFixed(1)} ms, 95 %): ${[
+        'zoom',
+        'pinch',
+        'pan',
+        'zoom up close',
+        'pan up close',
+      ]
+        .map(
+          (name, i) => `${name} ${percentile(all[i] ?? [], 0.95) <= MESH_FRAME_TARGET_MS ? 'met' : 'missed'}`,
+        )
+        .join(', ')}`,
     );
   });
 });
 
 describe('Memory after the load tests (Phase 14)', () => {
-  it('logs the memory of the app with the Mesh of 1,000 nodes open', async () => {
+  it('logs the memory of the app with the whole Mesh open', async () => {
     await measureMemory('reference library, after Explorer, gallery, search and Mesh');
   });
 });
