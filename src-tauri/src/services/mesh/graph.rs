@@ -393,7 +393,10 @@ mod tests {
     #[test]
     fn every_element_and_subnet_is_one_node_of_the_network() {
         let graph = build(&data(), &[], MAX_NETWORK_NODES);
-        assert_eq!(ids(&graph), vec!["a", "a1", "b", "d1", "d2", "d3", "d4", "m"]);
+        assert_eq!(
+            ids(&graph),
+            vec!["a", "a1", "b", "d1", "d2", "d3", "d4", "m"]
+        );
         assert_eq!(graph.hidden, 0);
         // Memberships with the primary subnet first; a subnet names its parent.
         assert_eq!(node(&graph, "d2").subnet_ids, vec!["a", "b"]);

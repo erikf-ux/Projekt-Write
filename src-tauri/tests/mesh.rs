@@ -269,7 +269,11 @@ async fn positions_are_stored_and_can_be_dropped_and_the_old_views_are_left_alon
     let graph = mesh.graph().await.unwrap();
     let node = |id: &str| graph.nodes.iter().find(|n| n.id == id).unwrap().clone();
     assert_eq!(
-        (node(&l.projekte).x, node(&l.projekte).y, node(&l.projekte).pinned),
+        (
+            node(&l.projekte).x,
+            node(&l.projekte).y,
+            node(&l.projekte).pinned
+        ),
         (Some(100.0), Some(50.0), true)
     );
     assert_eq!(

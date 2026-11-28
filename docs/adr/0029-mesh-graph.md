@@ -33,21 +33,21 @@ Der Oberflächenzoom der App (`webview.set_zoom`, Abschnitt 11) war nicht die Ur
 
 ### Zeichnen
 
-| Option | Größe (min.) | Lizenz | Pflege | Leistung ohne GPU | CSP, eingefrorener Prototyp |
-| --- | --- | --- | --- | --- | --- |
-| React Flow behalten (DOM) | ~180 KB mit d3 | MIT, ISC, BSD-3 | aktiv | verfehlt: 1.000 Knoten 124–227 ms je Bild (ADR 0022) | braucht die Umschreibung von d3-color (ADR 0022, Punkt 9) |
-| Sigma.js 3 + graphology | ~150 KB | MIT | aktiv | nur WebGL; ohne GPU Software-WebGL (SwiftShader unter Windows), unter WebKitGTK ohne GPU nicht sicher vorhanden | ForceAtlas2 im Worker startet aus einer Blob-URL; `worker-src 'self'` verbietet das |
-| PixiJS 8 | ~450 KB | MIT | aktiv | WebGL oder WebGPU; den Canvas-Zeichner gibt es in Version 8 nicht mehr | ohne Befund, aber groß für Punkte und Linien |
-| cosmos.gl (GPU-Kräfte) | ~100 KB | MIT | aktiv | braucht WebGL2 mit Fließkomma-Texturen | ohne Befund |
-| **Eigener Zeichner auf Canvas 2D** | ~45 KB Quelltext, keine Abhängigkeit | eigener Code (MIT OR Apache-2.0) | wir | Canvas 2D gibt es überall; Pfade je Farbe, nur Sichtbares, Detailstufen | ohne `eval`, ohne Blob-URL, Worker aus `'self'` |
+| Option                             | Größe (min.)                         | Lizenz                           | Pflege | Leistung ohne GPU                                                                                               | CSP, eingefrorener Prototyp                                                         |
+| ---------------------------------- | ------------------------------------ | -------------------------------- | ------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| React Flow behalten (DOM)          | ~180 KB mit d3                       | MIT, ISC, BSD-3                  | aktiv  | verfehlt: 1.000 Knoten 124–227 ms je Bild (ADR 0022)                                                            | braucht die Umschreibung von d3-color (ADR 0022, Punkt 9)                           |
+| Sigma.js 3 + graphology            | ~150 KB                              | MIT                              | aktiv  | nur WebGL; ohne GPU Software-WebGL (SwiftShader unter Windows), unter WebKitGTK ohne GPU nicht sicher vorhanden | ForceAtlas2 im Worker startet aus einer Blob-URL; `worker-src 'self'` verbietet das |
+| PixiJS 8                           | ~450 KB                              | MIT                              | aktiv  | WebGL oder WebGPU; den Canvas-Zeichner gibt es in Version 8 nicht mehr                                          | ohne Befund, aber groß für Punkte und Linien                                        |
+| cosmos.gl (GPU-Kräfte)             | ~100 KB                              | MIT                              | aktiv  | braucht WebGL2 mit Fließkomma-Texturen                                                                          | ohne Befund                                                                         |
+| **Eigener Zeichner auf Canvas 2D** | ~45 KB Quelltext, keine Abhängigkeit | eigener Code (MIT OR Apache-2.0) | wir    | Canvas 2D gibt es überall; Pfade je Farbe, nur Sichtbares, Detailstufen                                         | ohne `eval`, ohne Blob-URL, Worker aus `'self'`                                     |
 
 ### Physik
 
-| Option | Größe | Lizenz | Bemerkung |
-| --- | --- | --- | --- |
-| d3-force 3 (+ d3-quadtree, d3-dispatch, d3-timer) | ~15 KB | ISC | bewährt, aber Objekte je Knoten; seit 2021 ohne neue Version; der Zeitgeber müsste im Worker ersetzt werden |
-| graphology-layout-forceatlas2 | ~20 KB | MIT | Worker aus Blob-URL (CSP), setzt graphology voraus |
-| **Eigene Kräfte nach dem Modell von d3-force** | ~400 Zeilen | eigener Code | typisierte Arrays (in den Worker übertragbar), Barnes-Hut-Quadtree, gleiche Formeln wie d3-force; deterministisch und mit Vitest prüfbar |
+| Option                                            | Größe       | Lizenz       | Bemerkung                                                                                                                                |
+| ------------------------------------------------- | ----------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| d3-force 3 (+ d3-quadtree, d3-dispatch, d3-timer) | ~15 KB      | ISC          | bewährt, aber Objekte je Knoten; seit 2021 ohne neue Version; der Zeitgeber müsste im Worker ersetzt werden                              |
+| graphology-layout-forceatlas2                     | ~20 KB      | MIT          | Worker aus Blob-URL (CSP), setzt graphology voraus                                                                                       |
+| **Eigene Kräfte nach dem Modell von d3-force**    | ~400 Zeilen | eigener Code | typisierte Arrays (in den Worker übertragbar), Barnes-Hut-Quadtree, gleiche Formeln wie d3-force; deterministisch und mit Vitest prüfbar |
 
 ## Entscheidungen
 
