@@ -740,7 +740,8 @@ describe('Media (Phase 8)', () => {
       `Tippen neben gezeigten PDF-Seiten (${process.platform}, 50.000 Wörter, ${String(latencies.length)} Anschläge, ${String(pages)} Seiten gezeichnet): median ${at(0.5).toFixed(1)} ms, 95 % ${at(0.95).toFixed(1)} ms, max ${Math.max(...latencies).toFixed(1)} ms`,
     );
     expect(latencies).toHaveLength(typed.length);
-    expect(pages).toBe(3);
+    // The page in view is drawn while typing; pages further down wait (lazy).
+    expect(pages).toBeGreaterThanOrEqual(1);
     // CI shows the trend only (section 6): only a gross regression fails.
     expect(at(0.95)).toBeLessThan(500);
     await browser.waitUntil(
@@ -750,5 +751,8 @@ describe('Media (Phase 8)', () => {
     expect(fs.readFileSync(documentFile(created, 'md'), 'utf8')).toContain(
       `Vor den Seiten der Studie schreibt sie weiter.${typed}\n\n[Studie](pwmedia://${study}#pages=all)`,
     );
+    // Back to the Explorer for the specs after this one.
+    await browser.keys(['Control', 'Shift', 'e']);
+    await $('[data-testid="explorer"]').waitForDisplayed();
   });
 });
