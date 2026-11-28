@@ -6,6 +6,7 @@ import type { MenuCommand } from '@/types/generated/MenuCommand';
 import type { UiState } from '@/types/generated/UiState';
 import { createAppCommands } from './commands';
 import { createFormatCommands } from './formatCommands';
+import { DEFAULT_PRINT_SETTINGS } from '@/modules/export/printTemplate';
 
 const commands = [...createAppCommands(), ...createFormatCommands()];
 const available = () =>
@@ -32,6 +33,7 @@ const uiState: UiState = {
       defaultLanguage: null,
       detect: true,
     },
+    print: DEFAULT_PRINT_SETTINGS,
   },
   locale: 'de',
   platform: 'linux',

@@ -8,6 +8,7 @@ import type { Locale, MessageKey } from '@/i18n';
 import { useBackup } from '@/modules/backup/backupStore';
 import { useSuggestions } from '@/modules/mesh/suggestionStore';
 import type { CustomTheme } from '@/types/generated/CustomTheme';
+import type { PrintSettings } from '@/types/generated/PrintSettings';
 import type { SettingsApplied } from '@/types/generated/SettingsApplied';
 import type { SettingsArea } from '@/types/generated/SettingsArea';
 import type { SettingsSkipReason } from '@/types/generated/SettingsSkipReason';
@@ -27,6 +28,7 @@ const LABELS: Record<SettingsArea, Record<string, MessageKey>> = {
     autosaveExternal: 'settings.autosaveExternal',
     keybindings: 'settings.shortcuts',
     languageCheck: 'settings.language.check',
+    print: 'settings.print.transferKey',
   },
   library: {
     'trash.retentionDays': 'settings.library.trashRetention',
@@ -81,10 +83,29 @@ export function formatSettingValue(
     }
     return customThemes.find((theme) => `custom:${theme.id}` === value)?.name ?? value;
   }
+  if (key === 'print' && isPrintSettings(value)) {
+    // The names of the templates, the default first.
+    return value.templates
+      .map((template) =>
+        template.id === value.defaultTemplate
+          ? `${template.name} (${t('print.template.default')})`
+          : template.name,
+      )
+      .join(', ');
+  }
   if (key === 'language' && typeof value === 'string') {
     return value === 'system' ? t('settings.language.system') : (LANGUAGES[value] ?? value);
   }
   return formatValue(t, locale, value);
+}
+
+function isPrintSettings(value: unknown): value is PrintSettings {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Array.isArray((value as Partial<PrintSettings>).templates) &&
+    typeof (value as Partial<PrintSettings>).defaultTemplate === 'string'
+  );
 }
 
 function formatValue(t: Translate, locale: Locale, value: unknown): string {

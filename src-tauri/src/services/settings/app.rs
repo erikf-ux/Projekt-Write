@@ -396,6 +396,7 @@ fn parse(data: &[u8]) -> Result<Parsed, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::settings::print::{PrintSettings, PrintTemplate};
 
     fn dir() -> tempfile::TempDir {
         let base = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -472,6 +473,64 @@ mod tests {
         assert_eq!(written["language"], "en");
         assert_eq!(written["libraryPath"], "/a");
         assert_eq!(written["formatVersion"], 1);
+    }
+
+    #[test]
+    fn settings_without_print_templates_get_the_default_template() {
+        // A file of Phase 14 and earlier: no `print` key.
+        let dir = dir();
+        let path = dir.path().join(APP_SETTINGS_FILE);
+        std::fs::write(
+            &path,
+            r#"{"formatVersion": 1, "libraryPath": "/a", "zoom": 1.25}"#,
+        )
+        .unwrap();
+        let (mut store, outcome) = AppSettingsStore::load(dir.path(), now());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(store.get().ui.print, PrintSettings::default());
+        assert_eq!(store.get().ui.zoom, 1.25);
+
+        store
+            .update(|s| s.ui.print.last_used = Some("standard".to_owned()))
+            .unwrap();
+        let written: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(written["print"]["lastUsed"], "standard");
+        assert_eq!(written["print"]["templates"][0]["id"], "standard");
+        assert_eq!(
+            written["formatVersion"], 1,
+            "a new key needs no new version"
+        );
+        let (again, _) = AppSettingsStore::load(dir.path(), now());
+        assert_eq!(again.get().ui.print.last_used.as_deref(), Some("standard"));
+    }
+
+    #[test]
+    fn a_broken_print_template_costs_only_itself() {
+        let dir = dir();
+        let path = dir.path().join(APP_SETTINGS_FILE);
+        let mut brief = serde_json::to_value(PrintTemplate::standard()).unwrap();
+        brief["id"] = Value::from("brief");
+        brief["name"] = Value::from("Brief");
+        let file = serde_json::json!({
+            "formatVersion": 1,
+            "libraryPath": "/a",
+            "print": {
+                "templates": [brief, { "id": "kaputt", "fontSize": 99 }],
+                "defaultTemplate": "kaputt",
+                "lastUsed": "brief",
+                "author": "Anna"
+            }
+        });
+        std::fs::write(&path, file.to_string()).unwrap();
+        let (store, outcome) = AppSettingsStore::load(dir.path(), now());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        let print = &store.get().ui.print;
+        assert_eq!(print.templates.len(), 1);
+        assert_eq!(print.templates[0].name, "Brief");
+        assert_eq!(print.default_template, "brief");
+        assert_eq!(print.last_used.as_deref(), Some("brief"));
+        assert_eq!(print.author, "Anna");
+        assert_eq!(store.get().library_path.as_deref(), Some("/a"));
     }
 
     #[test]

@@ -12,6 +12,7 @@ import { AdvancedSettings } from './AdvancedSettings';
 import { GeneralSettings } from './GeneralSettings';
 import { LanguageSettings } from '@/modules/language-check/LanguageSettings';
 import { LibraryPreferences } from './LibraryPreferences';
+import { PrintPreferences } from './PrintPreferences';
 import { ShortcutSettings } from './ShortcutSettings';
 import { useUi, type SettingsSection } from './uiStore';
 
@@ -20,6 +21,7 @@ const sections: { id: SettingsSection; key: MessageKey }[] = [
   { id: 'language', key: 'settings.language.check' },
   { id: 'shortcuts', key: 'settings.shortcuts' },
   { id: 'library', key: 'settings.library' },
+  { id: 'print', key: 'settings.print' },
   { id: 'advanced', key: 'settings.advanced' },
 ];
 
@@ -116,6 +118,7 @@ export function SettingsDialog() {
             <LibraryPreferences />
           </>
         ) : null}
+        {section === 'print' ? <PrintPreferences /> : null}
         {section === 'advanced' ? <AdvancedSettings /> : null}
       </div>
     </Dialog>

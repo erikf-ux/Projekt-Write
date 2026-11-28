@@ -14,6 +14,7 @@ use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::error::CommandError;
+use crate::services::settings::print::PrintSettings;
 
 pub const MIN_ZOOM: f64 = 0.5;
 pub const MAX_ZOOM: f64 = 2.0;
@@ -163,6 +164,8 @@ pub struct UiSettings {
     /// `Ctrl+Shift+P`. An empty list removes every shortcut of the command.
     pub keybindings: BTreeMap<String, Vec<String>>,
     pub language_check: LanguageCheckSettings,
+    /// Print templates: header, footer and page layout (ADR 0030).
+    pub print: PrintSettings,
 }
 
 impl Default for UiSettings {
@@ -177,6 +180,7 @@ impl Default for UiSettings {
             autosave_external: false,
             keybindings: BTreeMap::new(),
             language_check: LanguageCheckSettings::default(),
+            print: PrintSettings::default(),
         }
     }
 }
@@ -192,6 +196,7 @@ const KEY_READING_TIME: &str = "readingTime";
 const KEY_AUTOSAVE_EXTERNAL: &str = "autosaveExternal";
 const KEY_KEYBINDINGS: &str = "keybindings";
 const KEY_LANGUAGE_CHECK: &str = "languageCheck";
+const KEY_PRINT: &str = "print";
 const KEY_WINDOW: &str = "window";
 
 impl UiSettings {
@@ -208,6 +213,9 @@ impl UiSettings {
             .map_err(|reason| CommandError::invalid_input("keybindings", reason))?;
         validate_language_check(&self.language_check)
             .map_err(|reason| CommandError::invalid_input("languageCheck", reason))?;
+        self.print
+            .validate()
+            .map_err(|reason| CommandError::invalid_input("print", reason))?;
         Ok(())
     }
 
@@ -232,6 +240,10 @@ impl UiSettings {
                 .unwrap_or(defaults.keybindings),
             language_check: take(object, KEY_LANGUAGE_CHECK, validate_language_check)
                 .unwrap_or(defaults.language_check),
+            // Lenient: one broken template does not cost the others.
+            print: object
+                .remove(KEY_PRINT)
+                .map_or(defaults.print, PrintSettings::from_value_lenient),
         }
     }
 
@@ -654,6 +666,11 @@ mod tests {
                 autocorrect: true,
                 default_language: Some("de-CH".to_owned()),
                 ..LanguageCheckSettings::default()
+            },
+            print: PrintSettings {
+                author: "Anna Beispiel".to_owned(),
+                last_used: Some("standard".to_owned()),
+                ..PrintSettings::default()
             },
         };
         settings

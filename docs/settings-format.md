@@ -19,6 +19,23 @@ Einstellungen von Project Write zum Mitnehmen auf einen anderen Rechner oder als
       "rules": true
     },
     "limitLineWidth": true,
+    "print": {
+      "author": "Anna Beispiel",
+      "defaultTemplate": "standard",
+      "lastUsed": "standard",
+      "templates": [
+        {
+          "firstPage": true,
+          "fontSize": 9,
+          "footer": { "center": "{page} / {pages}", "left": "", "line": false, "right": "" },
+          "header": { "center": "", "left": "{title}", "line": true, "right": "{date}" },
+          "id": "standard",
+          "margins": { "bottom": 20, "left": 20, "right": 20, "top": 20 },
+          "name": "Standard",
+          "paper": "a4"
+        }
+      ]
+    },
     "readingTime": { "visible": false, "wordsPerMinute": 200 },
     "sidebar": { "visible": true, "width": 260 },
     "theme": "dark",
@@ -64,8 +81,22 @@ Die Werte aus `settings.json`, die die Oberfläche ausmachen. Jeder Wert wird be
 | `autosaveExternal` | ja/nein                                                                                                  |
 | `keybindings`      | abweichende Tastenkürzel: Befehls-ID → Liste von Kürzeln in kanonischer Form                             |
 | `languageCheck`    | `enabled`, `rules`, `autocorrect`, `detect` (je ja/nein), `defaultLanguage` (BCP-47-Kennung oder `null`) |
+| `print`            | Druckvorlagen (seit Phase 15, ADR 0030), siehe unten                                                     |
 
 Ein Objekt wie `sidebar` muss vollständig sein; unbekannte Felder darin machen den Wert ungültig. Fehlt ein Schlüssel ganz, bleibt die bisherige Einstellung.
+
+### `app.print`: Druckvorlagen
+
+Kopf- und Fußzeile, Papier und Ränder für Drucken und PDF-Export (ADR 0030). Das Objekt wird als Ganzes übernommen und wie beim Ändern in den Einstellungen geprüft (`PrintSettings::validate` in `src-tauri/src/services/settings/print.rs`).
+
+| Schlüssel         | Inhalt                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| `templates`       | 1 bis 20 Vorlagen mit eindeutiger `id` (Kleinbuchstaben, Ziffern, `-`, höchstens 40 Zeichen) |
+| `defaultTemplate` | `id` der Standardvorlage; muss in `templates` stehen                                         |
+| `lastUsed`        | `id` der zuletzt verwendeten Vorlage oder `null`; muss in `templates` stehen                 |
+| `author`          | Text für den Platzhalter `{Autor}`, höchstens 100 Zeichen                                    |
+
+Eine Vorlage hat `id`, `name` (1 bis 60 Zeichen), `header` und `footer` (je `left`, `center`, `right` mit höchstens 200 Zeichen und `line` ja/nein), `fontSize` (6 bis 20 pt), `firstPage` (ja/nein), `paper` (`a4`, `a5`, `letter`, `legal`) und `margins` (`top`, `right`, `bottom`, `left`, je 5 bis 60 mm). Texte enthalten keine Steuerzeichen; Platzhalter wie `{Titel}` oder `{page}` sind gewöhnlicher Text und werden erst beim Drucken ersetzt.
 
 Ein importiertes Design ist eine Datei und wird nicht mitgenommen, nur seine Wahl. Fehlt das Design auf dem anderen Rechner, gilt wie sonst „Wie das System“.
 
@@ -122,5 +153,7 @@ Getrennt für Oberfläche und Bibliothek, jeweils nach Bestätigung:
 Vor jedem Import und jedem Zurücksetzen schreibt die App den bisherigen Stand als `.pwsettings` in den Ordner `settings-backups/` im Konfigurationsordner, Name `settings-JJJJMMTTTHHMMSSmmmZ.pwsettings` (UTC). Die fünf neuesten bleiben; ältere Dateien mit genau diesem Namensmuster werden entfernt, andere Dateien im Ordner nie. Eine Sicherung lässt sich wie jede andere Datei importieren.
 
 ## Versionen
+
+Phase 15 hat `app.print` hinzugefügt, ohne die Version zu erhöhen: Version 1 aus Phase 13 und 14 übergeht den Schlüssel als unbekannt und nennt ihn in der Vorschau; eine Datei ohne `app.print` lässt die Vorlagen unverändert. „Oberfläche zurücksetzen“ setzt auch die Vorlagen auf den Standard zurück.
 
 `formatVersion` steigt, wenn sich die Bedeutung eines Schlüssels ändert oder ein Objekt (etwa `sidebar`) neue Pflichtfelder bekommt. Neue Schlüssel allein brauchen keine neue Version: ältere Versionen übergehen sie und nennen sie. Eine Datei mit höherer Version lehnt die App ab, statt sie teilweise zu verstehen.

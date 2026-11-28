@@ -5,7 +5,16 @@ import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { panelElementId } from '@/modules/editor/DocumentEditor';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useUi } from '@/modules/settings/uiStore';
-import { exportLibrary, PRINT_ROOT_ID, printActive, stripScreenMarks } from './exportActions';
+import type { UiState } from '@/types/generated/UiState';
+import { exportLibrary, PRINT_ROOT_ID, PRINT_STYLE_ID, printActive, stripScreenMarks } from './exportActions';
+import { usePrintChoice } from './printChoice';
+import { DEFAULT_PRINT_SETTINGS } from './printTemplate';
+
+/** An engine with `@page` margin boxes (Chromium); jsdom has none. */
+class MarginBoxSheet {
+  cssRules = [{ cssRules: [{}] }];
+  replaceSync(): void {}
+}
 
 const ID = '0b0e5a3e-0c5f-4a43-9f39-3a3b9a9d2c11';
 
@@ -21,6 +30,7 @@ function activeDocumentInWorkspace() {
 
 describe('printing', () => {
   beforeEach(() => {
+    vi.stubGlobal('CSSStyleSheet', MarginBoxSheet);
     activeDocumentInWorkspace();
     const panel = document.createElement('div');
     panel.id = panelElementId(ID);
@@ -35,7 +45,11 @@ describe('printing', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    document.getElementById(PRINT_STYLE_ID)?.remove();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    clearMocks();
+    useUi.setState({ state: null });
   });
 
   it('prints a copy of the writing surface with its title and cleans up afterwards', async () => {
@@ -97,6 +111,164 @@ describe('printing', () => {
     vi.spyOn(window, 'print').mockImplementation(() => undefined);
     await printActive(true);
     expect(useUi.getState().notice?.key).toBe('export.pdfHint');
+    window.dispatchEvent(new Event('afterprint'));
+  });
+
+  it('replaces the header and footer of the browser with those of the template', async () => {
+    let css = '';
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      css = document.getElementById(PRINT_STYLE_ID)?.textContent ?? '';
+    });
+    expect(await printActive(true)).toBe(true);
+    expect(css).toContain('@top-left { content: "Brief an Herrn Müller"');
+    expect(css).toContain('@bottom-center { content: counter(page) " / " counter(pages)');
+    for (const box of [
+      'top-left',
+      'top-center',
+      'top-right',
+      'bottom-left',
+      'bottom-center',
+      'bottom-right',
+    ]) {
+      expect(css).toContain(`@${box} {`);
+    }
+    expect(css).not.toContain('tauri.localhost');
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.getElementById(PRINT_STYLE_ID)).toBeNull();
+  });
+
+  it('lets no underline of the language check, selection or other screen mark reach the print copy', async () => {
+    const editor = document.querySelector('[data-testid="editor"]');
+    if (!editor) {
+      throw new Error('no editor');
+    }
+    editor.className = 'pw-surface pw-rich ProseMirror ProseMirror-focused';
+    editor.innerHTML =
+      '<p>Ein <span class="pw-check pw-check-spelling" data-check-rule="spelling">Fehlr</span> und ' +
+      '<span class="pw-check pw-check-grammar" data-check-rule="repeat">das das</span>, ' +
+      '<strong><span class="pw-check pw-check-punctuation" data-check-rule="comma">fett</span></strong> ' +
+      '<span class="pw-check-corrected">korrigiert</span> <span lang="en" class="pw-lang">a part</span>' +
+      '<img class="pw-check pw-check-context ProseMirror-selectednode" data-check-rule="x" alt="Bild" src="bild.png"></p>' +
+      '<table><tbody><tr><td class="selectedCell">Zelle</td></tr></tbody></table>' +
+      '<div class="ProseMirror-gapcursor"></div>';
+    let copy: HTMLElement | null = null;
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      copy = document.querySelector<HTMLElement>('#pw-print [data-testid="print-copy"]');
+    });
+    expect(await printActive(false)).toBe(true);
+    const printed = copy as HTMLElement | null;
+    expect(printed).not.toBeNull();
+    expect(printed?.querySelector('[class*="pw-check"], [data-check-rule]')).toBeNull();
+    expect(
+      printed?.querySelector('.selectedCell, .ProseMirror-selectednode, .ProseMirror-gapcursor'),
+    ).toBeNull();
+    expect(printed?.querySelector('.pw-lang')).toBeNull();
+    expect(printed?.classList.contains('ProseMirror-focused')).toBe(false);
+    expect(printed?.getAttribute('role')).toBeNull();
+    // The text and the elements of the document stay.
+    expect(printed?.textContent).toBe('Ein Fehlr und das das, fett korrigiert a partZelle');
+    expect(printed?.querySelector('strong')?.textContent).toBe('fett');
+    expect(printed?.querySelector('[lang="en"]')?.textContent).toBe('a part');
+    expect(printed?.querySelector('img[alt="Bild"]')).not.toBeNull();
+    // The screen keeps its marks.
+    expect(editor.querySelectorAll('.pw-check')).toHaveLength(4);
+    window.dispatchEvent(new Event('afterprint'));
+  });
+
+  it('makes its own sheets where the engine has no margin boxes (WebKitGTK)', async () => {
+    vi.unstubAllGlobals();
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    let seen: { css: string; layout: string | null; header: string; footer: string } | null = null;
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      const root = document.getElementById(PRINT_ROOT_ID);
+      seen = {
+        css: document.getElementById(PRINT_STYLE_ID)?.textContent ?? '',
+        layout: root?.getAttribute('data-layout') ?? null,
+        header: root?.querySelector('[data-testid="print-header"]')?.textContent ?? '',
+        footer: root?.querySelector('[data-testid="print-footer"]')?.textContent ?? '',
+      };
+    });
+    expect(await printActive(false)).toBe(true);
+    expect(seen).toMatchObject({ layout: 'sheets', footer: '1 / 1' });
+    expect((seen as { header: string } | null)?.header).toContain('Brief an Herrn Müller');
+    expect((seen as { css: string } | null)?.css).toContain('margin: 0;');
+    window.dispatchEvent(new Event('afterprint'));
+  });
+
+  it('asks for the template when there are several, preselects the last one and remembers the choice', async () => {
+    const standard = DEFAULT_PRINT_SETTINGS.templates[0];
+    if (!standard) {
+      throw new Error('no default template');
+    }
+    const print = {
+      ...DEFAULT_PRINT_SETTINGS,
+      templates: [
+        standard,
+        { ...standard, id: 'brief', name: 'Brief', footer: { ...standard.footer, center: 'B {Seite}' } },
+      ],
+      lastUsed: 'brief',
+    };
+    const state = {
+      settings: {
+        language: 'de',
+        theme: 'light',
+        zoom: 1,
+        sidebar: { visible: true, width: 260 },
+        limitLineWidth: true,
+        autosaveExternal: false,
+        readingTime: { visible: false, wordsPerMinute: 200 },
+        keybindings: {},
+        languageCheck: {
+          enabled: true,
+          rules: true,
+          autocorrect: false,
+          autocorrectAsked: true,
+          defaultLanguage: null,
+          detect: true,
+        },
+        print,
+      },
+      locale: 'de',
+      platform: 'linux',
+      readOnly: false,
+      customThemes: [],
+    } as unknown as UiState;
+    useUi.setState({ state });
+    const saved: unknown[] = [];
+    mockIPC((command, args) => {
+      if (command === 'ui_update_settings') {
+        const settings = (args as { request: { settings: UiState['settings'] } }).request.settings;
+        saved.push(settings.print.lastUsed);
+        return { ...state, settings };
+      }
+      return null;
+    });
+    let css = '';
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {
+      css = document.getElementById(PRINT_STYLE_ID)?.textContent ?? '';
+    });
+
+    // Cancelled: nothing printed, nothing remembered.
+    const cancelled = printActive(false);
+    await vi.waitFor(() => {
+      expect(usePrintChoice.getState().request).not.toBeNull();
+    });
+    usePrintChoice.getState().answer(null);
+    expect(await cancelled).toBe(false);
+    expect(printSpy).not.toHaveBeenCalled();
+
+    const printing = printActive(true);
+    await vi.waitFor(() => {
+      expect(usePrintChoice.getState().request?.asPdf).toBe(true);
+    });
+    expect(usePrintChoice.getState().request?.settings.lastUsed).toBe('brief');
+    usePrintChoice.getState().answer(standard);
+    expect(await printing).toBe(true);
+    expect(css).toContain('counter(page) " / " counter(pages)');
+    expect(document.getElementById(PRINT_ROOT_ID)?.getAttribute('data-template')).toBe('standard');
+    await vi.waitFor(() => {
+      expect(saved).toEqual(['standard']);
+    });
     window.dispatchEvent(new Event('afterprint'));
   });
 
