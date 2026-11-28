@@ -751,7 +751,9 @@ describe('Media (Phase 8)', () => {
     expect(fs.readFileSync(documentFile(created, 'md'), 'utf8')).toContain(
       `Vor den Seiten der Studie schreibt sie weiter.${typed}\n\n[Studie](pwmedia://${study}#pages=all)`,
     );
-    // Back to the Explorer for the specs after this one.
+    // Closed (its search hits stay out of later specs), back to the Explorer.
+    await $(`[data-testid="tabs"] [role="tab"][data-tab="${created}"] button`).click();
+    await $(`[data-testid="tabs"] [role="tab"][data-tab="${created}"]`).waitForExist({ reverse: true });
     await browser.keys(['Control', 'Shift', 'e']);
     await $('[data-testid="explorer"]').waitForDisplayed();
   });
