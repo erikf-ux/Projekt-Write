@@ -1216,8 +1216,10 @@ mod tests {
     async fn files_without_the_line_width_keep_it_and_off_stays_full_width() {
         // An export of Phase 14 knows `limitLineWidth` only (ADR 0032).
         let fixture = fixture().await;
-        let mut before = UiSettings::default();
-        before.line_width = 140;
+        let before = UiSettings {
+            line_width: 140,
+            ..UiSettings::default()
+        };
         fixture.ui.update(before.clone()).unwrap();
         let data = json!({
             "format": FORMAT,

@@ -718,6 +718,7 @@ fn default_ui_settings() -> Value {
         "zoom": 1.0,
         "sidebar": { "visible": true, "width": 260 },
         "limitLineWidth": true,
+        "lineWidth": 90,
         "readingTime": { "visible": false, "wordsPerMinute": 200 },
         "autosaveExternal": false,
         "keybindings": {},
@@ -765,6 +766,7 @@ fn ui_settings_are_saved_and_used_after_a_restart() {
     settings["zoom"] = json!(1.25);
     settings["sidebar"] = json!({ "visible": false, "width": 320 });
     settings["limitLineWidth"] = json!(false);
+    settings["lineWidth"] = json!(120);
     settings["readingTime"] = json!({ "visible": true, "wordsPerMinute": 250 });
     settings["keybindings"] = json!({ "palette.show": ["Ctrl+K"], "focus.toggle": [] });
     settings["languageCheck"]["autocorrect"] = json!(true);
@@ -814,6 +816,8 @@ fn ui_update_rejects_invalid_settings_uniformly() {
         (with("zoom", json!("big")), "request"),
         (with("sidebar", json!({ "visible": true })), "request"),
         (with("zoom", json!(3.0)), "zoom"),
+        (with("lineWidth", json!(300)), "lineWidth"),
+        (with("lineWidth", json!(49)), "lineWidth"),
         (with("zoom", json!(0.1)), "zoom"),
         (with("theme", json!("neon")), "theme"),
         (
