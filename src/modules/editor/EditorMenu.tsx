@@ -54,7 +54,11 @@ const FORMAT_STATE: Partial<
   'format.underline': { can: (e) => e.can().toggleUnderline(), active: (e) => e.isActive('underline') },
   'format.strike': { can: (e) => e.can().toggleStrike(), active: (e) => e.isActive('strike') },
   'format.code': { can: (e) => e.can().toggleCode(), active: (e) => e.isActive('code') },
-  'format.paragraph': { can: (e) => e.can().setParagraph(), active: (e) => e.isActive('paragraph') },
+  // Shown with its tick in a normal paragraph, where setting it changes nothing.
+  'format.paragraph': {
+    can: (e) => e.isActive('paragraph') || e.can().setParagraph(),
+    active: (e) => e.isActive('paragraph'),
+  },
   'format.heading1': {
     can: (e) => e.can().toggleHeading({ level: 1 }),
     active: (e) => e.isActive('heading', { level: 1 }),

@@ -146,7 +146,8 @@ async function insertLink(address: string): Promise<void> {
   const field = $('[data-testid="link-address"]');
   await field.waitForDisplayed();
   await field.setValue(address);
-  await browser.keys('Enter');
+  // A synthetic Enter submits no form (ADR 0003): the button does.
+  await $('[data-testid="link-dialog"] button[type="submit"]').click();
   await $('[data-testid="link-dialog"]').waitForExist({ reverse: true });
 }
 
@@ -162,7 +163,17 @@ describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => 
 
   before(async () => {
     await pinMainWindow();
+    await $('[data-testid="workbench"]').waitForDisplayed({ timeout: 60_000 });
     await closeSettings();
+    // Shortcuts from the Explorer, as accessibility.e2e.ts does.
+    await browser.execute(() => {
+      document.getElementById('pw-explorer-list')?.focus();
+    });
+    // `newDocument()` starts from an open tab (the files before this one leave one).
+    if ((await tabIds()).length === 0) {
+      await browser.keys(['Control', 'n']);
+      await $('[data-testid="tabs"] [role="tab"][aria-selected="true"]').waitForExist();
+    }
   });
 
   afterEach(async () => {
@@ -211,13 +222,37 @@ describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => 
   });
 
   it('opens from the keyboard, has a submenu for the paragraph format and gives the focus back', async () => {
-    await (await activeEditor()).click();
+    await browser.execute((surface: string) => {
+      document.querySelector<HTMLElement>(surface)?.focus();
+    }, SURFACE);
+    await browser.waitUntil(() =>
+      browser.execute(() => document.activeElement?.getAttribute('data-testid') === 'editor'),
+    );
+    // Tiptap focuses in the next animation frame (F-58); the bold command of
+    // the test before must not take the focus from the menu.
+    await browser.execute(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
     await browser.keys(['Shift', 'F10']);
     await $(MENU).waitForDisplayed({ timeoutMsg: 'Shift+F10 did not open the menu of the writing surface' });
     expect(await browser.execute(() => document.activeElement?.getAttribute('role'))).toMatch(/^menuitem/);
     await browser.keys('End');
-    expect(await browser.execute(() => document.activeElement?.getAttribute('data-item'))).toBe(
-      'blockFormat',
+    await browser.waitUntil(
+      async () =>
+        (await browser.execute(() => document.activeElement?.getAttribute('data-item'))) === 'blockFormat',
+      {
+        timeout: 3_000,
+        timeoutMsg: `End did not reach the last item (focus on ${String(
+          await browser.execute(() => document.activeElement?.outerHTML.slice(0, 120)),
+        )})`,
+      },
     );
     await browser.keys('ArrowRight');
     await $('[data-testid="context-submenu"]').waitForDisplayed();
@@ -304,10 +339,10 @@ describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => 
       };
       return {
         toolbar: fire(document.querySelector('[data-testid="toolbar"]')),
-        statusBar: fire(document.querySelector('[data-testid="status-save"]')),
+        explorer: fire(document.getElementById('explorer-title')),
       };
     });
-    expect(result).toEqual({ toolbar: true, statusBar: true });
+    expect(result).toEqual({ toolbar: true, explorer: true });
     await $('[data-testid="explorer-filter-toggle"]').click();
     const field = await browser.execute(() => {
       const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });

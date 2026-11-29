@@ -6,7 +6,7 @@
  * one), Escape closes the list. At most `MAX_SHOWN` tags are rendered, so
  * a library with a thousand tags stays fast; typing narrows the rest.
  */
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useLocale, useT } from '@/i18n';
 import type { TagSummary } from '@/types/generated/TagSummary';
 import { useStructure } from './structureStore';
@@ -63,6 +63,21 @@ export function TagCombobox({
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(-1);
+  const field = useRef<HTMLInputElement>(null);
+
+  // A dialog focuses the field right after it mounts; where the webview
+  // sends no focus event for that (an inactive window), the list opens
+  // all the same.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (field.current !== null && document.activeElement === field.current) {
+        setFocused(true);
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
 
   const counts = useMemo(() => tagCounts(byElement), [byElement]);
   const ranked = useMemo(
@@ -121,6 +136,7 @@ export function TagCombobox({
   const input = (
     <input
       type="text"
+      ref={field}
       role="combobox"
       aria-expanded={open}
       aria-controls={`${id}-list`}
