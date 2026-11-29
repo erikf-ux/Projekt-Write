@@ -713,6 +713,7 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
                 focus={focus}
                 memberships={memberships}
                 connectFrom={connectFrom}
+                restore={mesh.restore}
                 titleOf={titleOf}
                 onSelect={(ids) => {
                   mesh.select(ids);

@@ -35,6 +35,7 @@ function props(over: Partial<MeshRendererProps> = {}): MeshRendererProps {
     focus: NO_FOCUS,
     memberships: true,
     connectFrom: null,
+    restore: 0,
     titleOf: (n) => n.title,
     onSelect: vi.fn(),
     onSelectEdge: vi.fn(),
@@ -273,6 +274,14 @@ describe('scene', () => {
     current.value = { ...current.value, graph: undone, network: buildNetwork(undone) };
     scene.update();
     expect([scene.x[1], scene.x[2]]).toEqual([55, 900]);
+    // Undo: every stored place wins, even one that did not change.
+    scene.x[1] = 77;
+    current.value = { ...current.value, restore: 1 };
+    scene.update();
+    const restored = graph();
+    current.value = { ...current.value, graph: restored, network: buildNetwork(restored) };
+    scene.update();
+    expect(scene.x[1]).toBe(0);
     scene.dispose();
   });
 

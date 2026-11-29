@@ -43,6 +43,8 @@ interface MeshStore {
   generation: number;
   /** Bumped to ask the canvas for a new layout (L, Shift + L). */
   layoutRequest: number;
+  /** Bumped before an undo reloads: the canvas takes the stored places. */
+  restore: number;
 
   load: () => Promise<void>;
   select: (ids: readonly string[]) => void;
@@ -116,6 +118,7 @@ export const useMesh = create<MeshStore>((set, get) => {
     undoSteps: [],
     generation: 0,
     layoutRequest: 0,
+    restore: 0,
 
     load: async () => {
       const mine = ++request;
@@ -273,7 +276,7 @@ export const useMesh = create<MeshStore>((set, get) => {
       if (!step) {
         return false;
       }
-      set((state) => ({ undoSteps: state.undoSteps.slice(0, -1) }));
+      set((state) => ({ undoSteps: state.undoSteps.slice(0, -1), restore: state.restore + 1 }));
       const done = await step.run();
       if (done) {
         useUi.getState().showNotice({ tone: 'info', key: step.key });

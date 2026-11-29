@@ -94,6 +94,8 @@ export class MeshScene {
    * elsewhere (undo, another window) and wins over the live one.
    */
   private stored = new Map<string, string>();
+  private restore = 0;
+  private restorePending = false;
   private colors: string[] = [];
   private palette: Palette = {
     text: '#000',
@@ -169,6 +171,12 @@ export class MeshScene {
 
   update(): void {
     const props = this.props();
+    if (props.restore !== this.restore) {
+      // Undo: the next network takes its stored places, wherever the
+      // physics has the nodes now.
+      this.restore = props.restore;
+      this.restorePending = true;
+    }
     if (props.network !== this.network) {
       this.setNetwork(props.network);
     }
@@ -244,6 +252,8 @@ export class MeshScene {
   // --- Network and physics ----------------------------------------------
 
   private setNetwork(network: Network): void {
+    const restore = this.restorePending;
+    this.restorePending = false;
     const first = this.network === null;
     const live = new Map<string, [number, number]>();
     this.network?.nodes.forEach((node, i) => {
@@ -263,7 +273,7 @@ export class MeshScene {
       const before = live.get(node.id);
       // A stored place that changed (undo, another window) wins over
       // where the physics has the node now.
-      if (node.x !== null && node.y !== null && (!before || this.stored.get(node.id) !== key)) {
+      if (node.x !== null && node.y !== null && (!before || restore || this.stored.get(node.id) !== key)) {
         x[i] = node.x;
         y[i] = node.y;
         placed[i] = 1;

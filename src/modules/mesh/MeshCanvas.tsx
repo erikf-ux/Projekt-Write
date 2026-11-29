@@ -68,6 +68,7 @@ export function MeshCanvas(props: MeshRendererProps) {
     props.focus,
     props.memberships,
     props.connectFrom,
+    props.restore,
     props.titleOf,
   ]);
 

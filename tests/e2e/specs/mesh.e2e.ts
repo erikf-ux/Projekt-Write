@@ -308,7 +308,14 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
       const [x1, y1] = (await place(sued)).split(',').map(Number);
       return Math.hypot((x1 ?? 0) - (x0 ?? 0), (y1 ?? 0) - (y0 ?? 0)) < 40;
     };
-    await browser.waitUntil(near, { timeoutMsg: 'undo did not put the layout back' });
+    const laidOut = await place(sued);
+    await browser.waitUntil(near, { timeout: 10_000 }).catch(async () => {
+      throw new Error(
+        `undo did not put the layout back: before ${before}, laid out ${laidOut}, now ${await place(sued)}; notices: ${await browser.execute(
+          () => document.querySelector('[role="status"], [aria-live]')?.textContent ?? '',
+        )}`,
+      );
+    });
   });
 
   it('suggests similar documents; nothing changes until accepted, a rejected one stays away', async () => {

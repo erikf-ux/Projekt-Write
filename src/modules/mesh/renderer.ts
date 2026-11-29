@@ -48,6 +48,8 @@ export interface MeshRendererProps {
   memberships: boolean;
   /** A connection being made by keyboard or menu, from this node. */
   connectFrom: string | null;
+  /** Bumped before an undo reloads the graph: stored places win over the live layout then. */
+  restore: number;
   titleOf: (node: MeshNode) => string;
   onSelect: (ids: readonly string[]) => void;
   onSelectEdge: (id: string | null) => void;
