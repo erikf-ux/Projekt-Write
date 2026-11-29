@@ -311,6 +311,9 @@ export class MeshScene {
     this.gridDirty = true;
     this.minimapStale = true;
     this.emphasisDirty = true;
+    // The node under the pointer is found again on its next move (the
+    // indexes may have changed).
+    this.hovered = null;
     this.start(alpha);
     if (first && !this.userMoved) {
       this.fitAll(false);
@@ -675,6 +678,7 @@ export class MeshScene {
     if (quick && this.settled && this.paintSnapshot()) {
       this.renderMinimap();
       this.placeRing();
+      this.publishFacts();
       return;
     }
     this.stats = draw({
@@ -718,8 +722,15 @@ export class MeshScene {
     }
     this.renderMinimap();
     this.placeRing();
-    // What was drawn, for the tests and the load test: nodes and lines in
-    // view, the zoom, and how many nodes stand out (empty: none dimmed).
+    this.publishFacts();
+  }
+
+  /**
+   * What was drawn, for the tests and the load test: nodes and lines in
+   * view, the zoom, how many nodes stand out (empty: none dimmed), the
+   * hovered node and the time of the last full frame.
+   */
+  private publishFacts(): void {
     const strong = this.emphasisCache
       ? String(this.emphasisCache.nodes.reduce((sum, value) => sum + value, 0))
       : '';
@@ -728,6 +739,7 @@ export class MeshScene {
       lines: String(this.stats.lines),
       zoom: this.view.k.toFixed(4),
       strong,
+      hovered: this.hovered === null ? '' : (this.network?.nodes[this.hovered]?.id ?? ''),
       full: this.fullFrameMs.toFixed(1),
     };
     const data = this.canvas.dataset;
@@ -975,8 +987,8 @@ export class MeshScene {
       this.pointers.delete(event.pointerId);
       this.cancelPress();
     });
-    on(canvas, 'pointerleave', (event) => {
-      if (event.pointerType === 'mouse' && this.press.mode === 'none') {
+    on(canvas, 'pointerleave', () => {
+      if (this.press.mode === 'none') {
         this.setHovered(null);
       }
     });

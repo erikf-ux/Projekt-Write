@@ -283,18 +283,30 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
   it('lays the network out anew and leaves a pinned node where it is', async () => {
     await invoke('mesh_save_positions', { positions: [{ nodeId: nord, x: 4321, y: 1234, pinned: true }] });
     await settled();
+    const place = async (id: string) => {
+      const node = (await network()).nodes.find((candidate) => candidate.id === id);
+      return `${String(node?.x)},${String(node?.y)}`;
+    };
+    const before = await place(sued);
     await $('[data-testid="mesh-layout"]').click();
-    await browser.waitUntil(async () => (await surface('settled')) === 'false', {
-      timeout: 5_000,
-      timeoutMsg: 'the layout did not start',
+    // Laid out anew and settled, the new places are stored (a small
+    // network settles within a fraction of a second).
+    await browser.waitUntil(async () => (await place(sued)) !== before, {
+      timeoutMsg: 'the layout moved nothing',
     });
     await settled();
     const pinned = (await network()).nodes.find((node) => node.id === nord);
     expect(pinned).toMatchObject({ x: 4321, y: 1234, pinned: true });
-    // Undo of the layout is a step of its own.
+    // Undo puts the stored places back.
     await focusCanvas();
     await browser.keys(['Control', 'z']);
-    await expect($('[data-testid="mesh-announce"]')).toBeExisting();
+    // (Free again, the node may settle a little from there.)
+    const near = async () => {
+      const [x0, y0] = before.split(',').map(Number);
+      const [x1, y1] = (await place(sued)).split(',').map(Number);
+      return Math.hypot((x1 ?? 0) - (x0 ?? 0), (y1 ?? 0) - (y0 ?? 0)) < 40;
+    };
+    await browser.waitUntil(near, { timeoutMsg: 'undo did not put the layout back' });
   });
 
   it('suggests similar documents; nothing changes until accepted, a rejected one stays away', async () => {
