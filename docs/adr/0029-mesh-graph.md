@@ -136,18 +136,18 @@ Gemessen in `reference.e2e.ts` mit der Referenzbibliothek. Die App zeichnet das 
 
 **Die Bibliothek:** 15.500 Knoten (10.000 Dokumente, 5.000 Medien, 500 Subnetze). Daraus ergeben sich 24.176 Linien: 1.193 Verweise und die Zugehörigkeiten. Die Referenzbibliothek enthält noch keine 30.000 bestätigten Verbindungen (Abschnitt 6, Generator Version 2); sie bleiben für den Generator offen.
 
-| Stand | Ganzes Netz: Zoom / Zusammenziehen / Verschieben (95 %) | Nah: Zoom / Verschieben (95 %) | Volles Bild |
-| --- | --- | --- | --- |
-| React Flow, 1.000 Knoten (ADR 0022, Container) | 147–227 ms / – / 83–204 ms | – | – |
-| Canvas, jedes Bild voll | 215 / 208 / 119 ms | 183 / 141 ms (2.102 Knoten, 6.989 Linien) | – |
-| Canvas, während der Geste nur Knoten | 75 / 80 / 64 ms | 66 / 60 ms | 37 ms |
-| **Canvas, während der Geste das letzte volle Bild verschoben und skaliert** | **19 / 20 / 19 ms** | **19 / 19 ms** | 32 ms |
+| Stand                                                                                    | Ganzes Netz: Zoom / Zusammenziehen / Verschieben (95 %) | Nah: Zoom / Verschieben (95 %)              | Volles Bild |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------- | ----------- |
+| React Flow, 1.000 Knoten (ADR 0022, Container)                                           | 147–227 ms / – / 83–204 ms                              | –                                           | –           |
+| Canvas, jedes Bild voll                                                                  | 215 / 208 / 119 ms                                      | 183 / 141 ms (2.102 Knoten, 6.989 Linien)   | –           |
+| Canvas, während der Geste nur Knoten                                                     | 75 / 80 / 64 ms                                         | 66 / 60 ms                                  | 37 ms       |
+| **Canvas, während der Geste das letzte volle Bild verschoben und skaliert** (zwei Läufe) | **19–21 / 19–20 / 19 ms**                               | **19 / 19 ms** (2.102 Knoten, 6.989 Linien) | 30–33 ms    |
 
 Ein leeres Bild braucht in derselben Umgebung 16–17 ms.
 
 **Was kostet:**
 
-- **Nicht das Skript:** Ein volles Bild mit 15.500 Knoten und 24.176 Linien braucht im Skript nur 32–37 ms. Das Raster der ganzen Fläche in Software durch WebKitGTK kommt bei jedem Bild hinzu, das neu gezeichnet wird.
+- **Nicht das Skript:** Ein volles Bild mit 15.500 Knoten und 24.176 Linien braucht im Skript nur 30–37 ms. Das Raster der ganzen Fläche in Software durch WebKitGTK kommt bei jedem Bild hinzu, das neu gezeichnet wird.
 - **Ohne Linien:** Selbst ohne Linien lagen die Knoten allein bei 64–80 ms.
 - **Was hilft:** Ein Bild, das nur ein vorhandenes Bild verschiebt, kostet wenig.
 
@@ -162,9 +162,9 @@ Ein leeres Bild braucht in derselben Umgebung 16–17 ms.
 **Weitere Werte:**
 
 - **Erstes Öffnen** der Referenzbibliothek ohne gespeicherte Positionen: erstes Bild nach 1,7 s. Die Physik ist nach 14,8 s ruhig und rechnet im Worker etwa 300 Schritte; die Oberfläche bleibt dabei bedienbar.
-- **Nächstes Öffnen** mit gespeicherten Positionen: erstes Bild nach 1,5 s, keine Physik.
+- **Nächstes Öffnen** mit gespeicherten Positionen: erstes Bild nach 1,5–1,6 s, keine Physik.
 - **Leerlauf:** Ist das Netz ruhig, rechnet der Worker nicht und es wird kein Bild gezeichnet (Vitest: der Treiber schweigt nach dem Abkühlen).
-- **Arbeitsspeicher:** nach Explorer, Galerie, Suche und dem ganzen Netz 1.505–1.731 MB PSS. Davon entfallen auf den Webprozess 1.004–1.260 MB und auf die App 416–480 MB. Phase 14 maß mit 1.000 Knoten 1.531–1.538 MB, davon App 249–266 MB. Dass die App mehr braucht, liegt am ganzen Netz in Rust und an den 15.500 gespeicherten Positionen. Wie in Phase 14 dient das nur zur Einordnung; das Ziel von 500 MB gilt im Leerlauf nach dem Start.
+- **Arbeitsspeicher:** nach Explorer, Galerie, Suche und dem ganzen Netz 1.426–1.731 MB PSS in vier Läufen. Davon entfallen auf den Webprozess 981–1.260 MB und auf die App 416–480 MB. Phase 14 maß mit 1.000 Knoten 1.531–1.538 MB, davon App 249–266 MB. Dass die App mehr braucht, liegt am ganzen Netz in Rust und an den 15.500 gespeicherten Positionen. Wie in Phase 14 dient das nur zur Einordnung; das Ziel von 500 MB gilt im Leerlauf nach dem Start.
 
 **Ergebnis:** Der Zielwert aus Abschnitt 6 (95 % der Bilder ≤ 33,3 ms) ist im Container beim Zoomen, Zusammenziehen und Verschieben erreicht, mit dem ganzen Netz und nah. Gemessen ist das unter Linux ohne GPU; Windows (WebView2) misst die CI.
 
@@ -179,6 +179,7 @@ Ein leeres Bild braucht in derselben Umgebung 16–17 ms.
     - Netz und Nachbarn, Hervorhebung, Physik (setzt sich, fixierte Knoten bleiben, deterministisch, Quadtree, Treiber kühlt ab und schweigt dann).
     - Trefferprüfung, Pfeilnavigation, Zoom (Zeiger bleibt, Grenzen, Zusammenziehen, zwei Finger, Einpassen) und Zeichnen (nur Sichtbares, Beschriftungen ohne Überlappung, Hülle).
     - Szene mit Ereignissen (Mausrad an der Grenze abgefangen, zwei Finger, Klick, Umschalt-Klick, Verschieben der Fläche, Ziehen fixiert, Ablegen auf Subnetz, `Alt + Ziehen`, Hover, Neuladen, gespeichertes Layout), Store und Seitenzoom.
+  - **Szene, Darstellung:** während einer Geste das verschobene letzte Bild, danach das volle.
   - **E2E:** `mesh.e2e.ts` neu für das Netz, `reference.e2e.ts` misst das ganze Netz.
 - **Offen:**
   - Die Messung mit GPU auf dem Referenzgerät (Abschnitt 6) bleibt offen wie in ADR 0022.
