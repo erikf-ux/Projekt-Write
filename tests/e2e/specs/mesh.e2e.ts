@@ -386,8 +386,13 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
         (edge) => [edge.source, edge.target].includes(sued) && [edge.source, edge.target].includes(ost),
       ),
     ).toBe(false);
+    // "keiner" again: nothing is dimmed.
     await choose('');
-    await browser.waitUntil(async () => (await surface('strong')) === '');
+    await browser.waitUntil(async () => (await surface('strong')) === '', {
+      timeoutMsg: `still highlighted: ${await surface('strong')} nodes, tag ${await browser.execute(
+        () => document.querySelector<HTMLSelectElement>('[data-testid="mesh-tag"]')?.value ?? '?',
+      )}, clear button ${String(await $('[data-testid="mesh-focus-clear"]').isExisting())}`,
+    });
   });
 
   after(async () => {

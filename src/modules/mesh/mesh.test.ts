@@ -420,6 +420,7 @@ describe('drawing', () => {
       hovered: null,
       selectedLine: null,
       memberships: true,
+      quick: false,
       hulls: [],
       connecting: null,
       palette: { text: '#000', muted: '#666', accent: '#00f', surface: '#fff', font: '11px sans-serif' },
@@ -432,6 +433,15 @@ describe('drawing', () => {
     expect(texts).not.toContain('z');
     // One colour: one fill for the circles and squares (plus the subnet discs, the pin dots).
     expect(calls.get('fill') ?? 0).toBeLessThanOrEqual(4);
+    // In the middle of a gesture: nodes, no lines, no optional labels.
+    calls.clear();
+    texts.length = 0;
+    const quick = draw({ ...input, quick: true });
+    expect(quick.lines).toBe(0);
+    expect(quick.nodes).toBe(n - 1);
+    expect(texts).toEqual([]);
+    // One stroke: the rings of the subnets, no line.
+    expect(calls.get('stroke') ?? 0).toBe(1);
     // Far out, no element labels; subnets keep theirs.
     texts.length = 0;
     draw({ ...input, x: x.map((value) => value * 20), view: { x: 20, y: 150, k: 0.2 } });

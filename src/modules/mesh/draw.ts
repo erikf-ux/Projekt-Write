@@ -61,6 +61,13 @@ export interface DrawInput {
   selectedLine: number | null;
   /** Membership lines (element–subnet) are drawn. */
   memberships: boolean;
+  /**
+   * In the middle of a zoom or pan: nodes only, without lines (except
+   * those of a hovered node and the selected one) and without optional
+   * labels; the full frame follows when the gesture rests (as Sigma.js
+   * does with `hideEdgesOnMove`).
+   */
+  quick: boolean;
   hulls: readonly Hull[];
   /** A connection being drawn from a node to a screen point. */
   connecting: { from: number; sx: number; sy: number } | null;
@@ -244,7 +251,11 @@ export function draw(input: DrawInput): DrawStats {
   const groups = new Map<string, { alpha: number; dashed: boolean; lines: number[] }>();
   const dimmed: number[] = [];
   network.lines.forEach((line, i) => {
-    if (line.kind === 'membership' && !input.memberships && !(emphasis?.hoverLines && emphasis.lines[i])) {
+    const hoverLine = emphasis?.hoverLines === true && emphasis.lines[i] === 1;
+    if (input.quick && !hoverLine) {
+      return;
+    }
+    if (line.kind === 'membership' && !input.memberships && !hoverLine) {
       return;
     }
     if (!lineVisible(line, x, y, rect)) {
@@ -295,7 +306,7 @@ export function draw(input: DrawInput): DrawStats {
   ctx.globalAlpha = 1;
 
   // Arrows on references, near the node they point to.
-  if (k >= ARROW_ZOOM && lineCount <= ARROW_BUDGET) {
+  if (!input.quick && k >= ARROW_ZOOM && lineCount <= ARROW_BUDGET) {
     ctx.beginPath();
     network.lines.forEach((line, i) => {
       if (!line.directed || (emphasis && !emphasis.lines[i]) || !lineVisible(line, x, y, rect)) {
@@ -452,7 +463,7 @@ export function draw(input: DrawInput): DrawStats {
       continue;
     }
     const subnet = network.nodes[i]?.kind === 'subnet';
-    if ((subnet && k >= SUBNET_LABEL_ZOOM) || fade > 0) {
+    if (!input.quick && ((subnet && k >= SUBNET_LABEL_ZOOM) || fade > 0)) {
       optional.push(i);
     }
   }

@@ -33,6 +33,8 @@ import {
 
 /** Movement (px) before a press becomes a drag. */
 const DRAG_FROM_PX = 4;
+/** After the last step of a zoom or pan, the full frame (with lines) follows this late. */
+const GESTURE_REST_MS = 150;
 /** Duration of a pan to a node (none with reduced motion). */
 const PAN_MS = 280;
 /** Rest length of lines by kind (world units). */
@@ -116,6 +118,11 @@ export class MeshScene {
   private readonly labelWidths = new Map<number, number>();
   private frame: number | null = null;
   private lastFit = 0;
+  /** The last step of a zoom or pan by the user. */
+  private lastGesture = -Infinity;
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Time of the last full frame (ms), for the load test. */
+  private fullFrameMs = 0;
   private minimapImage: HTMLCanvasElement | null = null;
   private minimapBounds: { x0: number; y0: number; x1: number; y1: number; scale: number } | null = null;
   private minimapStale = true;
@@ -144,6 +151,9 @@ export class MeshScene {
 
   dispose(): void {
     this.client.dispose();
+    if (this.restTimer !== null) {
+      clearTimeout(this.restTimer);
+    }
     if (this.frame !== null) {
       cancelAnimationFrame(this.frame);
       this.frame = null;
@@ -499,11 +509,14 @@ export class MeshScene {
     this.invalidate();
   }
 
-  private setView(view: View, byUser: boolean): void {
+  private setView(view: View, byUser: boolean, gesture = false): void {
     this.view = view;
     if (byUser) {
       this.userMoved = true;
       this.animation = null;
+    }
+    if (gesture) {
+      this.lastGesture = performance.now();
     }
     this.invalidate();
   }
@@ -645,6 +658,18 @@ export class MeshScene {
       return;
     }
     const props = this.props();
+    const sinceGesture = performance.now() - this.lastGesture;
+    const quick = sinceGesture < GESTURE_REST_MS;
+    if (quick && this.restTimer === null) {
+      this.restTimer = setTimeout(
+        () => {
+          this.restTimer = null;
+          this.invalidate();
+        },
+        GESTURE_REST_MS - sinceGesture + 5,
+      );
+    }
+    const started = performance.now();
     this.stats = draw({
       ctx: this.ctx,
       width: this.width,
@@ -661,6 +686,7 @@ export class MeshScene {
       hovered: this.hovered,
       selectedLine: this.selectedLine,
       memberships: props.memberships,
+      quick,
       hulls: this.hulls(),
       connecting:
         this.connectTo && this.press.mode === 'node' ? { from: this.press.index, ...this.connectTo } : null,
@@ -679,6 +705,9 @@ export class MeshScene {
         return width ?? text.length * 6;
       },
     });
+    if (!quick) {
+      this.fullFrameMs = performance.now() - started;
+    }
     this.renderMinimap();
     this.placeRing();
     // What was drawn, for the tests and the load test: nodes and lines in
@@ -691,6 +720,7 @@ export class MeshScene {
       lines: String(this.stats.lines),
       zoom: this.view.k.toFixed(4),
       strong,
+      full: this.fullFrameMs.toFixed(1),
     };
     const data = this.canvas.dataset;
     for (const [key, value] of Object.entries(facts)) {
@@ -868,7 +898,7 @@ export class MeshScene {
       (event) => {
         event.preventDefault();
         const p = this.point(event);
-        this.setView(zoomAt(this.view, wheelFactor(event), p.x, p.y), true);
+        this.setView(zoomAt(this.view, wheelFactor(event), p.x, p.y), true, true);
       },
       { passive: false },
     );
@@ -927,7 +957,7 @@ export class MeshScene {
         const box = minimap.getBoundingClientRect();
         const wx = (event.clientX - box.left - bounds.x0) / bounds.scale;
         const wy = (event.clientY - box.top - bounds.y0) / bounds.scale;
-        this.setView(centerView(this.view, wx, wy, this.width, this.height), true);
+        this.setView(centerView(this.view, wx, wy, this.width, this.height), true, true);
       };
       on(minimap, 'pointerdown', (event) => {
         minimap.setPointerCapture(event.pointerId);
@@ -1029,7 +1059,7 @@ export class MeshScene {
         const a = this.pointers.get(press.ids[0]);
         const b = this.pointers.get(press.ids[1]);
         if (a && b) {
-          this.setView(pinchView(press.view, press.a, press.b, a, b), true);
+          this.setView(pinchView(press.view, press.a, press.b, a, b), true, true);
         }
         return;
       }
@@ -1041,6 +1071,7 @@ export class MeshScene {
         this.canvas.style.cursor = 'grabbing';
         this.setView(
           { k: press.view.k, x: press.view.x + p.x - press.sx, y: press.view.y + p.y - press.sy },
+          true,
           true,
         );
         return;
