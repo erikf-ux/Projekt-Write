@@ -123,6 +123,8 @@ export class MeshScene {
   private restTimer: ReturnType<typeof setTimeout> | null = null;
   /** Time of the last full frame (ms), for the load test. */
   private fullFrameMs = 0;
+  /** The last full frame and the view it was drawn in. */
+  private snapshot: { image: HTMLCanvasElement; view: View; network: Network | null } | null = null;
   private minimapImage: HTMLCanvasElement | null = null;
   private minimapBounds: { x0: number; y0: number; x1: number; y1: number; scale: number } | null = null;
   private minimapStale = true;
@@ -670,6 +672,11 @@ export class MeshScene {
       );
     }
     const started = performance.now();
+    if (quick && this.settled && this.paintSnapshot()) {
+      this.renderMinimap();
+      this.placeRing();
+      return;
+    }
     this.stats = draw({
       ctx: this.ctx,
       width: this.width,
@@ -707,6 +714,7 @@ export class MeshScene {
     });
     if (!quick) {
       this.fullFrameMs = performance.now() - started;
+      this.takeSnapshot();
     }
     this.renderMinimap();
     this.placeRing();
@@ -728,6 +736,58 @@ export class MeshScene {
         data[key] = value;
       }
     }
+  }
+
+  /** Keeps the full frame just drawn, to move it during the next gesture. */
+  private takeSnapshot(): void {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const snapshot = this.snapshot?.image ?? document.createElement('canvas');
+    if (snapshot.width !== this.canvas.width || snapshot.height !== this.canvas.height) {
+      snapshot.width = this.canvas.width;
+      snapshot.height = this.canvas.height;
+    }
+    const paint = snapshot.getContext('2d');
+    if (!paint) {
+      this.snapshot = null;
+      return;
+    }
+    paint.setTransform(1, 0, 0, 1, 0, 0);
+    paint.clearRect(0, 0, snapshot.width, snapshot.height);
+    paint.drawImage(this.canvas, 0, 0);
+    this.snapshot = { image: snapshot, view: { ...this.view }, network: this.network };
+  }
+
+  /**
+   * In the middle of a zoom or pan over a settled network: the last full
+   * frame, moved and scaled like the view (one image copy instead of
+   * 15,000 nodes); sharp again when the gesture rests. False when there
+   * is no such frame.
+   */
+  private paintSnapshot(): boolean {
+    const snapshot = this.snapshot;
+    const ctx = this.ctx;
+    if (
+      !snapshot ||
+      !ctx ||
+      snapshot.network !== this.network ||
+      snapshot.image.width !== this.canvas.width
+    ) {
+      return false;
+    }
+    const scale = this.view.k / snapshot.view.k;
+    const dpr = this.dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.drawImage(
+      snapshot.image,
+      (this.view.x - snapshot.view.x * scale) * dpr,
+      (this.view.y - snapshot.view.y * scale) * dpr,
+      snapshot.image.width * scale,
+      snapshot.image.height * scale,
+    );
+    return true;
   }
 
   /** The DOM ring over the selected node: the visible keyboard focus. */

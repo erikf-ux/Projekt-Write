@@ -91,10 +91,12 @@ function recording(): {
 
 describe('scene', () => {
   let canvas: HTMLCanvasElement;
+  let drawn: ReturnType<typeof fakeContext>;
   beforeEach(() => {
     canvas = document.createElement('canvas');
     document.body.append(canvas);
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext().context);
+    drawn = fakeContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(drawn.context);
   });
   afterEach(() => {
     canvas.remove();
@@ -222,6 +224,26 @@ describe('scene', () => {
     canvas.dispatchEvent(pointer('pointerup', b.x, b.y, { altKey: true }));
     expect(current.value.onConnect).toHaveBeenCalledWith('a', 'b');
     expect(current.value.onMoved).not.toHaveBeenCalled();
+    scene.dispose();
+  });
+
+  it('moves the last full frame during a gesture and draws in full when it rests', async () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    scene.render();
+    const full = drawn.calls.get('fill') ?? 0;
+    expect(full).toBeGreaterThan(0);
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, cancelable: true }));
+    drawn.calls.clear();
+    scene.render();
+    // One image instead of the nodes.
+    expect(drawn.calls.get('drawImage')).toBe(1);
+    expect(drawn.calls.get('fill') ?? 0).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    drawn.calls.clear();
+    scene.render();
+    expect(drawn.calls.get('fill') ?? 0).toBeGreaterThan(0);
+    expect(Number(canvas.dataset['full'])).toBeGreaterThanOrEqual(0);
     scene.dispose();
   });
 

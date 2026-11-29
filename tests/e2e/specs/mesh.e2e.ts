@@ -360,11 +360,14 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
         )?.value,
     );
     expect(tag).toBeDefined();
+    // The mouse off the network (a hovered node would show its neighbours
+    // instead), nothing selected: only the tag decides.
+    await $('[data-testid="mesh-tag"]').moveTo();
     await browser.execute(() => {
-      // Nothing selected: only the tag decides.
       document.querySelector<HTMLElement>('[data-testid="mesh-canvas"]')?.focus();
     });
     await browser.keys('Escape');
+    await browser.waitUntil(async () => (await selectedNode()) === '', { timeoutMsg: 'still selected' });
     const choose = (value: string) =>
       browser.execute((wanted: string) => {
         const select = document.querySelector<HTMLSelectElement>('[data-testid="mesh-tag"]');
@@ -374,9 +377,9 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
         }
       }, value);
     await choose(tag ?? '');
-    // The three lighthouses stand out (and the selection, if any), the rest is dimmed.
-    await browser.waitUntil(async () => ['3', '4'].includes(await surface('strong')), {
-      timeoutMsg: 'the tag did not highlight its three elements',
+    // The three lighthouses stand out, the rest is dimmed.
+    await browser.waitUntil(async () => (await surface('strong')) === '3', {
+      timeoutMsg: `the tag did not highlight its three elements (${await surface('strong')})`,
     });
     // Süd and Ost share the tag (their suggestion was rejected above): no
     // edge between them. Tags make no edges.
