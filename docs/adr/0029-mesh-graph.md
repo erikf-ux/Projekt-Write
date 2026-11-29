@@ -126,7 +126,47 @@ Der Oberflächenzoom der App (`webview.set_zoom`, Abschnitt 11) war nicht die Ur
 
 Gemessen in `reference.e2e.ts` mit der Referenzbibliothek. Die App zeichnet das ganze Netz, angegeben ist das 95. Perzentil der Bildzeiten. Ziel: 33,3 ms (30 Bilder pro Sekunde).
 
-MESSWERTE
+**Ablauf der Messung:**
+
+- **Bildzeiten:** Gemessen werden je 120 Bilder Zoom mit dem Mausrad (ein Schritt je Bild), 120 Bilder Zusammenziehen (`Strg + Mausrad` in kleinen Schritten, wie WebView2 das Touchpad meldet) und 120 Bilder Verschieben (12 px je Bild).
+- **Ansichten:** einmal mit dem ganzen Netz im Bild, einmal nah (Beschriftungen sichtbar).
+- **Volles Bild:** Daneben steht die Zeit, die ein volles Bild mit allen Linien im Skript braucht.
+
+**Umgebung:** Container mit 4 Kernen, WebKitGTK unter Xvfb ohne GPU, Debug-Build. Eine CI-Messung und eine Messung auf dem Referenzgerät stehen aus.
+
+**Die Bibliothek:** 15.500 Knoten (10.000 Dokumente, 5.000 Medien, 500 Subnetze). Daraus ergeben sich 24.176 Linien: 1.193 Verweise und die Zugehörigkeiten. Die Referenzbibliothek enthält noch keine 30.000 bestätigten Verbindungen (Abschnitt 6, Generator Version 2); sie bleiben für den Generator offen.
+
+| Stand | Ganzes Netz: Zoom / Zusammenziehen / Verschieben (95 %) | Nah: Zoom / Verschieben (95 %) | Volles Bild |
+| --- | --- | --- | --- |
+| React Flow, 1.000 Knoten (ADR 0022, Container) | 147–227 ms / – / 83–204 ms | – | – |
+| Canvas, jedes Bild voll | 215 / 208 / 119 ms | 183 / 141 ms (2.102 Knoten, 6.989 Linien) | – |
+| Canvas, während der Geste nur Knoten | 75 / 80 / 64 ms | 66 / 60 ms | 37 ms |
+| **Canvas, während der Geste das letzte volle Bild verschoben und skaliert** | **19 / 20 / 19 ms** | **19 / 19 ms** | 32 ms |
+
+Ein leeres Bild braucht in derselben Umgebung 16–17 ms.
+
+**Was kostet:**
+
+- **Nicht das Skript:** Ein volles Bild mit 15.500 Knoten und 24.176 Linien braucht im Skript nur 32–37 ms. Das Raster der ganzen Fläche in Software durch WebKitGTK kommt bei jedem Bild hinzu, das neu gezeichnet wird.
+- **Ohne Linien:** Selbst ohne Linien lagen die Knoten allein bei 64–80 ms.
+- **Was hilft:** Ein Bild, das nur ein vorhandenes Bild verschiebt, kostet wenig.
+
+**Entscheidung zur Darstellung während einer Geste:**
+
+- **Während der Geste:** Solange gezoomt oder verschoben wird, zeigt die Zeichenfläche das letzte volle Bild, verschoben und skaliert. Das ist ein einziger Bildaufruf statt 15.000 Knoten.
+- **Danach:** 150 ms nach dem letzten Schritt folgt das volle Bild, scharf und mit allen Linien und Beschriftungen.
+- **Was man sieht:** Beim Vergrößern ist das Bild für diesen Moment unscharf. Beim Verschieben und Verkleinern sind die neu sichtbaren Ränder kurz leer.
+- **Kein festes Bild:** Läuft die Physik noch, gibt es kein festes Bild. Dann werden während der Geste nur die Knoten gezeichnet, ohne Linien. Das ist dasselbe Vorgehen wie `hideEdgesOnMove` bei Sigma.js.
+- **Kein Ausdünnen:** Weniger Knoten zu zeigen war nicht nötig; die Grenze von 20.000 Knoten ist nicht erreicht.
+
+**Weitere Werte:**
+
+- **Erstes Öffnen** der Referenzbibliothek ohne gespeicherte Positionen: erstes Bild nach 1,7 s. Die Physik ist nach 14,8 s ruhig und rechnet im Worker etwa 300 Schritte; die Oberfläche bleibt dabei bedienbar.
+- **Nächstes Öffnen** mit gespeicherten Positionen: erstes Bild nach 1,5 s, keine Physik.
+- **Leerlauf:** Ist das Netz ruhig, rechnet der Worker nicht und es wird kein Bild gezeichnet (Vitest: der Treiber schweigt nach dem Abkühlen).
+- **Arbeitsspeicher:** nach Explorer, Galerie, Suche und dem ganzen Netz 1.505–1.731 MB PSS. Davon entfallen auf den Webprozess 1.004–1.260 MB und auf die App 416–480 MB. Phase 14 maß mit 1.000 Knoten 1.531–1.538 MB, davon App 249–266 MB. Dass die App mehr braucht, liegt am ganzen Netz in Rust und an den 15.500 gespeicherten Positionen. Wie in Phase 14 dient das nur zur Einordnung; das Ziel von 500 MB gilt im Leerlauf nach dem Start.
+
+**Ergebnis:** Der Zielwert aus Abschnitt 6 (95 % der Bilder ≤ 33,3 ms) ist im Container beim Zoomen, Zusammenziehen und Verschieben erreicht, mit dem ganzen Netz und nah. Gemessen ist das unter Linux ohne GPU; Windows (WebView2) misst die CI.
 
 ## Folgen
 

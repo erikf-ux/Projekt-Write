@@ -113,7 +113,9 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
     // No views any more: subnets and elements are nodes of the same network.
     expect(graph.nodes.find((node) => node.id === subnet)?.kind).toBe('subnet');
     await settled();
-    expect(Number(await surface('nodes'))).toBeGreaterThan(0);
+    await browser.waitUntil(async () => Number(await surface('nodes')) >= 4, {
+      timeoutMsg: 'the network was not drawn',
+    });
     // Settled, the layout was stored: the nodes keep their places.
     await browser.waitUntil(
       async () => (await network()).nodes.find((node) => node.id === nord)?.x !== null,
