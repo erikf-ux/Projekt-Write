@@ -397,7 +397,9 @@ describe('Mesh with the reference library (Phase 11 load test, one network since
       const box = canvas.getBoundingClientRect();
       const cx = box.left + box.width / 2;
       const cy = box.top + box.height / 2;
+      // Rest after a gesture: the full frame (with lines) is drawn then.
       const settle = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
         for (let i = 0; i < 10; i += 1) {
           await frame();
         }
@@ -406,6 +408,7 @@ describe('Mesh with the reference library (Phase 11 load test, one network since
         nodes: Number(canvas.dataset['nodes']),
         lines: Number(canvas.dataset['lines']),
         zoom: Number(canvas.dataset['zoom']),
+        full: Number(canvas.dataset['full']),
       });
       /** One wheel step a frame, in and out again (ctrlKey: a touchpad pinch). */
       const wheel = async (delta: number, ctrlKey: boolean) => {
@@ -505,7 +508,7 @@ describe('Mesh with the reference library (Phase 11 load test, one network since
       };
     });
     measured(
-      `Mesh of the reference library (${process.platform}): ${String(graph.nodes.length)} nodes and ${String(graph.edges.length)} edges sent, ${String(graph.hidden)} hidden; first drawing ${(drawn - started).toFixed(0)} ms, settled after ${(settledAt - started).toFixed(0)} ms; whole network in view: ${String(result.whole.nodes)} nodes and ${String(result.whole.lines)} lines drawn, zoom ${format(result.zoom)}, pinch ${format(result.pinch)}, pan ${format(result.panned)}; up close (zoom ${result.close.zoom.toFixed(2)}, ${String(result.close.nodes)} nodes, ${String(result.close.lines)} lines): zoom ${format(result.zoomClose)}, pan ${format(result.panClose)}; without work ${format(result.idle)}`,
+      `Mesh of the reference library (${process.platform}): ${String(graph.nodes.length)} nodes and ${String(graph.edges.length)} edges sent, ${String(graph.hidden)} hidden; first drawing ${(drawn - started).toFixed(0)} ms, settled after ${(settledAt - started).toFixed(0)} ms; whole network in view: ${String(result.whole.nodes)} nodes and ${String(result.whole.lines)} lines drawn (full frame ${result.whole.full.toFixed(0)} ms; during a gesture nodes only), zoom ${format(result.zoom)}, pinch ${format(result.pinch)}, pan ${format(result.panned)}; up close (zoom ${result.close.zoom.toFixed(2)}, ${String(result.close.nodes)} nodes, ${String(result.close.lines)} lines, full frame ${result.close.full.toFixed(0)} ms): zoom ${format(result.zoomClose)}, pan ${format(result.panClose)}; without work ${format(result.idle)}`,
     );
     // The whole network is in view at first.
     expect(result.whole.nodes).toBeGreaterThanOrEqual(10_000);
