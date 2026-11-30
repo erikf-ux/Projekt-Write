@@ -311,6 +311,11 @@ export class MeshScene {
     if (!this.settled) {
       alpha = Math.max(alpha, this.alpha);
     }
+    if (restore) {
+      // Undo puts the places back as they were: no physics that would
+      // move them again (they need not be at rest with today's pins).
+      alpha = 0;
+    }
     this.network = network;
     this.x = x;
     this.y = y;
