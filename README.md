@@ -2,7 +2,7 @@
 
 Lokale, plattformübergreifende Schreib- und Wissensmanagement-Anwendung für Windows, macOS und Linux. Keine Cloud, keine Konten, keine Telemetrie.
 
-> Stand: **Phase 14 – Qualitätssicherung und Auslieferung** (abgeschlossen). macOS ist vorerst zurückgestellt; Installer gibt es für Windows und Linux. Der vollständige Auftrag steht in [`docs/master-prompt.md`](docs/master-prompt.md), der aktuelle Stand in [`docs/status.md`](docs/status.md).
+> Stand: **Phase 15 – Nachbesserungen aus dem ersten Test** (in Arbeit). macOS ist vorerst zurückgestellt; Installer gibt es für Windows und Linux. Der vollständige Auftrag steht in [`docs/master-prompt.md`](docs/master-prompt.md), der aktuelle Stand in [`docs/status.md`](docs/status.md).
 
 ## Installation
 
@@ -66,7 +66,7 @@ Ordnung ist freiwillig: **Subnetze** gliedern die Bibliothek als Baum (Explorer 
 
 **Export und Backup** – Ein Dokument exportieren Sie als TXT oder Markdown (mit seinen Medien im Ordner daneben) oder als Paket `.pwritepack`, das Sie in eine andere Bibliothek importieren können; „Bibliothek exportieren …“ legt alles als Markdown-Ordner ab, der auch ohne die App lesbar ist. `Strg + P` druckt, „Als PDF exportieren …“ öffnet den Druckdialog für ein PDF. Einstellungen › Bibliothek › Backup: Ziel wählen (die App warnt, wenn es auf demselben Datenträger liegt), tägliches Backup beim Start, Anzahl, „Backup erstellen“, „Backup prüfen …“ und „Aus Backup wiederherstellen (Stufe 5) …“ – die Wiederherstellung entsteht in einem neuen Ordner, die bisherige Bibliothek bleibt.
 
-**Mesh** – `Strg + Umschalt + M` zeigt das Wissensnetz: Subnetze als farbige Cluster, darin Dokumente und Medien, dazwischen Verweise und Ihre eigenen Verbindungen. Ein Klick auf ein Subnetz öffnet es, `F` zeigt einen Knoten mit seinen Nachbarn, ein Griff am Knoten (oder `C`) verbindet zwei Elemente. „Vorschläge“ sucht nach Ähnlichem und schlägt nur vor – Sie entscheiden. Alles geht auch mit der Tastatur.
+**Mesh** – `Strg + Umschalt + M` zeigt das Wissensnetz als ein Netz mit Physik: Dokumente und Medien als Punkte in der Farbe ihres Subnetzes, Verweise und Ihre eigenen Verbindungen als feine Linien. Die Knoten ordnen sich selbst; wer mit der Maus darüber fährt, sieht die Nachbarn hervorgehoben. Gezoomt wird mit Mausrad, zwei Fingern oder `+`/`-`, und der Zoom bleibt, wo Sie ihn hinstellen. `F` zeigt einen Knoten mit seinen Nachbarn, ein Griff am Knoten (oder `C`) verbindet zwei Elemente. „Vorschläge“ sucht nach Ähnlichem und schlägt nur vor – Sie entscheiden. Alles geht auch mit der Tastatur.
 
 **Sprachprüfung** – Unbekannte Wörter werden rot gewellt unterstrichen, Regelverstöße (doppeltes Wort, doppeltes Leerzeichen, Satzanfang klein) blau gestrichelt; Rechtsklick oder `Shift + F10` zeigt Vorschläge, „Zum Wörterbuch hinzufügen“ und „Ignorieren“. Wörterbücher für Deutsch (Deutschland, Österreich, Schweiz) und Englisch (USA, Großbritannien) sind dabei, weitere Hunspell-Wörterbücher und eigene Wörterbücher richten Sie unter Einstellungen › Sprache ein. Die Autokorrektur ist aus, bis Sie sie einschalten; sie korrigiert nur eindeutige Tippfehler, und `Strg + Z` direkt danach nimmt die Korrektur zurück und merkt sich das. „Sprache des Dokuments …“ legt eine oder mehrere Sprachen fest, „Sprache des Abschnitts …“ markiert ein Zitat in einer anderen Sprache; Absätze in einer anderen Sprache erkennt die App ab etwa 40 Buchstaben selbst. Grammatik und Zeichensetzung prüft auf Wunsch eine vorhandene LanguageTool-Installation (Java 17); sie läuft nur auf Ihrem Rechner.
 

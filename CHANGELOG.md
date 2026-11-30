@@ -4,6 +4,29 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 15 – Nachbesserungen aus dem ersten Test
+
+#### Hinzugefügt
+
+- Eigene Kopf- und Fußzeilen beim Drucken und im PDF-Export, je links, Mitte und rechts mit Platzhaltern (`{Titel}`, `{Seite}`, `{Seiten}`, `{Datum}`, `{Bibliothek}`, `{Autor}` …); Druckvorlagen mit Papier, Rändern und Schriftgröße, eine davon als Standard; eine Schnellauswahl vor dem Drucken merkt sich die zuletzt verwendete Vorlage (Einstellungen › Drucken).
+- Bildgröße durch Ziehen an den Ecken (Seitenverhältnis bleibt, ein Rückgängig-Schritt) oder mit `Alt + Umschalt + ←/→`.
+- PDF-Verweise als sichtbare Karte mit Dateiname und Seite; ein Klick öffnet die PDF dort. Wahlweise zeigt das Dokument die Seiten der PDF (alle oder eine Auswahl wie `1-3, 5`), auch im Druck; im PDF führt der Verweis zu seiner Seite.
+- Eigenes Kontextmenü der Schreibfläche: Ausschneiden, Kopieren, Einfügen (auch als reiner Text), Alles auswählen, Formatierungen, Links (Öffnen, In neuem Tab öffnen, Bearbeiten, Adresse kopieren, Entfernen) und die Sprachprüfung.
+- Einstellbare Zeilenbreite (50 bis 200 Zeichen, Standard 90) oder volle Breite.
+
+#### Geändert
+
+- Das Mesh ist ein einziges Netz mit Physik auf einem eigenen Canvas-Zeichner: Punkte und feine Linien, Hervorheben der Nachbarn, Subnetze als Farben, kein Ansichtswechsel und kein Zoomsprung mehr. React Flow und ELK.js entfallen.
+- Zoomen mit zwei Fingern auf dem Touchpad zoomt das Mesh im vollen Maß und nie die ganze Seite.
+- Tag-Felder zeigen alle vorhandenen Tags schon beim Öffnen, mit Anzahl, und filtern beim Tippen.
+- Links öffnen mit `Strg + Klick` oder der mittleren Maustaste in einem neuen Tab; das Menü des Webviews („Link in neuem Tab öffnen“, „Neu laden“ …) erscheint nicht mehr.
+- `.pwrite` hat Formatversion 3 (PDF-Verweise); ältere Dateien werden beim Öffnen umgewandelt.
+
+#### Behoben
+
+- Unterstreichungen der Sprachprüfung, Markierungen und andere Bildschirmzeichen gelangten in den Druck und ins PDF; der Druck ist jetzt schwarz auf weiß, auch im dunklen Design.
+- Statt eigener Angaben zeigte der Druck unter Windows `tauri.localhost`, Datum und Titel des Browsers.
+
 ### Phase 14 – Qualitätssicherung und Auslieferung
 
 #### Hinzugefügt
