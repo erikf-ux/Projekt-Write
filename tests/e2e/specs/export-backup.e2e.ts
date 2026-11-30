@@ -319,13 +319,17 @@ describe('Export, printing and backups (Phase 10)', () => {
       await browser.execute(() => ({
         // Drawn means pixels, not just a size: a cloned canvas keeps its
         // size but is blank (the sheets of WebKitGTK clone the copy).
-        drawn: [...document.querySelectorAll<HTMLCanvasElement>('#pw-print .pw-pdf-page canvas')].filter(
-          (canvas) => {
-            if (canvas.width === 0 || canvas.height === 0) return false;
-            const pixels = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data;
-            return pixels !== undefined && pixels.some((value, index) => index % 4 === 3 && value > 0);
-          },
-        ).length,
+        // Counted per page: on WebKitGTK a page that spans two sheets is
+        // in both of them.
+        drawn: new Set(
+          [...document.querySelectorAll<HTMLCanvasElement>('#pw-print .pw-pdf-page canvas')]
+            .filter((canvas) => {
+              if (canvas.width === 0 || canvas.height === 0) return false;
+              const pixels = canvas.getContext('2d')?.getImageData(0, 0, canvas.width, canvas.height).data;
+              return pixels !== undefined && pixels.some((value, index) => index % 4 === 3 && value > 0);
+            })
+            .map((canvas) => canvas.closest('.pw-pdf-page')?.id ?? ''),
+        ).size,
         href: document.querySelector('#pw-print a.pw-pdf-chip')?.getAttribute('href') ?? null,
         target: document.querySelector('#pw-print #pw-print-pdf-1-2')?.getAttribute('data-page') ?? null,
       })),

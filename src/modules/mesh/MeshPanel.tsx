@@ -506,7 +506,8 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
             aria-label={t('mesh.find')}
             role="combobox"
             aria-expanded={hits.length > 0}
-            aria-controls="pw-mesh-find-list"
+            // Only while the list is there: aria-controls must name an element.
+            {...(query.trim() !== '' ? { 'aria-controls': 'pw-mesh-find-list' } : {})}
             aria-autocomplete="list"
             {...(hits[hit] ? { 'aria-activedescendant': `pw-mesh-find-${String(hit)}` } : {})}
             data-testid="mesh-find"

@@ -85,6 +85,7 @@ const HIDDEN_HERE: Record<string, string> = {
   'theme.light': 'the theme already chosen',
   'theme.dark': 'the theme already chosen',
   'format.imageEdit': 'only with an image selected',
+  'format.pdfReferenceEdit': 'only with a PDF reference selected',
   'language.part': 'only with text selected',
   'backup.create': 'not while a backup runs',
   'backup.check': 'not while a backup runs',
@@ -106,7 +107,7 @@ const DIALOGS: { command: string; dialog: string }[] = [
   { command: 'language.document', dialog: 'language-profile' },
 ];
 
-const SETTINGS_SECTIONS = ['general', 'language', 'shortcuts', 'library', 'advanced'];
+const SETTINGS_SECTIONS = ['general', 'language', 'shortcuts', 'print', 'library', 'advanced'];
 
 /** What has the focus, as a short description. */
 async function focused(): Promise<string> {
