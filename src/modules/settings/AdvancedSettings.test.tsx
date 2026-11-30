@@ -25,6 +25,7 @@ const uiState: UiState = {
     zoom: 1.5,
     sidebar: { visible: true, width: 260 },
     limitLineWidth: true,
+    lineWidth: 90,
     autosaveExternal: false,
     readingTime: { visible: false, wordsPerMinute: 200 },
     keybindings: {},
@@ -112,6 +113,7 @@ describe('formatSettingValue', () => {
   it('shows values the way the settings show them', () => {
     expect(formatSettingValue(t, 'de', 'zoom', 1.25)).toBe('125 %');
     expect(formatSettingValue(t, 'de', 'limitLineWidth', false)).toBe('aus');
+    expect(formatSettingValue(t, 'de', 'lineWidth', 120)).toBe('120 Zeichen');
     expect(formatSettingValue(t, 'de', 'backup.automatic', true)).toBe('an');
     expect(formatSettingValue(t, 'de', 'mesh.suggestionThreshold', 0.35)).toBe('0,35');
     expect(formatSettingValue(t, 'en', 'mesh.suggestionThreshold', 0.35)).toBe('0.35');
@@ -138,6 +140,7 @@ describe('formatSettingValue', () => {
 describe('settingLabel', () => {
   it('names known keys and shows unknown ones as they are', () => {
     expect(settingLabel(t, 'app', 'zoom')).toBe('Zoom');
+    expect(settingLabel(t, 'app', 'lineWidth')).toBe(t('settings.lineWidth.label'));
     expect(settingLabel(t, 'library', 'trash.retentionDays')).toBe(t('settings.library.trashRetention'));
     expect(settingLabel(t, 'library', 'future.setting')).toBe('future.setting');
   });

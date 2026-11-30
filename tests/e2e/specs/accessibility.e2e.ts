@@ -23,7 +23,8 @@
  * deliberately hidden there, with the reason), the palette and the dialogs
  * keep the focus inside, close with Escape and give the focus back, the
  * sections of the settings by arrow keys, the regions by their shortcuts,
- * the context menu of the tabs, the ARIA rules of a11y.ts in the
+ * the context menus of the tabs and of the writing surface (with its
+ * submenu, ADR 0032), the ARIA rules of a11y.ts in the
  * workbench, palette, dialogs, gallery and Mesh, and text and icon
  * contrast of the workbench, palette and settings in both themes.
  *
@@ -564,6 +565,28 @@ describe('Accessibility (Phase 14)', () => {
     expect(await focused()).toBe(origin);
   });
 
+  it('opens the context menu of the writing surface with Shift+F10, with its submenu, and gives the focus back', async () => {
+    // ADR 0032: the app's own menu replaces the webview's in the text.
+    const origin = await focusEditor();
+    await browser.keys(['Shift', 'F10']);
+    const menu = $('[data-testid="context-menu"]');
+    await menu.waitForDisplayed({ timeoutMsg: 'Shift+F10 did not open the menu of the writing surface' });
+    expect(await focused()).toContain('[context-menu]');
+    expect(await ariaProblems('[data-testid="context-menu"]')).toEqual([]);
+    await browser.keys('End');
+    await browser.keys('ArrowRight');
+    const submenu = $('[data-testid="context-submenu"]');
+    await submenu.waitForDisplayed({ timeoutMsg: 'ArrowRight did not open the paragraph format' });
+    expect(await focused()).toContain('[context-submenu]');
+    expect(await ariaProblems('[data-testid="context-submenu"]')).toEqual([]);
+    await browser.keys('ArrowLeft');
+    await expect(submenu).not.toBeExisting();
+    expect(await focused()).toContain('[context-menu]');
+    await browser.keys('Escape');
+    await expect(menu).not.toBeExisting();
+    expect(await focused()).toBe(origin);
+  });
+
   it('follows the ARIA rules in the workbench, the search, the gallery and the Mesh', async () => {
     const problems: string[] = [];
     const check = async (label: string, scope = 'body') => {
@@ -624,6 +647,13 @@ describe('Accessibility (Phase 14)', () => {
       await browser.keys(['Shift', 'F10']);
       await $('[data-testid="context-menu"]').waitForDisplayed();
       problems.push(...(await contrastProblems(theme, '[data-testid="context-menu"]', 'context menu', 2)));
+      await browser.keys('Escape');
+      await focusEditor();
+      await browser.keys(['Shift', 'F10']);
+      await $('[data-testid="context-menu"]').waitForDisplayed();
+      problems.push(
+        ...(await contrastProblems(theme, '[data-testid="context-menu"]', 'editor context menu', 2)),
+      );
       await browser.keys('Escape');
       measured(
         `Contrast, rendered (${process.platform}, ${theme} theme; target text 4.5, icons and controls 3): ${contrastSummary.splice(0).join('; ')}`,

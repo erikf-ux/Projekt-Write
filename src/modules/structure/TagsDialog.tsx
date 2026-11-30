@@ -1,10 +1,12 @@
 /**
  * The tags of one document (section 13): the tags it has, each with a
- * button to take it away, and a field that suggests existing tags and
- * makes a new one from a new name. Tags are a filter, not a hierarchy.
+ * button to take it away, and a field that lists all existing tags as soon
+ * as it has the focus (most used first, ADR 0032), filters them while
+ * typing and makes a new one from a new name. Tags are a filter, not a
+ * hierarchy.
  */
 import { X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT } from '@/i18n';
@@ -12,8 +14,7 @@ import { useWorkspace } from '@/modules/documents/workspaceStore';
 import type { CommandError } from '@/types/generated/CommandError';
 import { useStructureDialogs } from './dialogStore';
 import { NO_PLACEMENT, useStructure } from './structureStore';
-
-const SUGGESTIONS = 8;
+import { TagCombobox } from './TagCombobox';
 
 export function TagsDialog() {
   const documentId = useStructureDialogs((store) => store.tags);
@@ -36,16 +37,6 @@ function TagsForm({ documentId }: { documentId: string }) {
   const own = placement.tagIds
     .map((id) => tags.find((tag) => tag.id === id))
     .filter((tag): tag is NonNullable<typeof tag> => tag !== undefined);
-  const suggestions = useMemo(() => {
-    const query = name.trim().toLocaleLowerCase(locale);
-    if (query === '') {
-      return [];
-    }
-    return tags
-      .filter((tag) => !placement.tagIds.includes(tag.id))
-      .filter((tag) => tag.name.toLocaleLowerCase(locale).includes(query))
-      .slice(0, SUGGESTIONS);
-  }, [tags, name, locale, placement.tagIds]);
 
   const add = async (value: string) => {
     if (value.trim() === '') {
@@ -91,37 +82,29 @@ function TagsForm({ documentId }: { documentId: string }) {
             void add(name);
           }}
         >
-          <label className="flex flex-col gap-1">
-            {t('tags.add')}
-            <input
-              type="text"
-              data-autofocus
-              data-testid="tags-input"
-              maxLength={100}
-              className="text-ui h-8 rounded-pw border border-muted bg-surface px-2 text-fg"
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          </label>
-          <p className="text-muted">{t('tags.hint')}</p>
-          {suggestions.length > 0 ? (
-            <ul className="flex flex-wrap gap-1" aria-label={t('tags.suggestions')}>
-              {suggestions.map((tag) => (
-                <li key={tag.id}>
-                  <button
-                    type="button"
-                    data-tag-suggestion={tag.id}
-                    className="inline-flex h-6 items-center rounded-pw border border-muted px-1.5 hover:bg-surface"
-                    onClick={() => void add(tag.name)}
-                  >
-                    # {tag.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <TagCombobox
+            label={t('tags.add')}
+            query={name}
+            onQueryChange={setName}
+            exclude={placement.tagIds}
+            onPick={(tag) => void add(tag.name)}
+            onEnterText={(text) => void add(text)}
+            optionAttribute="data-tag-suggestion"
+            inputTestId="tags-input"
+            listTestId="tags-suggestions"
+            autoFocus
+            hint={
+              <p className="text-muted">
+                {t('tags.hint')}
+                {name.trim() !== '' &&
+                !tags.some(
+                  (tag) => tag.name.toLocaleLowerCase(locale) === name.trim().toLocaleLowerCase(locale),
+                )
+                  ? ` ${t('tags.createHint', { name: name.trim() })}`
+                  : ''}
+              </p>
+            }
+          />
           {error ? (
             <p role="alert" className="text-danger">
               {errorText(t, error)}

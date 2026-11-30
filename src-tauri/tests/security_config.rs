@@ -70,6 +70,8 @@ fn webview_hardening_is_enabled() {
             window["dragDropEnabled"], false,
             "section 11: HTML5 drag and drop"
         );
+        // Rust creates the window itself, with clipboard access (ADR 0032).
+        assert_eq!(window["create"], false, "created in lib.rs");
         // Section 2: WebView2 makes no connection of its own (CI run 123
         // saw it reach Microsoft hosts and ask for wpad). The arguments
         // replace wry's defaults, so those are repeated.

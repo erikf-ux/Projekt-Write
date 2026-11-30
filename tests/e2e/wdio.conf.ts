@@ -85,6 +85,7 @@ export const config: WebdriverIO.Config = {
     path.join(specs, 'search.e2e.ts'),
     path.join(specs, 'mesh.e2e.ts'),
     path.join(specs, 'language.e2e.ts'),
+    path.join(specs, 'editor-menu.e2e.ts'),
     path.join(specs, 'extensions.e2e.ts'),
     path.join(specs, 'settings-transfer.e2e.ts'),
     path.join(specs, 'accessibility.e2e.ts'),

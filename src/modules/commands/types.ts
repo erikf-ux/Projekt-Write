@@ -104,7 +104,10 @@ export type CommandId =
   | 'theme.system'
   | 'theme.light'
   | 'theme.dark'
-  | 'lineWidth.toggle';
+  | 'lineWidth.toggle'
+  | 'lineWidth.wider'
+  | 'lineWidth.narrower'
+  | 'lineWidth.settings';
 
 /** Every menu item of the native menu is a command (checked by the compiler). */
 export type MenuCommandIsCommand = MenuCommand extends CommandId ? true : never;
@@ -119,5 +122,11 @@ export interface CommandDefinition {
   titleKey: MessageKey;
   /** Whether the command works right now; unavailable commands stay hidden. */
   isAvailable: () => boolean;
+  /**
+   * `object`: the context menu of the writing surface offers it while it is
+   * available, after a right click on an image or another object such as a
+   * PDF reference (ADR 0032).
+   */
+  contextMenu?: 'object';
   run: () => void | Promise<void>;
 }

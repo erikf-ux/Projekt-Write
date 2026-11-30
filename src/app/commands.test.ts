@@ -22,6 +22,7 @@ const uiState: UiState = {
     zoom: 1,
     sidebar: { visible: true, width: 260 },
     limitLineWidth: true,
+    lineWidth: 90,
     autosaveExternal: false,
     readingTime: { visible: false, wordsPerMinute: 200 },
     keybindings: {},
@@ -129,6 +130,29 @@ describe('command availability (the palette shows only working commands)', () =>
     expect(available()).not.toContain('zoom.in');
     expect(available()).not.toContain('theme.dark');
     expect(available()).toEqual(expect.arrayContaining(['zoom.reset', 'zoom.out', 'theme.system']));
+  });
+
+  it('offers wider and narrower lines only within 50 to 200 characters (ADR 0032)', () => {
+    expect(available()).toEqual(
+      expect.arrayContaining([
+        'lineWidth.toggle',
+        'lineWidth.wider',
+        'lineWidth.narrower',
+        'lineWidth.settings',
+      ]),
+    );
+    const width = (lineWidth: number, limitLineWidth = true) => {
+      useUi.setState({ state: { ...uiState, settings: { ...uiState.settings, lineWidth, limitLineWidth } } });
+    };
+    width(200);
+    expect(available()).not.toContain('lineWidth.wider');
+    expect(available()).toContain('lineWidth.narrower');
+    width(50);
+    expect(available()).not.toContain('lineWidth.narrower');
+    expect(available()).toContain('lineWidth.wider');
+    // At full width both turn the limit on again.
+    width(200, false);
+    expect(available()).toEqual(expect.arrayContaining(['lineWidth.wider', 'lineWidth.narrower']));
   });
 
   it('registers every item of the native menu', () => {

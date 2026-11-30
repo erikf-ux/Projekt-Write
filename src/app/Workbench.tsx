@@ -41,7 +41,7 @@ import { DocumentEditor, panelElementId } from '@/modules/editor/DocumentEditor'
 import { InternalLinkPicker } from '@/modules/editor/InternalLinkPicker';
 import { HistoryDialog, VersionNameDialog } from '@/modules/history/HistoryDialog';
 import { offerRecovery, RecoveryDialog } from '@/modules/recovery/RecoveryDialog';
-import { CheckMenu } from '@/modules/language-check/CheckMenu';
+import { EditorMenu } from '@/modules/editor/EditorMenu';
 import {
   DocumentLanguageDialog,
   openProfileDialog,
@@ -346,6 +346,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
               active={workspace.active}
               tabElementId={tabElementId}
               limitLineWidth={settings.limitLineWidth}
+              lineWidth={settings.lineWidth}
               focusMode={focusMode}
               readOnly={status?.state !== 'open'}
               onNewDocument={available('document.new') ? run('document.new') : null}
@@ -440,7 +441,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       <PdfReferenceDialog />
       <HistoryDialog />
       <RecoveryDialog />
-      <CheckMenu />
+      <EditorMenu />
       <DocumentLanguageDialog />
       <PartLanguageDialog />
       <VersionNameDialog />

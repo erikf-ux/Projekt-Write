@@ -11,6 +11,7 @@ import { useLocale, useT } from '@/i18n';
 import type { CommandError } from '@/types/generated/CommandError';
 import { useStructureDialogs } from './dialogStore';
 import { useStructure } from './structureStore';
+import { tagCounts } from './tagSuggestions';
 
 const SHOWN = 200;
 
@@ -32,15 +33,7 @@ function Manager() {
     useStructureDialogs.getState().close();
   };
 
-  const counts = useMemo(() => {
-    const result = new Map<string, number>();
-    for (const placement of Object.values(byElement)) {
-      for (const id of placement.tagIds) {
-        result.set(id, (result.get(id) ?? 0) + 1);
-      }
-    }
-    return result;
-  }, [byElement]);
+  const counts = useMemo(() => tagCounts(byElement), [byElement]);
   const shown = useMemo(() => {
     const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
     return tags

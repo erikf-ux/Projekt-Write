@@ -18,9 +18,16 @@ theme: string,
  */
 zoom: number, sidebar: SidebarSettings, 
 /**
- * Lines of the writing surface at most 72 characters wide (section 11).
+ * Lines of the writing surface at most [`UiSettings::line_width`]
+ * characters wide (section 11); off: the full width of the window.
  */
-limitLineWidth: boolean, readingTime: ReadingTimeSettings, 
+limitLineWidth: boolean, 
+/**
+ * Characters per line while the width is limited, 50 to 200 (ADR 0032).
+ * Settings files without it (before Phase 15) get the default; their
+ * `limitLineWidth` keeps its meaning, so `false` stays the full width.
+ */
+lineWidth: number, readingTime: ReadingTimeSettings, 
 /**
  * External files are saved automatically like library documents
  * (ADR 0015: optional, off by default).

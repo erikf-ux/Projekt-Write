@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { errorText } from '@/components/errorText';
 import { useLocale, useT, type MessageKey } from '@/i18n';
 import { useStructure } from '@/modules/structure/structureStore';
+import { TagCombobox } from '@/modules/structure/TagCombobox';
 import { buildIndex, inTreeOrder, pathLabel } from '@/modules/structure/tree';
 import type { SearchHit } from '@/types/generated/SearchHit';
 import type { SearchKind } from '@/types/generated/SearchKind';
@@ -27,8 +28,6 @@ import { filtering, SEARCH_KINDS, SEARCH_SHOWN_MARK, useSearch } from './searchS
 
 export const SEARCH_FIELD_ID = 'pw-search-field';
 const LIST_ID = 'pw-search-results';
-/** Tags offered in the filter list at a time. */
-const TAG_CHOICES = 50;
 
 const KIND_ICONS: Record<SearchKind, typeof FileText> = {
   document: FileText,
@@ -86,13 +85,6 @@ function SearchFilters() {
     () => inTreeOrder(index).map((subnet) => ({ id: subnet.id, label: pathLabel(index, subnet.id) })),
     [index],
   );
-  const tagChoices = useMemo(() => {
-    const needle = tagQuery.trim().toLocaleLowerCase(locale);
-    return tags
-      .filter((tag) => !filters.tagIds.includes(tag.id))
-      .filter((tag) => needle === '' || tag.name.toLocaleLowerCase(locale).includes(needle))
-      .slice(0, TAG_CHOICES);
-  }, [tags, tagQuery, filters.tagIds, locale]);
   const tagName = (id: string) => tags.find((tag) => tag.id === id)?.name ?? '…';
 
   const toggleKind = (kind: SearchKind) => {
@@ -141,43 +133,22 @@ function SearchFilters() {
             ))}
           </div>
         ) : null}
-        <input
-          type="search"
-          className={FIELD}
-          aria-label={t('search.filter.tagSearch')}
-          placeholder={t('search.filter.tagSearch')}
-          data-testid="search-filter-tag-search"
-          disabled={tags.length === 0}
-          value={tagQuery}
-          onChange={(event) => {
-            setTagQuery(event.target.value);
+        <TagCombobox
+          label={t('search.filter.tagSearch')}
+          labelHidden
+          query={tagQuery}
+          onQueryChange={setTagQuery}
+          exclude={filters.tagIds}
+          onPick={(tag) => {
+            setFilters({ tagIds: [...filters.tagIds, tag.id] });
+            setTagQuery('');
           }}
+          optionAttribute="data-tag-choice"
+          inputTestId="search-filter-tag-search"
+          listTestId="search-filter-tag-list"
+          disabled={tags.length === 0}
+          inputClassName={FIELD}
         />
-        {tagQuery.trim() !== '' ? (
-          <ul
-            className="max-h-32 overflow-y-auto rounded-pw border border-muted p-1"
-            data-testid="search-filter-tag-list"
-          >
-            {tagChoices.map((tag) => (
-              <li key={tag.id}>
-                <button
-                  type="button"
-                  data-tag-choice={tag.id}
-                  className="w-full truncate rounded-pw px-1.5 py-0.5 text-left text-fg hover:bg-surface"
-                  onClick={() => {
-                    setFilters({ tagIds: [...filters.tagIds, tag.id] });
-                    setTagQuery('');
-                  }}
-                >
-                  # {tag.name}
-                </button>
-              </li>
-            ))}
-            {tagChoices.length === 0 ? (
-              <li className="px-1.5 text-muted">{t('search.filter.noTags')}</li>
-            ) : null}
-          </ul>
-        ) : null}
       </div>
       <label className="flex flex-col gap-1">
         <span className="text-muted">{t('search.filter.subnet')}</span>

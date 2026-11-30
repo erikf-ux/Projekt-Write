@@ -14,6 +14,17 @@ export function currentBindings(): ReadonlyMap<CommandId, readonly string[]> {
   );
 }
 
+/** A chord as shown to the user, for code outside React (context menus). */
+export function chordText(chord: string): string {
+  return formatChord(chord, useLocale.getState().locale, useUi.getState().state?.platform ?? 'windows');
+}
+
+/** The first shortcut of a command as shown to the user, outside React. */
+export function shortcutText(id: CommandId): string | undefined {
+  const chord = currentBindings().get(id)?.[0];
+  return chord ? chordText(chord) : undefined;
+}
+
 export function useBindings(): ReadonlyMap<CommandId, readonly string[]> {
   const overrides = useUi((state) => state.state?.settings.keybindings);
   return useMemo(

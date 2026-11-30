@@ -57,6 +57,7 @@ pub fn run() {
 
     let app = builder
         .setup(|app| {
+            create_main_window(app.handle())?;
             let dirs = app_dirs(app.handle())?;
             if let Err(error) = logging::init(&dirs.logs) {
                 eprintln!("log file not available: {error}");
@@ -177,6 +178,27 @@ pub fn run() {
             log::info!("Project Write stopped");
         }
     });
+}
+
+/// Creates the main window of `tauri.conf.json` (`"create": false` there),
+/// with access to the clipboard: "Einfügen" in the context menu of the
+/// writing surface reads it (ADR 0032). WebView2 then allows reading it
+/// without a prompt of its own, WebKitGTK lets the page read it; macOS
+/// allows it anyway. Only the app's own scripts run in the window (CSP,
+/// section 20).
+fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .cloned()
+        .ok_or("tauri.conf.json has no main window")?;
+    tauri::WebviewWindowBuilder::from_config(app, &config)?
+        .enable_clipboard_access()
+        .build()?;
+    Ok(())
 }
 
 /// Saves size, position and maximized state of the main window.
