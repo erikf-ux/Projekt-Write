@@ -40,7 +40,7 @@ Stand: 30. November 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 | ------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
 | Vitest                   | 899 in 60 Dateien                                                        | bestanden                                                               |
 | Rust (Unit, Integration) | alle, darunter 492 in der Bibliothek; rustfmt, Clippy mit und ohne `e2e` | bestanden                                                               |
-| E2E (WebdriverIO)        | 24 Spec-Dateien, neu `editor-menu.e2e.ts`, viele erweitert               | E2E_ERGEBNIS                                                            |
+| E2E (WebdriverIO)        | 24 Spec-Dateien, neu `editor-menu.e2e.ts`, viele erweitert               | bestanden, 24 von 24 (lokal, Linux; CI siehe unten)                     |
 | Netzwerktest (Linux)     | ganze E2E-Suite unter `bpftrace`                                         | keine Verbindung (nur lokale Sockets, Netlink, Loopback), in jedem Lauf |
 | Lizenzliste              | `THIRD-PARTY-LICENSES`, `THIRD-PARTY-NOTICES` neu erzeugt                | aktuell (React Flow, d3-Pakete und ELK.js entfallen)                    |
 
@@ -55,11 +55,18 @@ Stand: 30. November 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 Container, Debug-Build, letzter Gesamtlauf:
 
-| Merkmal                                                       | Ziel                  | Wert         | Stand         |
-| ------------------------------------------------------------- | --------------------- | ------------ | ------------- |
-| Mesh, ganze Referenzbibliothek (15.500 Knoten, 24.176 Linien) | 95 % ≤ 33,3 ms        | MESH_WERT    | MESH_STAND    |
-| Tippen bei 50.000 Wörtern, Sprachprüfung an                   | 95 % ≤ 50 ms          | TIPP_WERT    | TIPP_STAND    |
-| Galerie, zweiter Durchgang                                    | 95 % ≤ 50 ms (Grenze) | GALERIE_WERT | GALERIE_STAND |
+| Merkmal                                                       | Ziel                  | Wert                                                         | Stand              |
+| ------------------------------------------------------------- | --------------------- | ------------------------------------------------------------ | ------------------ |
+| Mesh, ganze Referenzbibliothek (15.500 Knoten, 24.176 Linien) | 95 % ≤ 33,3 ms        | Zoomen 24 ms, Zusammenziehen 25 ms, Verschieben 23 ms (95 %) | erfüllt (ohne GPU) |
+| Tippen bei 50.000 Wörtern, Sprachprüfung an                   | 95 % ≤ 50 ms          | 49 ms (Median 24 ms); neben gezeigten PDF-Seiten 46 ms       | erfüllt, knapp     |
+| Galerie, zweiter Durchgang                                    | 95 % ≤ 50 ms (Grenze) | 40 ms (erster Durchgang 53 ms)                               | erfüllt            |
+
+**Einordnung:** Kaltstart und Tippen liegen über den Werten aus Phase 14 im Container. Mit Tabs dauert der Kaltstart jetzt 2,85 s statt 1,85–2,00 s, mit der Referenzbibliothek 2,52 s statt 1,78–1,90 s; Tippen braucht 49 ms statt 31 ms.
+
+- **Rechner:** Auch der Start mit kleiner Bibliothek, an dem Phase 15 nichts ändert, liegt bei 0,94 s statt 0,57 s. Der Container lief nach mehreren Neustarts auf einem langsameren Rechner.
+- **Störung:** Ein früherer Lauf war zusätzlich durch einen hängenden Hilfsprozess gestört; diese Werte sind verworfen.
+- **Vergleich:** Vergleichbar ist erst CI gegen Lauf 127; die Werte stehen unten, sobald der Lauf fertig ist.
+- **Arbeitsspeicher:** im Leerlauf 430 MB (kleine Bibliothek) und 559 MB (Referenzbibliothek, PSS), wie in Phase 14 mit der Referenzbibliothek über 500 MB.
 
 ## Was konnte nicht getestet werden und warum?
 
