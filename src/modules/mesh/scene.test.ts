@@ -1,0 +1,320 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MeshGraph } from '@/types/generated/MeshGraph';
+import { fakeContext, node } from './testing';
+import { NO_FOCUS } from './highlight';
+import { buildNetwork } from './network';
+import type { MeshRendererProps } from './renderer';
+import { MeshScene } from './scene';
+import {
+  createDriver,
+  type FromSimulation,
+  type SimulationClient,
+  type ToSimulation,
+} from './simulationProtocol';
+import { MAX_ZOOM } from './viewport';
+
+function graph(): MeshGraph {
+  return {
+    nodes: [
+      node('s', { kind: 'subnet', color: 'blue', count: 1, x: -200, y: 0 }),
+      node('a', { subnetIds: ['s'], x: 0, y: 0 }),
+      node('b', { x: 200, y: 0, pinned: true }),
+    ],
+    edges: [{ id: 'manual:a:b', source: 'a', target: 'b', kind: 'manual', connectionId: 'k' }],
+    hidden: 0,
+  };
+}
+
+function props(over: Partial<MeshRendererProps> = {}): MeshRendererProps {
+  const g = over.graph ?? graph();
+  return {
+    graph: g,
+    network: buildNetwork(g),
+    selected: [],
+    selectedEdge: null,
+    focus: NO_FOCUS,
+    memberships: true,
+    connectFrom: null,
+    restore: 0,
+    titleOf: (n) => n.title,
+    onSelect: vi.fn(),
+    onSelectEdge: vi.fn(),
+    onOpen: vi.fn(),
+    onMoved: vi.fn(),
+    onSettled: vi.fn(),
+    onConnect: vi.fn(),
+    onDropOnSubnet: vi.fn(),
+    onDropElement: vi.fn(),
+    onReady: vi.fn(),
+    onNodeMenu: vi.fn(),
+    onEdgeMenu: vi.fn(),
+    ...over,
+  };
+}
+
+function pointer(
+  type: string,
+  x: number,
+  y: number,
+  extra: { id?: number; buttons?: number; pointerType?: string; shiftKey?: boolean; altKey?: boolean } = {},
+): Event {
+  const event = new MouseEvent(type, {
+    clientX: x,
+    clientY: y,
+    button: 0,
+    buttons: extra.buttons ?? (type === 'pointerup' ? 0 : 1),
+    shiftKey: extra.shiftKey ?? false,
+    altKey: extra.altKey ?? false,
+    bubbles: true,
+    cancelable: true,
+  });
+  Object.defineProperty(event, 'pointerId', { value: extra.id ?? 1 });
+  Object.defineProperty(event, 'pointerType', { value: extra.pointerType ?? 'mouse' });
+  return event;
+}
+
+/** A client that only records what the scene asks of the physics. */
+function recording(): {
+  posted: ToSimulation[];
+  make: (on: (m: FromSimulation) => void) => SimulationClient;
+} {
+  const posted: ToSimulation[] = [];
+  return {
+    posted,
+    make: () => ({
+      post: (message) => {
+        posted.push(message);
+      },
+      dispose: () => undefined,
+    }),
+  };
+}
+
+describe('scene', () => {
+  let canvas: HTMLCanvasElement;
+  let drawn: ReturnType<typeof fakeContext>;
+  beforeEach(() => {
+    canvas = document.createElement('canvas');
+    document.body.append(canvas);
+    drawn = fakeContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(drawn.context);
+  });
+  afterEach(() => {
+    canvas.remove();
+  });
+
+  function make(current: { value: MeshRendererProps }, client = recording()) {
+    const scene = new MeshScene(canvas, null, null, () => current.value, client.make);
+    scene.resize(800, 600, 1);
+    scene.update();
+    return { scene, client };
+  }
+
+  it('starts settled when every node has a stored place, and fits once', () => {
+    const current = { value: props() };
+    const { scene, client } = make(current);
+    const start = client.posted.find((message) => message.type === 'start');
+    expect(start?.type === 'start' && start.input.alpha).toBe(0);
+    expect(start?.type === 'start' && Array.from(start.input.fixed)).toEqual([0, 0, 1]);
+    expect(scene.settled).toBe(true);
+    const a = scene.screenOf('a');
+    expect(a?.x).toBeCloseTo(400);
+    expect(a?.y).toBeCloseTo(300);
+    scene.dispose();
+  });
+
+  it('consumes every wheel event, also at the zoom limit; a pinch zooms around the pointer', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    const before = scene.view.k;
+    const pinch = new WheelEvent('wheel', {
+      deltaY: -20,
+      ctrlKey: true,
+      clientX: 400,
+      clientY: 300,
+      cancelable: true,
+    });
+    canvas.dispatchEvent(pinch);
+    expect(pinch.defaultPrevented).toBe(true);
+    expect(scene.view.k).toBeCloseTo(before * Math.exp(0.2));
+    // The point under the pointer stays.
+    expect(scene.screenOf('a')?.x).toBeCloseTo(400);
+    for (let i = 0; i < 100; i += 1) {
+      canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -500, ctrlKey: true, cancelable: true }));
+    }
+    expect(scene.view.k).toBe(MAX_ZOOM);
+    const atLimit = new WheelEvent('wheel', { deltaY: -50, ctrlKey: true, cancelable: true });
+    canvas.dispatchEvent(atLimit);
+    expect(atLimit.defaultPrevented).toBe(true);
+    scene.dispose();
+  });
+
+  it('two fingers zoom and pan the view', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    const k = scene.view.k;
+    canvas.dispatchEvent(pointer('pointerdown', 300, 300, { id: 1, pointerType: 'touch' }));
+    canvas.dispatchEvent(pointer('pointerdown', 500, 300, { id: 2, pointerType: 'touch' }));
+    canvas.dispatchEvent(pointer('pointermove', 200, 300, { id: 1, pointerType: 'touch' }));
+    canvas.dispatchEvent(pointer('pointermove', 600, 300, { id: 2, pointerType: 'touch' }));
+    expect(scene.view.k).toBeCloseTo(k * 2);
+    expect(scene.screenOf('a')?.x).toBeCloseTo(400);
+    scene.dispose();
+  });
+
+  it('a click selects, Shift adds; dragging the background pans and keeps the zoom', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    const a = scene.screenOf('a') ?? { x: 0, y: 0 };
+    canvas.dispatchEvent(pointer('pointerdown', a.x, a.y));
+    canvas.dispatchEvent(pointer('pointerup', a.x, a.y));
+    expect(current.value.onSelect).toHaveBeenLastCalledWith(['a']);
+    current.value = { ...current.value, selected: ['b'] };
+    canvas.dispatchEvent(pointer('pointerdown', a.x, a.y, { shiftKey: true }));
+    canvas.dispatchEvent(pointer('pointerup', a.x, a.y, { shiftKey: true }));
+    expect(current.value.onSelect).toHaveBeenLastCalledWith(['b', 'a']);
+    const k = scene.view.k;
+    canvas.dispatchEvent(pointer('pointerdown', 400, 100));
+    canvas.dispatchEvent(pointer('pointermove', 450, 130));
+    canvas.dispatchEvent(pointer('pointerup', 450, 130));
+    expect(scene.view.k).toBe(k);
+    expect(scene.screenOf('a')?.x).toBeCloseTo(a.x + 50);
+    scene.dispose();
+  });
+
+  it('dragging a node moves and pins it, with its stored place for undo', () => {
+    const current = { value: props() };
+    const { scene, client } = make(current);
+    const a = scene.screenOf('a') ?? { x: 0, y: 0 };
+    canvas.dispatchEvent(pointer('pointerdown', a.x, a.y));
+    canvas.dispatchEvent(pointer('pointermove', a.x + 30, a.y + 40));
+    canvas.dispatchEvent(pointer('pointerup', a.x + 30, a.y + 40));
+    expect(client.posted.some((message) => message.type === 'drag')).toBe(true);
+    expect(client.posted.at(-1)).toEqual({ type: 'release', index: 1, pin: true });
+    const [moved, before] = vi.mocked(current.value.onMoved).mock.calls[0] ?? [[], []];
+    expect(moved[0]?.pinned).toBe(true);
+    expect(moved[0]?.x).toBeGreaterThan(0);
+    expect(before).toEqual([{ nodeId: 'a', x: 0, y: 0, pinned: false }]);
+    expect(current.value.onSelect).not.toHaveBeenCalled();
+    scene.dispose();
+  });
+
+  it('dropping an element on a subnet assigns it instead of pinning it', () => {
+    const g = graph();
+    g.nodes[1] = node('a', { x: 0, y: 0 });
+    const current = { value: props({ graph: g }) };
+    const { scene } = make(current);
+    const a = scene.screenOf('a') ?? { x: 0, y: 0 };
+    const s = scene.screenOf('s') ?? { x: 0, y: 0 };
+    canvas.dispatchEvent(pointer('pointerdown', a.x, a.y));
+    canvas.dispatchEvent(pointer('pointermove', (a.x + s.x) / 2, a.y));
+    canvas.dispatchEvent(pointer('pointermove', s.x, s.y));
+    canvas.dispatchEvent(pointer('pointerup', s.x, s.y));
+    expect(current.value.onDropOnSubnet).toHaveBeenCalledWith('a', 's');
+    expect(current.value.onMoved).not.toHaveBeenCalled();
+    scene.dispose();
+  });
+
+  it('Alt + drag from a node to another connects them', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    const a = scene.screenOf('a') ?? { x: 0, y: 0 };
+    const b = scene.screenOf('b') ?? { x: 0, y: 0 };
+    canvas.dispatchEvent(pointer('pointerdown', a.x, a.y, { altKey: true }));
+    canvas.dispatchEvent(pointer('pointermove', b.x, b.y, { altKey: true }));
+    canvas.dispatchEvent(pointer('pointerup', b.x, b.y, { altKey: true }));
+    expect(current.value.onConnect).toHaveBeenCalledWith('a', 'b');
+    expect(current.value.onMoved).not.toHaveBeenCalled();
+    scene.dispose();
+  });
+
+  it('moves the last full frame during a gesture and draws in full when it rests', async () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    scene.render();
+    const full = drawn.calls.get('fill') ?? 0;
+    expect(full).toBeGreaterThan(0);
+    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, cancelable: true }));
+    drawn.calls.clear();
+    scene.render();
+    // One image instead of the nodes.
+    expect(drawn.calls.get('drawImage')).toBe(1);
+    expect(drawn.calls.get('fill') ?? 0).toBe(0);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    drawn.calls.clear();
+    scene.render();
+    expect(drawn.calls.get('fill') ?? 0).toBeGreaterThan(0);
+    expect(Number(canvas.dataset['full'])).toBeGreaterThanOrEqual(0);
+    scene.dispose();
+  });
+
+  it('hovering a node marks it; leaving clears it', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    const a = scene.screenOf('a') ?? { x: 0, y: 0 };
+    canvas.dispatchEvent(pointer('pointermove', a.x + 1, a.y, { buttons: 0 }));
+    expect(scene.hovered).toBe(1);
+    canvas.dispatchEvent(pointer('pointermove', 5, 5, { buttons: 0 }));
+    expect(scene.hovered).toBeNull();
+    scene.dispose();
+  });
+
+  it('keeps live places on a reload but takes a stored place that changed (undo)', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    // The physics moved a.
+    scene.x[1] = 55;
+    const again = graph();
+    current.value = { ...current.value, graph: again, network: buildNetwork(again) };
+    scene.update();
+    expect(scene.x[1]).toBe(55);
+    // b's stored place changed elsewhere.
+    const undone = graph();
+    undone.nodes[2] = node('b', { x: 900, y: 10, pinned: true });
+    current.value = { ...current.value, graph: undone, network: buildNetwork(undone) };
+    scene.update();
+    expect([scene.x[1], scene.x[2]]).toEqual([55, 900]);
+    // Undo: every stored place wins, even one that did not change.
+    scene.x[1] = 77;
+    current.value = { ...current.value, restore: 1 };
+    scene.update();
+    const restored = graph();
+    current.value = { ...current.value, graph: restored, network: buildNetwork(restored) };
+    scene.update();
+    expect(scene.x[1]).toBe(0);
+    scene.dispose();
+  });
+
+  it('reports the settled layout once, then only what moved again', async () => {
+    const g: MeshGraph = {
+      nodes: [node('a'), node('b'), node('c', { x: 5, y: 5, pinned: true })],
+      edges: [],
+      hidden: 0,
+    };
+    const current = { value: props({ graph: g }) };
+    const scene = new MeshScene(
+      canvas,
+      null,
+      null,
+      () => current.value,
+      (on) => {
+        const driver = createDriver(on);
+        return { post: driver.handle, dispose: driver.dispose };
+      },
+    );
+    scene.resize(800, 600, 1);
+    scene.update();
+    await vi.waitFor(
+      () => {
+        expect(current.value.onSettled).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 5000 },
+    );
+    const saved = vi.mocked(current.value.onSettled).mock.calls[0]?.[0] ?? [];
+    // The pinned node stays where it is stored and is not sent again.
+    expect(saved.map((position) => position.nodeId).sort()).toEqual(['a', 'b']);
+    expect(scene.changedPositions()).toEqual([]);
+    expect(canvas.dataset['settled']).toBe('true');
+    scene.dispose();
+  });
+});

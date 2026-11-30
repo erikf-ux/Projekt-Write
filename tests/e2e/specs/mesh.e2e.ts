@@ -1,19 +1,22 @@
 /**
- * The Mesh in the running app (Phase 11, section 15, ADR 0022): views,
- * keyboard operation (acceptance: "Das Mesh ist auch per Tastatur
- * bedienbar"), connections with undo, the automatic layout in its web
- * worker leaving pinned nodes alone, and suggestions that change nothing
- * until accepted; a rejected one does not come back. The data comparison
- * after a run is in Rust (tests/mesh.rs). Runs after search.e2e.ts; closes
- * the Mesh tab again so the session files after it see the tabs they
- * expect.
+ * The Mesh in the running app (Phase 11, rebuilt in Phase 15: one network
+ * with physics on a canvas, ADR 0029): the whole network at once, the
+ * physics settling by itself, keyboard operation (acceptance: "Das Mesh ist
+ * auch per Tastatur bedienbar") with the list of neighbours, focusing a
+ * node or a subnet without changing the zoom, zooming with a pinch
+ * (Ctrl + wheel, as WebView2 delivers a touchpad pinch), dragging a node
+ * to pin it with undo, connections with undo, a new layout that leaves
+ * pinned nodes alone, suggestions that change nothing until accepted (a
+ * rejected one does not come back) and the tag highlight. The data
+ * comparison after a run is in Rust (tests/mesh.rs). Runs after
+ * search.e2e.ts; closes the Mesh tab again so the session files after it
+ * see the tabs they expect.
  */
 import { $, browser, expect } from '@wdio/globals';
 import { runFromPalette } from '../editing';
 import { pinMainWindow } from '../session';
 
 interface Graph {
-  view: string;
   nodes: { id: string; kind: string; title: string; x: number | null; y: number | null; pinned: boolean }[];
   edges: { id: string; source: string; target: string; kind: string; connectionId: string | null }[];
 }
@@ -31,38 +34,55 @@ async function invoke<T>(command: string, request: Record<string, unknown>): Pro
   ) as Promise<T>;
 }
 
+const network = () => invoke<Graph>('mesh_graph', {});
+
 async function announced(): Promise<string> {
   return $('[data-testid="mesh-announce"]').getText();
 }
 
-/**
- * Clicks a subnet node until the Subnet View shows it. The view loads twice
- * right after it is shown (graph, then fresh structure): a click in between
- * may land on a node being replaced.
- */
-async function showSubnet(id: string, name: string): Promise<void> {
-  const breadcrumb = $('[data-testid="mesh-breadcrumb"]');
-  for (let attempt = 0; attempt < 5 && !(await breadcrumb.getText()).includes(name); attempt += 1) {
-    const node = $(`[data-testid="mesh"] [data-mesh-node="${id}"]`);
-    await node.waitForDisplayed();
-    await node.click();
-    await browser.pause(400);
-  }
-  expect(await breadcrumb.getText()).toContain(name);
-}
-
+/** The id of the selected node (the panel beside the network). */
 async function selectedNode(): Promise<string> {
   return browser.execute(
-    () =>
-      document.querySelector('[data-testid="mesh"] [data-selected="true"]')?.getAttribute('data-mesh-node') ??
-      '',
+    () => document.querySelector('[data-testid="mesh-details"]')?.getAttribute('data-node') ?? '',
   );
+}
+
+async function surface(name: string): Promise<string> {
+  return browser.execute(
+    (key: string) => document.querySelector<HTMLElement>('[data-testid="mesh-surface"]')?.dataset[key] ?? '',
+    name,
+  );
+}
+
+async function settled(): Promise<void> {
+  await browser.waitUntil(async () => (await surface('settled')) === 'true', {
+    timeout: 30_000,
+    timeoutMsg: 'the network did not settle',
+  });
+}
+
+/** Keyboard focus on the canvas, without a click that would hit a node. */
+async function focusCanvas(): Promise<void> {
+  await browser.execute(() => {
+    document.querySelector<HTMLElement>('[data-testid="mesh-canvas"]')?.focus();
+  });
+}
+
+/** Chooses a node with "Knoten finden", as a keyboard user would. */
+async function find(title: string): Promise<void> {
+  const field = $('[data-testid="mesh-find"]');
+  await field.click();
+  await field.clearValue();
+  await field.setValue(title);
+  await $(`[data-testid="mesh-find-list"] [role="option"]`).waitForDisplayed();
+  await browser.keys('Enter');
+  await focusCanvas();
 }
 
 const TEXT =
   'Der Leuchtturm steht auf der Klippe. Sein Licht dreht sich jede Nacht über das Meer, Schiffe sehen den Leuchtturm von weitem.';
 
-describe('Mesh (Phase 11)', () => {
+describe('Mesh (Phase 11, one network since Phase 15)', () => {
   let subnet = '';
   let nord = '';
   let sued = '';
@@ -85,99 +105,118 @@ describe('Mesh (Phase 11)', () => {
     }
   });
 
-  it('opens with Ctrl+Shift+M and moves through the views by keyboard', async () => {
+  it('opens with Ctrl+Shift+M, draws every element in one network and settles by itself', async () => {
     await browser.keys(['Control', 'Shift', 'm']);
-    await $(`[data-testid="mesh"] [data-mesh-node="${subnet}"]`).waitForDisplayed({
-      timeoutMsg: 'the new subnet is not in the Global View',
+    await $('[data-testid="mesh-surface"]').waitForDisplayed();
+    const graph = await network();
+    expect(graph.nodes.map((node) => node.id)).toEqual(expect.arrayContaining([subnet, nord, sued, ost]));
+    // No views any more: subnets and elements are nodes of the same network.
+    expect(graph.nodes.find((node) => node.id === subnet)?.kind).toBe('subnet');
+    await settled();
+    await browser.waitUntil(async () => Number(await surface('nodes')) >= 4, {
+      timeoutMsg: 'the network was not drawn',
     });
-    const canvas = $('[data-testid="mesh-canvas"]');
-    await canvas.click();
-    // Arrows select a node and say what it is.
+    // Settled, the layout was stored: the nodes keep their places.
+    await browser.waitUntil(
+      async () => (await network()).nodes.find((node) => node.id === nord)?.x !== null,
+      { timeoutMsg: 'the settled layout was not stored' },
+    );
+  });
+
+  it('moves through the network by keyboard; focusing a node or a subnet never changes the zoom', async () => {
+    await focusCanvas();
     await browser.keys('ArrowRight');
     await browser.waitUntil(async () => (await selectedNode()) !== '', {
       timeoutMsg: 'no node selected by keyboard',
     });
     expect(await announced()).not.toBe('');
-    // Shift+click selects the subnet without opening it; Enter shows it
-    // (Subnet View).
-    await showSubnet(subnet, 'Küste');
-    await canvas.click();
-    await browser.keys('Escape');
-    await browser.waitUntil(
-      async () => !(await $('[data-testid="mesh-breadcrumb"]').getText()).includes('Küste'),
-    );
-    await browser.execute((id: string) => {
-      const node = document.querySelector<HTMLElement>(`[data-testid="mesh"] [data-mesh-node="${id}"]`);
-      node?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
-    }, subnet);
-    await browser.waitUntil(async () => (await selectedNode()) === subnet, {
-      timeoutMsg: 'Shift+click selected nothing',
+    // Zoomed in by a pinch: a touchpad pinch is Ctrl + wheel in WebView2.
+    const before = Number(await surface('zoom'));
+    const prevented = await browser.execute(() => {
+      const canvas = document.querySelector<HTMLElement>('[data-testid="mesh-surface"]');
+      const box = canvas?.getBoundingClientRect();
+      let cancelled = true;
+      for (let i = 0; i < 10; i += 1) {
+        const event = new WheelEvent('wheel', {
+          deltaY: -8,
+          ctrlKey: true,
+          clientX: (box?.left ?? 0) + 200,
+          clientY: (box?.top ?? 0) + 150,
+          bubbles: true,
+          cancelable: true,
+        });
+        canvas?.dispatchEvent(event);
+        cancelled &&= event.defaultPrevented;
+      }
+      return cancelled;
     });
-    await canvas.click();
-    await browser.keys('Enter');
-    await expect($('[data-testid="mesh-breadcrumb"]')).toHaveText(expect.stringContaining('Küste'));
-    await $(`[data-testid="mesh"] [data-mesh-node="${nord}"]`).waitForDisplayed();
-    // Escape goes back to the Global View.
-    await canvas.click();
+    expect(prevented).toBe(true);
+    await browser.waitUntil(async () => Number(await surface('zoom')) > before * 1.5, {
+      timeoutMsg: 'the pinch did not zoom',
+    });
+    const zoom = await surface('zoom');
+    // The page itself was not zoomed.
+    expect(await browser.execute(() => window.visualViewport?.scale ?? 1)).toBe(1);
+
+    // Found and chosen: selected, with its neighbours in the panel.
+    await find('Leuchtturm Nord');
+    await browser.waitUntil(async () => (await selectedNode()) === nord, { timeoutMsg: 'not found' });
+    await $(`[data-testid="mesh-neighbours"] button[data-node="${subnet}"]`).waitForDisplayed({
+      timeoutMsg: 'the subnet is not listed as a neighbour',
+    });
+    // F highlights the node with its neighbours; the zoom stays.
+    await browser.keys('f');
+    await browser.waitUntil(async () => (await surface('strong')) !== '', {
+      timeoutMsg: 'nothing highlighted',
+    });
+    expect(await announced()).toMatch(/Nachbarn hervorgehoben|highlighted with its neighbours/);
+    // The subnet, chosen in the toolbar: highlighted, panned to, same zoom.
+    await browser.execute((id: string) => {
+      const select = document.querySelector<HTMLSelectElement>('[data-testid="mesh-subnet"]');
+      if (select) {
+        select.value = id;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }, subnet);
+    await browser.pause(500);
+    expect(await surface('zoom')).toBe(zoom);
+    await focusCanvas();
     await browser.keys('Escape');
-    await browser.waitUntil(
-      async () => !(await $('[data-testid="mesh-breadcrumb"]').getText()).includes('Küste'),
-      { timeoutMsg: 'Escape did not go back' },
-    );
+    await browser.waitUntil(async () => (await surface('strong')) === '', {
+      timeoutMsg: 'Escape did not clear the highlight',
+    });
+    expect(await surface('zoom')).toBe(zoom);
+    // A neighbour in the list moves the selection there.
+    await $(`[data-testid="mesh-neighbours"] button[data-node="${subnet}"]`).click();
+    await browser.waitUntil(async () => (await selectedNode()) === subnet, {
+      timeoutMsg: 'the neighbour was not selected',
+    });
+    expect(await surface('zoom')).toBe(zoom);
   });
 
   it('connects two documents by keyboard, removes the connection with Delete and undoes it', async () => {
-    // Focus View of "Leuchtturm Nord" (F), from the Subnet View.
-    await showSubnet(subnet, 'Küste');
-    await $(`[data-testid="mesh"] [data-mesh-node="${nord}"]`).waitForDisplayed();
-    const canvas = $('[data-testid="mesh-canvas"]');
-    await canvas.click();
-    // As a person would: look where the node is and press that arrow.
-    const reach = async (id: string) => {
-      for (let step = 0; step < 12 && (await selectedNode()) !== id; step += 1) {
-        const key = await browser.execute(
-          (from: string, to: string) => {
-            const center = (node: string) => {
-              const box = document
-                .querySelector(`[data-testid="mesh"] [data-mesh-node="${node}"]`)
-                ?.getBoundingClientRect();
-              return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : { x: 0, y: 0 };
-            };
-            const a = center(from);
-            const b = center(to);
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            if (Math.abs(dx) >= Math.abs(dy)) {
-              return dx > 0 ? 'ArrowRight' : 'ArrowLeft';
-            }
-            return dy > 0 ? 'ArrowDown' : 'ArrowUp';
-          },
-          await selectedNode(),
-          id,
-        );
-        await browser.keys(key);
-      }
-    };
-    await browser.keys('ArrowRight');
-    await reach(nord);
-    expect(await selectedNode()).toBe(nord);
-    // C starts a connection; arrows choose the other end; Enter connects.
+    await find('Leuchtturm Nord');
+    await browser.waitUntil(async () => (await selectedNode()) === nord);
+    // C starts a connection; the other end is chosen; Enter connects.
     await browser.keys('c');
     await $('[data-testid="mesh-connecting"]').waitForDisplayed();
-    await reach(sued);
-    expect(await selectedNode()).toBe(sued);
+    await find('Leuchtturm Süd');
+    await browser.waitUntil(async () => (await selectedNode()) === sued);
     await browser.keys('Enter');
-    const connected = async () => {
-      const graph = await invoke<Graph>('mesh_graph', { view: 'focus', scopeId: nord });
-      return graph.edges.find((edge) => edge.kind === 'manual' && [edge.source, edge.target].includes(sued));
-    };
+    const connected = async () =>
+      (await network()).edges.find(
+        (edge) =>
+          edge.kind === 'manual' &&
+          [edge.source, edge.target].includes(nord) &&
+          [edge.source, edge.target].includes(sued),
+      );
     await browser.waitUntil(async () => (await connected()) !== undefined, { timeoutMsg: 'not connected' });
 
-    // E selects a connection of the node; Delete removes a confirmed one.
+    // E selects a line of the node; Delete removes a confirmed one.
     let found = false;
     for (let step = 0; step < 6 && !found; step += 1) {
       await browser.keys('e');
-      found = (await announced()).includes('Verbindung') || (await announced()).includes('Connection');
+      found = /^(Verbindung|Connection)/.test(await announced());
     }
     expect(found).toBe(true);
     await browser.keys('Delete');
@@ -190,37 +229,102 @@ describe('Mesh (Phase 11)', () => {
       timeoutMsg: 'undo restored nothing',
     });
     // Shift+F10 opens the context menu of the selection; Escape closes it.
+    await focusCanvas();
     await browser.keys(['Shift', 'F10']);
     const menu = $('[role="menu"]');
     await menu.waitForDisplayed({ timeoutMsg: 'no context menu by keyboard' });
-    expect(await menu.getText()).toMatch(/Fokusansicht|Focus View|Verbindung entfernen|Remove connection/);
+    expect(await menu.getText()).toMatch(/hervorheben|Highlight|Verbindung entfernen|Remove connection/);
     await browser.keys('Escape');
     await menu.waitForExist({ reverse: true });
   });
 
-  it('arranges the view in the web worker and leaves a pinned node where it is', async () => {
-    await invoke('mesh_save_positions', {
-      view: 'subnet',
-      scopeId: subnet,
-      positions: [{ nodeId: nord, x: 4321, y: 1234, pinned: true }],
+  it('drags a node with the mouse: it stays there, pinned, until undone', async () => {
+    await find('Leuchtturm Ost');
+    await browser.waitUntil(async () => (await selectedNode()) === ost);
+    await settled();
+    // The pan to it is over.
+    await browser.pause(500);
+    // The ring over the selected node says where it is on screen.
+    const ring = $('[data-testid="mesh-ring"]');
+    await ring.waitForDisplayed();
+    const box = await browser.execute(() => {
+      const rect = document.querySelector('[data-testid="mesh-ring"]')?.getBoundingClientRect();
+      return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: 0, y: 0 };
     });
-    await $('[data-testid="mesh-canvas"]').click();
-    await browser.keys('0');
-    await $('[data-testid="mesh-layout"]').click();
+    const before = (await network()).nodes.find((node) => node.id === ost);
+    await browser
+      .action('pointer', { parameters: { pointerType: 'mouse' } })
+      .move({ x: Math.round(box.x), y: Math.round(box.y) })
+      .down({ button: 0 })
+      .move({ x: Math.round(box.x) + 10, y: Math.round(box.y) + 5, duration: 50 })
+      .move({ x: Math.round(box.x) + 60, y: Math.round(box.y) + 40, duration: 200 })
+      .up({ button: 0 })
+      .perform();
     await browser.waitUntil(
-      async () => {
-        const graph = await invoke<Graph>('mesh_graph', { view: 'subnet', scopeId: subnet });
-        return graph.nodes.find((node) => node.id === sued)?.x !== null;
+      async () => (await network()).nodes.find((node) => node.id === ost)?.pinned === true,
+      {
+        timeoutMsg: 'the dragged node was not pinned',
       },
-      { timeout: 20_000, timeoutMsg: 'the automatic layout placed nothing' },
     );
-    const graph = await invoke<Graph>('mesh_graph', { view: 'subnet', scopeId: subnet });
-    const pinned = graph.nodes.find((node) => node.id === nord);
+    const after = (await network()).nodes.find((node) => node.id === ost);
+    expect(after?.x).not.toBe(before?.x);
+    // Ctrl+Z: back where it was, free again.
+    await focusCanvas();
+    await browser.keys(['Control', 'z']);
+    await browser.waitUntil(
+      async () => (await network()).nodes.find((node) => node.id === ost)?.pinned === false,
+      {
+        timeoutMsg: 'undo did not release the node',
+      },
+    );
+    // Free again, it may settle a little from there.
+    const back = (await network()).nodes.find((node) => node.id === ost);
+    expect(Math.abs((back?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(40);
+  });
+
+  it('lays the network out anew and leaves a pinned node where it is', async () => {
+    await invoke('mesh_save_positions', { positions: [{ nodeId: nord, x: 4321, y: 1234, pinned: true }] });
+    await settled();
+    const place = async (id: string) => {
+      const node = (await network()).nodes.find((candidate) => candidate.id === id);
+      return `${String(node?.x)},${String(node?.y)}`;
+    };
+    const before = await place(sued);
+    await $('[data-testid="mesh-layout"]').click();
+    // Laid out anew and settled, the new places are stored (a small
+    // network settles within a fraction of a second).
+    await browser.waitUntil(async () => (await place(sued)) !== before, {
+      timeoutMsg: 'the layout moved nothing',
+    });
+    await settled();
+    const pinned = (await network()).nodes.find((node) => node.id === nord);
     expect(pinned).toMatchObject({ x: 4321, y: 1234, pinned: true });
+    // Undo puts the stored places back.
+    await focusCanvas();
+    await browser.keys(['Control', 'z']);
+    // (Free again, the node may settle a little from there.)
+    const near = async () => {
+      const [x0, y0] = before.split(',').map(Number);
+      const [x1, y1] = (await place(sued)).split(',').map(Number);
+      return Math.hypot((x1 ?? 0) - (x0 ?? 0), (y1 ?? 0) - (y0 ?? 0)) < 40;
+    };
+    const laidOut = await place(sued);
+    await browser.waitUntil(near, { timeout: 10_000 }).catch(async () => {
+      throw new Error(
+        `undo did not put the layout back: before ${before}, laid out ${laidOut}, now ${await place(sued)}; notices: ${await browser.execute(
+          () => document.querySelector('[role="status"], [aria-live]')?.textContent ?? '',
+        )}`,
+      );
+    });
   });
 
   it('suggests similar documents; nothing changes until accepted, a rejected one stays away', async () => {
-    const before = await invoke<Graph>('mesh_graph', { view: 'focus', scopeId: sued });
+    const confirmed = async () =>
+      (await network()).edges
+        .filter((edge) => edge.connectionId !== null)
+        .map((edge) => edge.id)
+        .sort();
+    const before = await confirmed();
     await $('[data-testid="mesh-suggestions-toggle"]').click();
     await $('[data-testid="mesh-suggestions"]').waitForDisplayed();
     await $('[data-testid="mesh-analyze"]').click();
@@ -237,18 +341,7 @@ describe('Mesh (Phase 11)', () => {
     ).toBe(false);
     expect(await item.getText()).toMatch(/Tags|Inhalt|tags|content/);
     // The run changed no connection.
-    const after = await invoke<Graph>('mesh_graph', { view: 'focus', scopeId: sued });
-    expect(
-      after.edges
-        .filter((edge) => edge.connectionId !== null)
-        .map((edge) => edge.id)
-        .sort(),
-    ).toEqual(
-      before.edges
-        .filter((edge) => edge.connectionId !== null)
-        .map((edge) => edge.id)
-        .sort(),
-    );
+    expect(await confirmed()).toEqual(before);
     // Rejected: gone, and a second run does not bring it back.
     await item.$('[data-testid="suggestion-reject"]').click();
     await item.waitForExist({ reverse: true });
@@ -256,31 +349,19 @@ describe('Mesh (Phase 11)', () => {
     await $('[data-testid="mesh-analyze"]').waitForEnabled({ timeout: 30_000 });
     await browser.pause(300);
     expect(await item.isExisting()).toBe(false);
-    const graph = await invoke<Graph>('mesh_graph', { view: 'focus', scopeId: sued });
-    expect(graph.edges.some((edge) => edge.kind === 'similarity')).toBe(false);
+    expect((await network()).edges.some((edge) => edge.kind === 'similarity')).toBe(false);
     // Accepted: a connection of its own kind.
     const next = $(`[data-testid="mesh-suggestion-list"] li[data-nodes~="${nord}"][data-nodes~="${ost}"]`);
     await next.waitForDisplayed({ timeoutMsg: 'Nord and Ost were not suggested' });
     await next.$('[data-testid="suggestion-accept"]').click();
-    await browser.waitUntil(
-      async () =>
-        (await invoke<Graph>('mesh_graph', { view: 'focus', scopeId: ost })).edges.some(
-          (edge) => edge.kind === 'similarity',
-        ),
-      { timeoutMsg: 'the accepted suggestion made no connection' },
-    );
+    await browser.waitUntil(async () => (await network()).edges.some((edge) => edge.kind === 'similarity'), {
+      timeoutMsg: 'the accepted suggestion made no connection',
+    });
+    await $('[data-testid="mesh-suggestions-toggle"]').click();
   });
 
   it('highlights the elements with a tag and dims the others (tags make no edges)', async () => {
-    const other = await invoke<{ id: string }>('document_create', { title: 'Hafenkran', format: 'md' });
-    await invoke('document_assign', { id: other.id, subnetId: subnet });
-    await $('[data-testid="mesh-breadcrumb"] button').click();
-    await browser.waitUntil(
-      async () => !(await $('[data-testid="mesh-breadcrumb"]').getText()).includes('Küste'),
-      { timeoutMsg: 'the breadcrumb did not go back to the Global View' },
-    );
-    await showSubnet(subnet, 'Küste');
-    await $(`[data-testid="mesh"] [data-mesh-node="${other.id}"]`).waitForDisplayed();
+    await invoke<{ id: string }>('document_create', { title: 'Hafenkran', format: 'md' });
     // Shown anew (another tab, then back), the Mesh reads subnets and tags again.
     await runFromPalette('media.gallery');
     await browser.keys(['Control', 'Shift', 'm']);
@@ -300,6 +381,14 @@ describe('Mesh (Phase 11)', () => {
         )?.value,
     );
     expect(tag).toBeDefined();
+    // The mouse off the network (a hovered node would show its neighbours
+    // instead), nothing selected: only the tag decides.
+    await $('[data-testid="mesh-tag"]').moveTo();
+    await browser.execute(() => {
+      document.querySelector<HTMLElement>('[data-testid="mesh-canvas"]')?.focus();
+    });
+    await browser.keys('Escape');
+    await browser.waitUntil(async () => (await selectedNode()) === '', { timeoutMsg: 'still selected' });
     const choose = (value: string) =>
       browser.execute((wanted: string) => {
         const select = document.querySelector<HTMLSelectElement>('[data-testid="mesh-tag"]');
@@ -309,25 +398,25 @@ describe('Mesh (Phase 11)', () => {
         }
       }, value);
     await choose(tag ?? '');
-    const opacity = (id: string) =>
-      browser.execute(
-        (node: string) =>
-          document.querySelector<HTMLElement>(`.react-flow__node[data-id="${node}"]`)?.style.opacity ?? '',
-        id,
-      );
-    await browser.waitUntil(async () => (await opacity(other.id)) === '0.25', {
-      timeoutMsg: 'nothing dimmed',
+    // The three lighthouses stand out, the rest is dimmed.
+    await browser.waitUntil(async () => (await surface('strong')) === '3', {
+      timeoutMsg: `the tag did not highlight its three elements (${await surface('strong')})`,
     });
-    expect(await opacity(nord)).toBe('1');
     // Süd and Ost share the tag (their suggestion was rejected above): no
     // edge between them. Tags make no edges.
-    const graph = await invoke<Graph>('mesh_graph', { view: 'subnet', scopeId: subnet });
+    const graph = await network();
     expect(
       graph.edges.some(
         (edge) => [edge.source, edge.target].includes(sued) && [edge.source, edge.target].includes(ost),
       ),
     ).toBe(false);
+    // "keiner" again: nothing is dimmed.
     await choose('');
+    await browser.waitUntil(async () => (await surface('strong')) === '', {
+      timeoutMsg: `still highlighted: ${await surface('strong')} nodes, tag ${await browser.execute(
+        () => document.querySelector<HTMLSelectElement>('[data-testid="mesh-tag"]')?.value ?? '?',
+      )}, clear button ${String(await $('[data-testid="mesh-focus-clear"]').isExisting())}`,
+    });
   });
 
   after(async () => {

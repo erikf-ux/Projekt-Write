@@ -11,21 +11,14 @@ mediaKind: string | null, title: string,
  */
 color: string | null, archived: boolean, 
 /**
- * The open hull the node is drawn in.
+ * The subnets of an element, the primary one first; the parent of a
+ * subnet (empty at the top).
  */
-parentId: string | null, 
+subnetIds: Array<string>, 
 /**
- * A subnet (or the unassigned cluster) drawn open, as a hull.
- */
-open: boolean, 
-/**
- * Elements in a subnet and below it, or without a subnet.
+ * Elements in a subnet and below it.
  */
 count: number, 
-/**
- * Subnets directly below a subnet.
- */
-childSubnets: number, 
 /**
  * Tags of a document or medium (section 15: tags are a filter and a
  * highlight, not edges).

@@ -8,4 +8,4 @@ Siehe [Studie (Seite 2)](pwmedia://7a1e2b3c-4d5e-4f60-8172-93a4b5c6d7e8#page=2) 
 
 [Alle Seiten](pwmedia://7a1e2b3c-4d5e-4f60-8172-93a4b5c6d7e8#pages=all)
 
-Ein Verweis mit *Betonung im Text* bleibt ein Link: [Bericht *neu*](pwmedia://7a1e2b3c-4d5e-4f60-8172-93a4b5c6d7e8), ebenso **[fett](pwmedia://7a1e2b3c-4d5e-4f60-8172-93a4b5c6d7e8)**.
+Ein Verweis mit *Betonung im Text* bleibt ein Link: [Bericht *neu*](pwmedia://7a1e2b3c-4d5e-4f60-8172-93a4b5c6d7e8), ebenso [**fett**](pwmedia://7a1e2b3c-4d5e-4f60-8172-93a4b5c6d7e8).

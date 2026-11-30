@@ -147,7 +147,6 @@ import type { OwnWord } from '@/types/generated/OwnWord';
 import type { ProfileRequest } from '@/types/generated/ProfileRequest';
 import type { Rejection } from '@/types/generated/Rejection';
 import type { WordImport } from '@/types/generated/WordImport';
-import type { MeshGraphRequest } from '@/types/generated/MeshGraphRequest';
 import type { MeshPositionsRequest } from '@/types/generated/MeshPositionsRequest';
 import type { MeshRestoreRequest } from '@/types/generated/MeshRestoreRequest';
 import type { UiEvent } from '@/types/generated/UiEvent';
@@ -225,7 +224,7 @@ export interface Commands {
   export_library_cancel: { request: ExportIdRequest; response: boolean };
   export_pack: { request: ExportPackRequest; response: number | null };
   import_pack: { request: ExportLibraryRequest; response: PackImport | null };
-  mesh_graph: { request: MeshGraphRequest; response: MeshGraph };
+  mesh_graph: { request: EmptyRequest; response: MeshGraph };
   mesh_connect: { request: MeshConnectRequest; response: MeshConnection };
   mesh_disconnect: { request: MeshConnectionRequest; response: MeshConnection };
   mesh_restore_connection: { request: MeshRestoreRequest; response: MeshConnection };

@@ -98,7 +98,7 @@ export function registerBuiltins(target: AppRegistries = appRegistries): void {
 
   target.meshRenderers.register({
     id: MESH_RENDERER,
-    // React Flow is large: loaded when the Mesh is first shown.
+    // The canvas renderer (ADR 0029): loaded when the Mesh is first shown.
     component: lazy(() => import('@/modules/mesh/MeshCanvas')),
   });
 }

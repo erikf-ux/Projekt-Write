@@ -1,7 +1,7 @@
-//! The Mesh with a real library (section 15, ADR 0022): nodes come and go
-//! with their elements, views follow subnets and links, connections are
-//! drawn, removed and restored, positions are stored per view, and derived
-//! connections never land in `mesh_connections`.
+//! The Mesh with a real library (section 15, ADR 0022 and 0029): nodes
+//! come and go with their elements, the network follows subnets and links,
+//! connections are drawn, removed and restored, positions are stored, and
+//! derived connections never land in `mesh_connections`.
 
 mod common;
 
@@ -10,9 +10,7 @@ use std::collections::BTreeSet;
 use project_write_lib::clock::Generators;
 use project_write_lib::services::documents::DocumentFormat;
 use project_write_lib::services::library::Library;
-use project_write_lib::services::mesh::{
-    GraphQuery, MeshEdgeKind, MeshError, MeshNodeKind, MeshPosition, MeshView, UNASSIGNED_ID,
-};
+use project_write_lib::services::mesh::{MeshEdgeKind, MeshError, MeshNodeKind, MeshPosition};
 use uuid::Uuid;
 
 struct Fixture {
@@ -26,15 +24,6 @@ async fn fixture() -> Fixture {
         .await
         .unwrap();
     Fixture { _dir: dir, library }
-}
-
-fn query(view: MeshView, scope: &str, expanded: &[&str]) -> GraphQuery {
-    GraphQuery {
-        view,
-        scope_id: scope.to_owned(),
-        expanded: expanded.iter().map(|s| (*s).to_owned()).collect(),
-        depth: 1,
-    }
 }
 
 async fn count(library: &Library, sql: &'static str) -> i64 {
@@ -126,7 +115,7 @@ async fn every_element_and_subnet_has_a_node_until_it_is_gone() {
 }
 
 #[tokio::test]
-async fn the_views_follow_subnets_links_and_connections() {
+async fn the_network_follows_subnets_links_and_connections() {
     let f = fixture().await;
     let l = three(&f).await;
     let mesh = f.library.mesh();
@@ -135,68 +124,58 @@ async fn the_views_follow_subnets_links_and_connections() {
         .await
         .unwrap();
 
-    // Global View: two closed clusters and the unassigned one.
-    let graph = mesh.graph(&query(MeshView::Global, "", &[])).await.unwrap();
+    let graph = mesh.graph().await.unwrap();
+    assert_eq!(graph.hidden, 0);
+    // Subnets first, then the documents.
     let kinds: Vec<_> = graph.nodes.iter().map(|n| (n.id.clone(), n.kind)).collect();
     assert_eq!(
         kinds,
         vec![
             (l.ideen.clone(), MeshNodeKind::Subnet),
             (l.projekte.clone(), MeshNodeKind::Subnet),
-            (UNASSIGNED_ID.to_owned(), MeshNodeKind::Unassigned)
+            (l.bruecke.clone(), MeshNodeKind::Document),
+            (l.hafen.clone(), MeshNodeKind::Document),
+            (l.notiz.clone(), MeshNodeKind::Document),
         ]
     );
-    let projekte = graph.nodes.iter().find(|n| n.id == l.projekte).unwrap();
-    assert_eq!(projekte.count, 2);
+    let node = |id: &str| graph.nodes.iter().find(|n| n.id == id).unwrap();
+    assert_eq!(node(&l.projekte).count, 2);
+    // Hafen: Projekte first (primary), then Ideen.
+    assert_eq!(
+        node(&l.hafen).subnet_ids,
+        vec![l.projekte.clone(), l.ideen.clone()]
+    );
+    assert!(node(&l.notiz).subnet_ids.is_empty());
     let edges: BTreeSet<_> = graph
         .edges
         .iter()
-        .map(|e| (e.kind, e.source.clone(), e.target.clone(), e.count))
+        .map(|e| {
+            (
+                e.kind,
+                e.source.clone(),
+                e.target.clone(),
+                e.connection_id.clone(),
+            )
+        })
         .collect();
-    let (a, b) = if l.ideen < l.projekte {
-        (l.ideen.clone(), l.projekte.clone())
+    let (a, b) = if l.bruecke < l.ideen {
+        (l.bruecke.clone(), l.ideen.clone())
     } else {
-        (l.projekte.clone(), l.ideen.clone())
+        (l.ideen.clone(), l.bruecke.clone())
     };
-    assert!(edges.contains(&(
-        MeshEdgeKind::Reference,
-        UNASSIGNED_ID.to_owned(),
-        l.projekte.clone(),
-        1
-    )));
-    // Brücke–Ideen and Hafen in Ideen: both between the two clusters.
-    assert!(edges.contains(&(MeshEdgeKind::Manual, a.clone(), b.clone(), 1)));
-    assert!(edges.contains(&(MeshEdgeKind::Membership, a, b, 1)));
-
-    // Opened: the documents in the hull of Projekte, the connection itself.
-    let graph = mesh
-        .graph(&query(MeshView::Global, "", &[&l.projekte, UNASSIGNED_ID]))
-        .await
-        .unwrap();
-    let bruecke = graph.nodes.iter().find(|n| n.id == l.bruecke).unwrap();
-    assert_eq!(bruecke.parent_id.as_deref(), Some(l.projekte.as_str()));
-    let edge = graph
-        .edges
-        .iter()
-        .find(|e| e.kind == MeshEdgeKind::Manual)
-        .unwrap();
-    assert_eq!(edge.connection_id.as_deref(), Some(manual.id.as_str()));
-    assert!(graph.edges.iter().any(|e| e.kind == MeshEdgeKind::Reference
-        && e.source == l.notiz
-        && e.target == l.bruecke
-        && e.directed));
-
-    // Focus View of Hafen: its subnets.
-    let graph = mesh
-        .graph(&query(MeshView::Focus, &l.hafen, &[]))
-        .await
-        .unwrap();
-    let ids: BTreeSet<_> = graph.nodes.iter().map(|n| n.id.clone()).collect();
     assert_eq!(
-        ids,
-        [l.hafen.clone(), l.projekte.clone(), l.ideen.clone()]
-            .into_iter()
-            .collect()
+        edges,
+        [
+            (
+                MeshEdgeKind::Reference,
+                l.notiz.clone(),
+                l.bruecke.clone(),
+                None
+            ),
+            (MeshEdgeKind::Manual, a, b, Some(manual.id.clone())),
+        ]
+        .into_iter()
+        .collect()
     );
     f.library.close().await;
 }
@@ -237,7 +216,7 @@ async fn connections_are_drawn_removed_and_restored_and_derived_ones_are_not_sto
 }
 
 #[tokio::test]
-async fn positions_are_stored_per_view_and_can_be_dropped() {
+async fn positions_are_stored_and_can_be_dropped_and_the_old_views_are_left_alone() {
     let f = fixture().await;
     let l = three(&f).await;
     let mesh = f.library.mesh();
@@ -247,66 +226,88 @@ async fn positions_are_stored_per_view_and_can_be_dropped() {
         y: x / 2.0,
         pinned,
     };
-    mesh.save_positions(
-        MeshView::Global,
-        "",
-        &[at(&l.projekte, 100.0, true), at(&l.ideen, -40.0, false)],
-        &[],
-        Some("elk.layered"),
-    )
-    .await
-    .unwrap();
-    mesh.save_positions(
-        MeshView::Subnet,
-        &l.projekte,
-        &[at(&l.hafen, 7.0, true)],
-        &[],
-        None,
-    )
-    .await
-    .unwrap();
-    let graph = mesh.graph(&query(MeshView::Global, "", &[])).await.unwrap();
-    let projekte = graph.nodes.iter().find(|n| n.id == l.projekte).unwrap();
-    assert_eq!(
-        (projekte.x, projekte.y, projekte.pinned),
-        (Some(100.0), Some(50.0), true)
-    );
-    // Another view keeps its own.
-    let graph = mesh
-        .graph(&query(MeshView::Subnet, &l.projekte, &[]))
+    // Positions of the cluster views of Phase 11 (ADR 0022): a hull and an
+    // element relative to its hull in the Global View, one in a Subnet View.
+    let layouts = [
+        ("10000000-0000-4000-8000-000000000001", "global", ""),
+        (
+            "10000000-0000-4000-8000-000000000002",
+            "subnet",
+            l.projekte.as_str(),
+        ),
+    ];
+    for (id, view, scope) in layouts {
+        sqlx::query(
+            "INSERT INTO mesh_layouts (id, view, scope_id, algorithm, updated_at) \
+             VALUES (?1, ?2, ?3, 'elk.layered', '2026-11-12T10:00:00.000Z')",
+        )
+        .bind(id)
+        .bind(view)
+        .bind(scope)
+        .execute(f.library.database().writer())
         .await
         .unwrap();
-    let hafen = graph.nodes.iter().find(|n| n.id == l.hafen).unwrap();
-    assert_eq!(hafen.x, Some(7.0));
-    assert_eq!(
-        graph.nodes.iter().find(|n| n.id == l.projekte).unwrap().x,
-        None
-    );
-    // Undo of a layout: dropped again.
+        sqlx::query(
+            "INSERT INTO mesh_positions (layout_id, node_id, x, y, pinned) VALUES (?1, ?2, 20, 30, 1)",
+        )
+        .bind(id)
+        .bind(&l.hafen)
+        .execute(f.library.database().writer())
+        .await
+        .unwrap();
+    }
+    // Not read by the network.
+    let graph = mesh.graph().await.unwrap();
+    assert!(graph.nodes.iter().all(|n| n.x.is_none() && !n.pinned));
+
     mesh.save_positions(
-        MeshView::Global,
-        "",
+        &[at(&l.projekte, 100.0, true), at(&l.ideen, -40.0, false)],
         &[],
-        std::slice::from_ref(&l.ideen),
-        None,
     )
     .await
     .unwrap();
-    let graph = mesh.graph(&query(MeshView::Global, "", &[])).await.unwrap();
+    let graph = mesh.graph().await.unwrap();
+    let node = |id: &str| graph.nodes.iter().find(|n| n.id == id).unwrap().clone();
+    assert_eq!(
+        (
+            node(&l.projekte).x,
+            node(&l.projekte).y,
+            node(&l.projekte).pinned
+        ),
+        (Some(100.0), Some(50.0), true)
+    );
+    assert_eq!(
+        (node(&l.ideen).x, node(&l.ideen).pinned),
+        (Some(-40.0), false)
+    );
+    // The old place of Hafen in the Global View went with the first save;
+    // the Subnet View keeps its row.
+    assert_eq!(node(&l.hafen).x, None);
+    assert_eq!(
+        count(
+            &f.library,
+            "SELECT count(*) FROM mesh_positions WHERE layout_id = '10000000-0000-4000-8000-000000000002'"
+        )
+        .await,
+        1
+    );
+    // Undo: dropped again.
+    mesh.save_positions(&[], std::slice::from_ref(&l.ideen))
+        .await
+        .unwrap();
+    let graph = mesh.graph().await.unwrap();
     assert_eq!(
         graph.nodes.iter().find(|n| n.id == l.ideen).unwrap().x,
         None
     );
+    assert_eq!(
+        graph.nodes.iter().find(|n| n.id == l.projekte).unwrap().x,
+        Some(100.0)
+    );
     // A node that is gone is skipped, not an error.
-    mesh.save_positions(
-        MeshView::Global,
-        "",
-        &[at(&Uuid::new_v4().to_string(), 1.0, false)],
-        &[],
-        None,
-    )
-    .await
-    .unwrap();
+    mesh.save_positions(&[at(&Uuid::new_v4().to_string(), 1.0, false)], &[])
+        .await
+        .unwrap();
     f.library.close().await;
 }
 
