@@ -7,7 +7,7 @@ import {
   buildEditorMenu,
   type EditorMenuContext,
   type EditorMenuSources,
-} from './editorMenu';
+} from './editorMenuItems';
 
 const t = (key: Parameters<typeof translate>[1], params?: Record<string, string | number>) =>
   translate('de', key, params);

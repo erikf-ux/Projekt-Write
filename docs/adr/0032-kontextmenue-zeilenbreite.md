@@ -17,7 +17,7 @@ Rückmeldung des Auftraggebers nach dem ersten Test unter Windows (`docs/plan-ph
 
 ### 1. Eigenes Kontextmenü der Schreibfläche
 
-- **Öffnen:** rechte Maustaste, Kontextmenü-Taste oder `Umschalt + F10`. In der Schreibfläche erscheint nur noch das Menü der App (`modules/editor/EditorMenu.tsx`); was es zeigt, entscheidet die reine Funktion `buildEditorMenu` (`editorMenu.ts`), mit Vitest je Lage geprüft.
+- **Öffnen:** rechte Maustaste, Kontextmenü-Taste oder `Umschalt + F10`. In der Schreibfläche erscheint nur noch das Menü der App (`modules/editor/EditorMenu.tsx`); was es zeigt, entscheidet die reine Funktion `buildEditorMenu` (`editorMenuItems.ts`), mit Vitest je Lage geprüft.
 - **Auswahl:** Ein Rechtsklick außerhalb der Markierung setzt zuerst den Cursor dorthin, auf einem Bild oder einem anderen Objekt wählt er es aus. Ein Rechtsklick in die Markierung lässt sie stehen, damit die Formatierung für sie gilt. So verhalten sich Textprogramme.
 - **Reihenfolge der Gruppen**, durch Trennlinien getrennt; leere Gruppen entfallen:
   1. Sprachprüfung (Vorschläge, „Zum Wörterbuch hinzufügen“, „Ignorieren“), wenn der Klick auf einem markierten Wort liegt. Einträge und ihre IDs sind dieselben wie vorher (`language-check/checkMenu.ts`); die Vorschläge kommen weiterhin später nach.

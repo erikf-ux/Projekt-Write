@@ -22,7 +22,7 @@ import type { CommandId } from '@/modules/commands/types';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { checkMenuItems } from '@/modules/language-check/checkMenu';
 import { useUi } from '@/modules/settings/uiStore';
-import { buildEditorMenu, type EditorMenuContext, type MenuCommand } from './editorMenu';
+import { buildEditorMenu, type EditorMenuContext, type MenuCommand } from './editorMenuItems';
 import { linkKind, openLink } from './links';
 import { getSession, linkAt } from './session';
 

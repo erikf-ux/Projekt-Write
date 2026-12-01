@@ -84,6 +84,8 @@ Keine bekannten.
 - **F-60, Mesh:** Rückgängig nach „Neu anordnen“ stellte die Plätze her, danach zog die Physik einen Knoten zu einem fixierten Nachbarn und speicherte das über das Rückgängig. Nach einem Rückgängig startet die Physik jetzt ohne Anstoß.
 - **Druck unter Linux mit PDF-Seiten:** Die Bögen des Seitensatzes kopieren den Inhalt, und eine kopierte Zeichenfläche ist leer; gezeichnete PDF-Seiten wären leer gedruckt worden. Die Bögen übernehmen die Zeichnung jetzt; der E2E-Test prüft gezeichnete Pixel statt nur der Größe.
 - **Mesh-Suchfeld:** verwies per `aria-controls` auf eine Liste, die nur bei Eingabe existiert.
+- **Windows, CI-Lauf 128:** Paket E legte die Menülogik als `editorMenu.ts` neben die Komponente `EditorMenu.tsx`. Linux unterscheidet Groß- und Kleinschreibung, Windows nicht: Dort fand `import './EditorMenu'` die falsche Datei, ESLint und der Build scheiterten. Die Logik heißt jetzt `editorMenuItems.ts`. Ein neuer Vitest-Fall verbietet Module, deren Namen sich nur in der Schreibweise unterscheiden; er scheitert mit dem alten Stand.
+- **Sicherheitsmeldungen, CI-Lauf 128:** Seit Lauf 127 meldet `cargo audit` Lücken in `cookie` 0.18.2 (RUSTSEC-2026-0594, sich wiederholende Nonces nach `fork`) und `url` 2.5.8 (RUSTSEC-2026-0592, Stapelüberlauf bei verschachtelten `blob:`-Adressen). Angehoben auf 0.18.3 und 2.5.9; Lizenzliste neu erzeugt.
 - **Markdown-Beispiel 71:** Ein vollständig fetter Link wird als `[**fett**](…)` geschrieben; das Testbeispiel nutzt jetzt diese gleichwertige Form.
 
 ## Gefundene Widersprüche und Abweichungen
@@ -103,9 +105,10 @@ Keine bekannten.
 
 ## CI
 
-| Lauf | Ergebnis | Inhalt             |
-| ---- | -------- | ------------------ |
-| 128  | LAUF128  | Abschluss Phase 15 |
+| Lauf | Ergebnis | Inhalt                                                                                                                                                                                                                                                 |
+| ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 128  | rot      | Linux grün (Prüfungen, E2E, Installer). Windows: ESLint und Build scheiterten, weil `editorMenu.ts` und `EditorMenu.tsx` sich nur in der Groß- und Kleinschreibung unterscheiden; `cargo audit` meldete neue Lücken in `cookie` 0.18.2 und `url` 2.5.8 |
+| 129  | LAUF129  | Abschluss Phase 15                                                                                                                                                                                                                                     |
 
 ## Nächster Schritt
 
