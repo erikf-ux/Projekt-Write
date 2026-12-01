@@ -14,7 +14,7 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 14 – Qualitätssicherung und Auslieferung** (Abschnitt 25): freigegeben („Starte“). Umgesetzt mit drei parallelen Agenten (Installer, Netzwerktest und Sicherheit, Barrierefreiheit und Leistung), abgeschlossen, CI-Lauf 127 grün; Bericht in `docs/bericht-phase-14.md`. Unsignierte Installer für Windows (NSIS, MSI) und Linux (`.deb`, AppImage), Netzwerktest ohne Befund, Lizenz MIT OR Apache-2.0.
 
-**Phase 15 – Nachbesserungen aus dem ersten Test** (Plan `docs/plan-phase-15.md`): freigegeben nach dem Test des Auftraggebers unter Windows (23. November 2026). Umgesetzt mit vier parallelen Agenten: Mesh als ein Netz mit Physik (ADR 0029), Kopf- und Fußzeilen mit Druckvorlagen (ADR 0030), Bildgröße und PDF-Seiten im Dokument (ADR 0031), Kontextmenü, Links in neuem Tab, Zeilenbreite und Tags (ADR 0032). Zusammengeführt, lokal vollständig geprüft (E2E 24 von 24, Netzwerktest ohne Befund); CI-Lauf 128 läuft.
+**Phase 15 – Nachbesserungen aus dem ersten Test** (Plan `docs/plan-phase-15.md`): freigegeben nach dem Test des Auftraggebers unter Windows (23. November 2026). Umgesetzt mit vier parallelen Agenten: Mesh als ein Netz mit Physik (ADR 0029), Kopf- und Fußzeilen mit Druckvorlagen (ADR 0030), Bildgröße und PDF-Seiten im Dokument (ADR 0031), Kontextmenü, Links in neuem Tab, Zeilenbreite und Tags (ADR 0032). Zusammengeführt, lokal vollständig geprüft (E2E 24 von 24, Netzwerktest ohne Befund); CI-Lauf 128 rot (Windows: Dateinamen, die sich nur in der Schreibweise unterscheiden; `cargo audit`: `cookie`, `url`), behoben; CI-Lauf 129 läuft.
 
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 

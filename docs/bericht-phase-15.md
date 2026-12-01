@@ -66,6 +66,7 @@ Container, Debug-Build, letzter Gesamtlauf:
 - **Rechner:** Auch der Start mit kleiner Bibliothek, an dem Phase 15 nichts ändert, liegt bei 0,94 s statt 0,57 s. Der Container lief nach mehreren Neustarts auf einem langsameren Rechner.
 - **Störung:** Ein früherer Lauf war zusätzlich durch einen hängenden Hilfsprozess gestört; diese Werte sind verworfen.
 - **Vergleich:** Vergleichbar ist erst CI gegen Lauf 127; die Werte stehen unten, sobald der Lauf fertig ist.
+- **Vor Lauf 129:** Nach einem weiteren Neustart des Containers verfehlte die Referenzbibliothek lokal zwei Zeitgrenzen. Die Galerie lag im zweiten Durchgang bei 95 % 51–59 ms (Grenze 50 ms), der Explorer einmal bei 1,54 s (Grenze 1,5 s); dazu kam der bekannte langsame erste Start nach einem Neubau (36 s). Seit dem grünen Gesamtlauf änderten sich nur ein Dateiname und zwei Rust-Bibliotheken. Derselbe Galerietest lag in CI-Lauf 128 unter Linux bei 42 ms und im ruhigen Lauf vorher bei 40 ms; alle übrigen Prüfungen waren grün.
 - **Arbeitsspeicher:** im Leerlauf 430 MB (kleine Bibliothek) und 559 MB (Referenzbibliothek, PSS), wie in Phase 14 mit der Referenzbibliothek über 500 MB.
 
 ## Was konnte nicht getestet werden und warum?
