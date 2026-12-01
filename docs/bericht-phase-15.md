@@ -1,6 +1,6 @@
 # Bericht Phase 15 – Nachbesserungen aus dem ersten Test
 
-Stand: 30. November 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
+Stand: 1. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 - **Anlass:** die Rückmeldung des Auftraggebers nach seinem ersten Test unter Windows (23. November 2026, `docs/plan-phase-15.md`).
 - **Entscheidungen bei der Rückfrage:**
@@ -38,7 +38,7 @@ Stand: 30. November 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 | Art                      | Anzahl                                                                   | Ergebnis                                                                |
 | ------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Vitest                   | 899 in 60 Dateien                                                        | bestanden                                                               |
+| Vitest                   | 900 in 61 Dateien                                                        | bestanden                                                               |
 | Rust (Unit, Integration) | alle, darunter 492 in der Bibliothek; rustfmt, Clippy mit und ohne `e2e` | bestanden                                                               |
 | E2E (WebdriverIO)        | 24 Spec-Dateien, neu `editor-menu.e2e.ts`, viele erweitert               | bestanden, 24 von 24 (lokal, Linux; CI siehe unten)                     |
 | Netzwerktest (Linux)     | ganze E2E-Suite unter `bpftrace`                                         | keine Verbindung (nur lokale Sockets, Netlink, Loopback), in jedem Lauf |
@@ -65,9 +65,34 @@ Container, Debug-Build, letzter Gesamtlauf:
 
 - **Rechner:** Auch der Start mit kleiner Bibliothek, an dem Phase 15 nichts ändert, liegt bei 0,94 s statt 0,57 s. Der Container lief nach mehreren Neustarts auf einem langsameren Rechner.
 - **Störung:** Ein früherer Lauf war zusätzlich durch einen hängenden Hilfsprozess gestört; diese Werte sind verworfen.
-- **Vergleich:** Vergleichbar ist erst CI gegen Lauf 127; die Werte stehen unten, sobald der Lauf fertig ist.
+- **Vergleich:** Vergleichbar ist CI gegen Lauf 127, siehe „CI-Vergleich“.
 - **Vor Lauf 129:** Nach einem weiteren Neustart des Containers verfehlte die Referenzbibliothek lokal zwei Zeitgrenzen. Die Galerie lag im zweiten Durchgang bei 95 % 51–59 ms (Grenze 50 ms), der Explorer einmal bei 1,54 s (Grenze 1,5 s); dazu kam der bekannte langsame erste Start nach einem Neubau (36 s). Seit dem grünen Gesamtlauf änderten sich nur ein Dateiname und zwei Rust-Bibliotheken. Derselbe Galerietest lag in CI-Lauf 128 unter Linux bei 42 ms und im ruhigen Lauf vorher bei 40 ms; alle übrigen Prüfungen waren grün.
 - **Arbeitsspeicher:** im Leerlauf 430 MB (kleine Bibliothek) und 559 MB (Referenzbibliothek, PSS), wie in Phase 14 mit der Referenzbibliothek über 500 MB.
+
+### CI-Vergleich: Lauf 127 (Phase 14) und Lauf 129 (Phase 15)
+
+CI-Werte zeigen nach Abschnitt 6 nur den Trend. Windows lief in Lauf 129 die Suite zweimal (E2E und Netzwerk-Stichprobe); angegeben sind beide Werte.
+
+| Merkmal                                      | Ziel      | Linux 127                                        | Linux 129                      | Windows 127                | Windows 129                      |
+| -------------------------------------------- | --------- | ------------------------------------------------ | ------------------------------ | -------------------------- | -------------------------------- |
+| Kaltstart, kleine Bibliothek                 | ≤ 2 s     | 0,89 s                                           | 1,46 s                         | 0,85 s                     | 3,00 s / 0,89 s                  |
+| Kaltstart, Tabs der Sitzung                  | ≤ 2 s     | 1,98 s                                           | 2,72 s                         | 2,40 s                     | 3,31 s / 3,28 s                  |
+| Kaltstart, Referenzbibliothek                | ≤ 2 s     | 1,89 s                                           | 2,17 s                         | 3,16 s                     | 3,45 s / 3,57 s                  |
+| Tippen, 95 %                                 | ≤ 50 ms   | 27 ms                                            | 29 ms (neben PDF-Seiten 50 ms) | 18,8 ms                    | 16,9 / 18,4 ms (PDF 20,5 / 22,9) |
+| 50.000 Wörter öffnen                         | ≤ 500 ms  | 207–233 ms                                       | 245–289 ms                     | 186–206 ms                 | 223–268 ms                       |
+| Recovery: verlorene Tippzeit                 | ≤ 2 s     | 873 ms                                           | 869 ms                         | 508 ms                     | 496 / 518 ms                     |
+| Suche, erste Treffer                         | ≤ 300 ms  | 107–169 ms                                       | 113–204 ms                     | 107–170 ms                 | 105–186 ms                       |
+| Arbeitsspeicher, kleine / Referenzbibliothek | ≤ 500 MB  | 441 / 536 MB                                     | 441 / 540 MB (PSS)             | 129 / 175 MB               | 127 / 176 MB (Private Bytes)     |
+| Mesh, 95 % der Bilder                        | ≤ 33,3 ms | verfehlt (115 / 54 ms, 1.000 Knoten, React Flow) | erfüllt: 18 ms, 15.500 Knoten  | verfehlt (243,5 / 39,8 ms) | erfüllt: 16,5 ms, 15.500 Knoten  |
+| Galerie, zweiter Durchgang, 95 %             | ≤ 50 ms   | 29 ms                                            | 34 ms                          | 16,6 ms                    | 16,9 / 17,1 ms                   |
+
+**Einordnung:**
+
+- **Mesh:** Das Ziel aus Abschnitt 6 ist jetzt auf beiden Systemen erreicht, mit dem ganzen Netz statt 1.000 Knoten.
+- **Tippen, Öffnen, Suche, Speicher, Recovery:** im Rahmen von Lauf 127.
+- **Kaltstart mit den Tabs der Sitzung:** auf beiden Systemen rund 0,7–0,9 s langsamer als in Lauf 127. Mit der Referenzbibliothek sind es rund 0,3–0,4 s.
+- **Ausreißer:** Der erste Windows-Wert mit kleiner Bibliothek (3,00 s, die Seite lud erst nach 2,5 s) ist der erste Start von WebView2 auf dem frischen Runner; der zweite liegt bei 0,89 s wie in Lauf 127.
+- **Ursache:** Ich habe sie nicht untersucht. In Frage kommen das Hauptfenster, das jetzt Rust erzeugt (ADR 0032), und die neuen Teile, die beim Start mit Tabs geladen werden (PDF-Verweise, Kontextmenü). Das ist ein offener Punkt für die nächste Runde (siehe unten).
 
 ## Was konnte nicht getestet werden und warum?
 
@@ -78,7 +103,7 @@ Container, Debug-Build, letzter Gesamtlauf:
 
 ## Offene Fehler
 
-Keine bekannten.
+Keine bekannten Fehler. Offen ist eine Verschlechterung: Der Kaltstart mit den Tabs der letzten Sitzung ist in CI um 0,7–0,9 s langsamer als in Phase 14 (Linux 2,72 s, Windows 3,3 s; Ziel 2 s, CI zeigt nur den Trend). Das ist zu untersuchen.
 
 ## Behobene Fehler
 
@@ -106,11 +131,21 @@ Keine bekannten.
 
 ## CI
 
-| Lauf | Ergebnis | Inhalt                                                                                                                                                                                                                                                 |
-| ---- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 128  | rot      | Linux grün (Prüfungen, E2E, Installer). Windows: ESLint und Build scheiterten, weil `editorMenu.ts` und `EditorMenu.tsx` sich nur in der Groß- und Kleinschreibung unterscheiden; `cargo audit` meldete neue Lücken in `cookie` 0.18.2 und `url` 2.5.8 |
-| 129  | LAUF129  | Abschluss Phase 15                                                                                                                                                                                                                                     |
+| Lauf | Ergebnis | Inhalt                                                                                                                                                                                                                                                         |
+| ---- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 128  | rot      | Linux grün (Prüfungen, E2E, Installer). Windows: ESLint und Build scheiterten, weil `editorMenu.ts` und `EditorMenu.tsx` sich nur in der Groß- und Kleinschreibung unterscheiden; `cargo audit` meldete neue Lücken in `cookie` 0.18.2 und `url` 2.5.8         |
+| 129  | grün     | Alle acht Jobs grün: Prüfungen und E2E unter Linux und Windows, Netzwerktest Linux (nur lokale Sockets) und Windows (keine Verbindung nach außen, keine DNS-Anfrage), Audits, Release-Prüfung, Installer, Installation und Deinstallation auf frischen Runnern |
 
 ## Nächster Schritt
 
-Nach dem grünen CI-Lauf: ein neuer Test durch den Auftraggeber unter Windows mit dem Installer aus CI (`docs/anleitung-windows.md`), besonders Mesh, Druck mit Vorlage, Rechtsklickmenü, PDF-Seiten und Bildgröße.
+CI-Lauf 129 ist grün; Phase 15 ist abgeschlossen. Ich bitte den Auftraggeber um einen neuen Test unter Windows mit dem Installer aus Lauf 129 (Artefakt `installers-Windows`, sieben Tage verfügbar, Anleitung `docs/anleitung-windows.md`). Besonders zu prüfen sind:
+
+- Mesh: Klick auf ein Subnetz ohne Zoomsprung, Linien und Physik, Zoomen mit zwei Fingern;
+- Drucken und PDF mit eigener Vorlage: kein `tauri.localhost`, keine blauen Unterstreichungen;
+- Rechtsklick auf markierten Text und auf Links, Link in neuem Tab;
+- Zeilenbreite unter Einstellungen;
+- Bildgröße durch Ziehen;
+- PDF-Verweis mit gezeigten Seiten;
+- Tag-Vorschläge.
+
+Danach würde ich den langsameren Start mit Tabs untersuchen.

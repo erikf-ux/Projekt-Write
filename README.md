@@ -2,7 +2,7 @@
 
 Lokale, plattformübergreifende Schreib- und Wissensmanagement-Anwendung für Windows, macOS und Linux. Keine Cloud, keine Konten, keine Telemetrie.
 
-> Stand: **Phase 15 – Nachbesserungen aus dem ersten Test** (in Arbeit). macOS ist vorerst zurückgestellt; Installer gibt es für Windows und Linux. Der vollständige Auftrag steht in [`docs/master-prompt.md`](docs/master-prompt.md), der aktuelle Stand in [`docs/status.md`](docs/status.md).
+> Stand: **Phase 15 – Nachbesserungen aus dem ersten Test** (abgeschlossen). macOS ist vorerst zurückgestellt; Installer gibt es für Windows und Linux. Der vollständige Auftrag steht in [`docs/master-prompt.md`](docs/master-prompt.md), der aktuelle Stand in [`docs/status.md`](docs/status.md).
 
 ## Installation
 

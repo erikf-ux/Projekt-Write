@@ -14,13 +14,13 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 14 – Qualitätssicherung und Auslieferung** (Abschnitt 25): freigegeben („Starte“). Umgesetzt mit drei parallelen Agenten (Installer, Netzwerktest und Sicherheit, Barrierefreiheit und Leistung), abgeschlossen, CI-Lauf 127 grün; Bericht in `docs/bericht-phase-14.md`. Unsignierte Installer für Windows (NSIS, MSI) und Linux (`.deb`, AppImage), Netzwerktest ohne Befund, Lizenz MIT OR Apache-2.0.
 
-**Phase 15 – Nachbesserungen aus dem ersten Test** (Plan `docs/plan-phase-15.md`): freigegeben nach dem Test des Auftraggebers unter Windows (23. November 2026). Umgesetzt mit vier parallelen Agenten: Mesh als ein Netz mit Physik (ADR 0029), Kopf- und Fußzeilen mit Druckvorlagen (ADR 0030), Bildgröße und PDF-Seiten im Dokument (ADR 0031), Kontextmenü, Links in neuem Tab, Zeilenbreite und Tags (ADR 0032). Zusammengeführt, lokal vollständig geprüft (E2E 24 von 24, Netzwerktest ohne Befund); CI-Lauf 128 rot (Windows: Dateinamen, die sich nur in der Schreibweise unterscheiden; `cargo audit`: `cookie`, `url`), behoben; CI-Lauf 129 läuft.
+**Phase 15 – Nachbesserungen aus dem ersten Test** (Plan `docs/plan-phase-15.md`): freigegeben nach dem Test des Auftraggebers unter Windows (23. November 2026). Umgesetzt mit vier parallelen Agenten: Mesh als ein Netz mit Physik (ADR 0029), Kopf- und Fußzeilen mit Druckvorlagen (ADR 0030), Bildgröße und PDF-Seiten im Dokument (ADR 0031), Kontextmenü, Links in neuem Tab, Zeilenbreite und Tags (ADR 0032). Abgeschlossen, CI-Lauf 129 grün (128 rot: Dateinamen unter Windows, `cargo audit`); Bericht in `docs/bericht-phase-15.md`.
 
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
 Entscheidungen: ADR 0021 (Export, Drucken, Backup, Wiederherstellung Stufe 5), ADR 0022 (Mesh), ADR 0023 (Prüfwerk `spellbook`), ADR 0024 (Wörterbücher), ADR 0025 (Sprachprüfung), ADR 0026 (LanguageTool über eine vorhandene Installation), ADR 0027 (Erweiterungen: Register, kein fremder Code, Einstellungen übertragen), ADR 0028 (Lizenz, unsigniert, keine Updates, Windows und Linux), ADR 0029 (Mesh als ein Netz mit Physik), ADR 0030 (Kopf- und Fußzeilen, Druckvorlagen), ADR 0031 (Bildgröße, PDF-Verweise und -Seiten), ADR 0032 (Kontextmenü, Links, Zeilenbreite, Tags).
 
-CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot (Windows, unsicherer erster Klick im Mesh-Test), 115 rot (F-55, Clippy mit Rust 1.100), 116 rot (F-56, F-57), **117 grün** (Abschluss Phase 11). Phase 12: Lauf 118 grün (Zwischenstand), 119 rot (F-58), **120 grün** (Abschluss Phase 12). Phase 13: Lauf 121 rot (Windows, E2E-Test zu `eval`, siehe Bericht), **122 grün** (Abschluss Phase 13). Phase 14: Lauf 123 rot (Netzwerk-Aufzeichnung startete nicht; WebView2-Verbindungen), 124 rot (F-59), 125 rot (erste Fassung von F-59), 126 rot (Paketquellen des Linux-Runners), **127 grün** (Abschluss Phase 14). Zwischenstände und reine Doku-Commits tragen `[skip ci]` in der Betreffzeile; ein Commit ohne `[skip ci]` besteht vorher alle lokalen Prüfungen (F-26) und startet CI selbst – kein zusätzlicher Lauf von Hand (die Gruppe `concurrency` bricht sonst den älteren ab).
+CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot (Windows, unsicherer erster Klick im Mesh-Test), 115 rot (F-55, Clippy mit Rust 1.100), 116 rot (F-56, F-57), **117 grün** (Abschluss Phase 11). Phase 12: Lauf 118 grün (Zwischenstand), 119 rot (F-58), **120 grün** (Abschluss Phase 12). Phase 13: Lauf 121 rot (Windows, E2E-Test zu `eval`, siehe Bericht), **122 grün** (Abschluss Phase 13). Phase 14: Lauf 123 rot (Netzwerk-Aufzeichnung startete nicht; WebView2-Verbindungen), 124 rot (F-59), 125 rot (erste Fassung von F-59), 126 rot (Paketquellen des Linux-Runners), **127 grün** (Abschluss Phase 14). Phase 15: Lauf 128 rot (Windows: Dateinamen, die sich nur in der Schreibweise unterscheiden; `cargo audit`: `cookie`, `url`), **129 grün** (Abschluss Phase 15). Zwischenstände und reine Doku-Commits tragen `[skip ci]` in der Betreffzeile; ein Commit ohne `[skip ci]` besteht vorher alle lokalen Prüfungen (F-26) und startet CI selbst – kein zusätzlicher Lauf von Hand (die Gruppe `concurrency` bricht sonst den älteren ab).
 
 ## Stand Phase 13
 
@@ -291,7 +291,7 @@ Entschieden am 18. November 2026 (ADR 0028): D4 Lizenz MIT OR Apache-2.0; D11 vo
 
 ## Nächster Schritt
 
-Phase 14 ist abgeschlossen (CI-Lauf 127 grün); Abschnitt 25 endet damit.
+Phase 15 ist abgeschlossen (CI-Lauf 129 grün). Der Auftraggeber testet den Installer aus Lauf 129 unter Windows (`docs/anleitung-windows.md`). Danach: den um 0,7–0,9 s langsameren Kaltstart mit Tabs untersuchen (`docs/bericht-phase-15.md`).
 
 Entschieden am 19. November 2026 (ADR 0028, Nachtrag): AppImage als Ausnahme vom 50-MB-Ziel; Rechteinhaber bleibt „The Project Write authors“; Handtests freigegeben.
 
