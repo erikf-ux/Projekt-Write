@@ -800,6 +800,12 @@ describe('Media (Phase 8)', () => {
             });
           });
         const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+        // Opened at the place found, the found word is selected once the
+        // editor is ready; the cursor is placed after that, or the first key
+        // would replace the word.
+        for (let waited = 0; window.getSelection()?.isCollapsed !== false && waited < 5000; waited += 50) {
+          await sleep(50);
+        }
         // The pages below are in view while typing: they are drawn meanwhile.
         target.scrollIntoView({ block: 'start' });
         editor.focus();
