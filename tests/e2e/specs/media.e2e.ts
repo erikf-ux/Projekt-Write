@@ -383,7 +383,11 @@ describe('Media (Phase 8)', () => {
       () => {
         const file = documentFile(id, 'md');
         const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-        return text.includes(`![Ankunft](pwmedia://${arrival})`) && text.includes(`](${reference})`);
+        // A new image floats left, the text beside it (Phase 16, ADR 0034).
+        return (
+          text.includes(`<img src="pwmedia://${arrival}" alt="Ankunft" align="left">`) &&
+          text.includes(`](${reference})`)
+        );
       },
       { timeout: 10_000, timeoutMsg: 'the media were not saved in the document' },
     );
@@ -468,9 +472,9 @@ describe('Media (Phase 8)', () => {
     expect(await figure.getAttribute('style')).toContain('width: 50%');
     await browser.waitUntil(
       () =>
-        new RegExp(`<img src="pwmedia://${pasted}" alt="[^"]*" title="Bunte Streifen" width="50%">`).test(
-          fs.readFileSync(documentFile(id, 'md'), 'utf8'),
-        ),
+        new RegExp(
+          `<img src="pwmedia://${pasted}" alt="[^"]*" title="Bunte Streifen" width="50%" align="left">`,
+        ).test(fs.readFileSync(documentFile(id, 'md'), 'utf8')),
       { timeout: 10_000, timeoutMsg: 'caption and size were not saved in the allowed HTML subset' },
     );
   });
@@ -494,8 +498,10 @@ describe('Media (Phase 8)', () => {
       browser.waitUntil(
         () =>
           width === null
-            ? saved().includes(`![Ankunft](pwmedia://${arrival})`)
-            : saved().includes(`<img src="pwmedia://${arrival}" alt="Ankunft" width="${width}">`),
+            ? saved().includes(`<img src="pwmedia://${arrival}" alt="Ankunft" align="left">`)
+            : saved().includes(
+                `<img src="pwmedia://${arrival}" alt="Ankunft" width="${width}" align="left">`,
+              ),
         { timeout: 10_000, timeoutMsg: `the width ${String(width)} was not saved` },
       );
 
@@ -545,6 +551,74 @@ describe('Media (Phase 8)', () => {
     await savedWidth('50%');
     await browser.keys(['Control', 'z']);
     await savedWidth(null);
+  });
+
+  it('lets the text flow beside an image over its whole height, left or right (Phase 16)', async () => {
+    const arrival = await mediumId('image', 'Ankunft');
+    const id = await newDocument();
+    await runFromPalette('format.image');
+    await $('[data-testid="media-picker"]').waitForDisplayed();
+    await $('[data-testid="media-picker-search"]').setValue('Ankunft');
+    await $(`[data-testid="media-picker-list"] [data-media="${arrival}"]`).waitForDisplayed();
+    await browser.keys('Enter');
+    const figure = $(`${SHOWN} [data-pw-media-image="${arrival}"]`);
+    await browser.waitUntil(async () => Number(await figure.$('img').getProperty('naturalWidth')) === 320);
+    expect(await figure.getAttribute('data-align')).toBe('left');
+    // Several paragraphs typed after the image.
+    for (let n = 1; n <= 4; n += 1) {
+      await appendText(`Zeile ${String(n)} neben dem Bild.`);
+      await browser.keys('Enter');
+    }
+    const layout = async () =>
+      browser.execute((selector: string) => {
+        const image = document.querySelector(selector)?.getBoundingClientRect();
+        const surface = document.querySelector(selector)?.closest('.pw-surface');
+        const lines = [...(surface?.querySelectorAll('p') ?? [])]
+          .filter((p) => p.textContent.startsWith('Zeile'))
+          .map((p) => {
+            const range = document.createRange();
+            range.selectNodeContents(p);
+            const rect = range.getClientRects()[0];
+            return { left: rect?.left ?? 0, right: rect?.right ?? 0, top: rect?.top ?? 0 };
+          });
+        return {
+          image: { left: image?.left ?? 0, right: image?.right ?? 0, bottom: image?.bottom ?? 0 },
+          lines,
+        };
+      }, `${SHOWN} [data-pw-media-image="${arrival}"]`);
+    let shown = await layout();
+    // Every line typed next to the image begins to its right, at its height.
+    const beside = shown.lines.filter((line) => line.top < shown.image.bottom);
+    expect(beside.length).toBeGreaterThanOrEqual(3);
+    expect(beside.every((line) => line.left >= shown.image.right - 1)).toBe(true);
+
+    // Right instead: the image to the right, the text to its left.
+    await figure.click();
+    await runFromPalette('format.imageFloatRight');
+    await browser.waitUntil(async () => (await figure.getAttribute('data-align')) === 'right');
+    shown = await layout();
+    expect(
+      shown.lines
+        .filter((line) => line.top < shown.image.bottom)
+        .every((line) => line.right <= shown.image.left + 1),
+    ).toBe(true);
+    await browser.waitUntil(
+      () => {
+        const file = documentFile(id, 'md');
+        return (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '').includes(
+          `<img src="pwmedia://${arrival}" alt="Ankunft" align="right">`,
+        );
+      },
+      { timeout: 10_000, timeoutMsg: 'the flow to the right was not saved' },
+    );
+    // Back into the line, then undone.
+    await figure.click();
+    await runFromPalette('format.imageInline');
+    await browser.waitUntil(async () => (await figure.getAttribute('data-align')) === null);
+    await browser.keys(['Control', 'z']);
+    await browser.waitUntil(async () => (await figure.getAttribute('data-align')) === 'right', {
+      timeoutMsg: 'undo did not bring the flow back',
+    });
   });
 
   it('shows a PDF reference as a card that opens with a click, with its pages in the document', async () => {

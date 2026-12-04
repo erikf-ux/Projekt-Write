@@ -1238,7 +1238,7 @@ fn pwrite_documents_keep_their_envelope_and_unknown_fields() {
 
     // A newer format version opens read only and is never written.
     let mut newer = after.clone();
-    newer["formatVersion"] = json!(4);
+    newer["formatVersion"] = json!(5);
     std::fs::write(&file, serde_json::to_vec(&newer).unwrap()).unwrap();
     let read = call(&app, "document_read", json!({ "id": id })).unwrap();
     assert_eq!(read["readOnly"], true);

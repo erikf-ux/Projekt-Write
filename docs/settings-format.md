@@ -20,6 +20,8 @@ Einstellungen von Project Write zum Mitnehmen auf einen anderen Rechner oder als
     },
     "limitLineWidth": true,
     "lineWidth": 90,
+    "surface": { "style": "both", "color": null },
+    "zoomSpeed": 1,
     "print": {
       "author": "Anna Beispiel",
       "defaultTemplate": "standard",
@@ -71,19 +73,21 @@ Andere Felder auf oberster Ebene werden übergangen und in der Vorschau genannt.
 
 Die Werte aus `settings.json`, die die Oberfläche ausmachen. Jeder Wert wird beim Import mit denselben Prüfungen geprüft wie beim Ändern in den Einstellungen (`UiSettings::validate` in `src-tauri/src/services/settings/ui.rs`).
 
-| Schlüssel          | Inhalt                                                                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `language`         | `system`, `de` oder `en`                                                                                                                  |
-| `theme`            | `system`, `light`, `dark` oder `custom:<id>` eines importierten Designs                                                                   |
-| `zoom`             | 0,5 bis 2                                                                                                                                 |
-| `sidebar`          | `visible` (ja/nein), `width` (160 bis 640)                                                                                                |
-| `limitLineWidth`   | ja/nein; nein: volle Breite der Schreibfläche                                                                                             |
-| `lineWidth`        | Zeichen pro Zeile bei begrenzter Breite, 50 bis 200 (Standard 90, ADR 0032); fehlt er (Dateien vor Phase 15), bleibt die bisherige Breite |
-| `readingTime`      | `visible` (ja/nein), `wordsPerMinute` (50 bis 1000)                                                                                       |
-| `autosaveExternal` | ja/nein                                                                                                                                   |
-| `keybindings`      | abweichende Tastenkürzel: Befehls-ID → Liste von Kürzeln in kanonischer Form                                                              |
-| `languageCheck`    | `enabled`, `rules`, `autocorrect`, `detect` (je ja/nein), `defaultLanguage` (BCP-47-Kennung oder `null`)                                  |
-| `print`            | Druckvorlagen (seit Phase 15, ADR 0030), siehe unten                                                                                      |
+| Schlüssel          | Inhalt                                                                                                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `language`         | `system`, `de` oder `en`                                                                                                                                                                                                       |
+| `theme`            | `system`, `light`, `dark` oder `custom:<id>` eines importierten Designs                                                                                                                                                        |
+| `zoom`             | 0,5 bis 2                                                                                                                                                                                                                      |
+| `sidebar`          | `visible` (ja/nein), `width` (160 bis 640)                                                                                                                                                                                     |
+| `limitLineWidth`   | ja/nein; nein: volle Breite der Schreibfläche                                                                                                                                                                                  |
+| `lineWidth`        | Zeichen pro Zeile bei begrenzter Breite, 50 bis 200 (Standard 90, ADR 0032); fehlt er (Dateien vor Phase 15), bleibt die bisherige Breite                                                                                      |
+| `surface`          | die Schreibfläche als Blatt (ADR 0035): `style` `none`, `border`, `background` oder `both` (Standard `both`), `color` `#rrggbb` oder `null` (Farbe des Designs); fehlt der Schlüssel (Dateien vor Phase 16), gilt der Standard |
+| `zoomSpeed`        | Zoomstärke von Mausrad und Touchpad in Mesh und PDF-Ansicht, 0,25 bis 4 (Standard 1, ADR 0033)                                                                                                                                 |
+| `readingTime`      | `visible` (ja/nein), `wordsPerMinute` (50 bis 1000)                                                                                                                                                                            |
+| `autosaveExternal` | ja/nein                                                                                                                                                                                                                        |
+| `keybindings`      | abweichende Tastenkürzel: Befehls-ID → Liste von Kürzeln in kanonischer Form                                                                                                                                                   |
+| `languageCheck`    | `enabled`, `rules`, `autocorrect`, `detect` (je ja/nein), `defaultLanguage` (BCP-47-Kennung oder `null`)                                                                                                                       |
+| `print`            | Druckvorlagen (seit Phase 15, ADR 0030), siehe unten                                                                                                                                                                           |
 
 Ein Objekt wie `sidebar` muss vollständig sein; unbekannte Felder darin machen den Wert ungültig. Fehlt ein Schlüssel ganz, bleibt die bisherige Einstellung.
 

@@ -12,7 +12,7 @@
  * "Als UTF-8 speichern").
  */
 import { FilePlus, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, type CSSProperties } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, type CSSProperties } from 'react';
 import { isContextMenuKey } from '@/components/ContextMenu';
 import { errorText } from '@/components/errorText';
 import { translate, useLocale, useT, type MessageKey } from '@/i18n';
@@ -24,6 +24,8 @@ import { FindBar } from './find/FindBar';
 import { useFind } from './find/findStore';
 import { mediaById, useMedia } from '@/modules/media/mediaStore';
 import { DEFAULT_LINE_WIDTH } from '@/modules/settings/lineWidth';
+import { useUi } from '@/modules/settings/uiStore';
+import { designColors, sheetVariables } from './surface';
 import { useImageDialog } from './ImageDialog';
 import { useInternalLinkPicker } from './InternalLinkPicker';
 import { setImageEditor } from './schema/image';
@@ -191,6 +193,15 @@ function DocumentPanel({
   readOnly: libraryReadOnly,
 }: DocumentPanelProps) {
   const t = useT();
+  // The writing surface as a sheet (ADR 0035); its colours follow the design.
+  const surface = useUi((store) => store.state?.settings.surface);
+  const theme = useUi((store) => store.state?.settings.theme);
+  const sheet = useMemo(
+    () => (surface ? sheetVariables(surface, designColors()) : {}),
+    // The design's colours change with the theme.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [surface?.style, surface?.color, theme],
+  );
   const host = useRef<HTMLDivElement>(null);
   const { id, loaded, generation } = document;
   // The library is not writable, or the file is of a newer format version.
@@ -352,7 +363,8 @@ function DocumentPanel({
           className="min-h-0 flex-1 overflow-auto"
           data-limit-width={limitLineWidth}
           data-focus-mode={focusMode}
-          style={{ '--pw-line-width': String(lineWidth) } as CSSProperties}
+          data-surface={surface?.style ?? 'none'}
+          style={{ '--pw-line-width': String(lineWidth), ...sheet } as CSSProperties}
         />
       ) : (
         <p role="status" className="text-ui p-6 text-muted">

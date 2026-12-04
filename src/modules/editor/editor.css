@@ -27,6 +27,54 @@
   padding-inline: max(1.5rem, calc((100% - var(--pw-line-width, 90) * 1ch) / 2));
 }
 
+/*
+ * The writing surface as a sheet (Phase 16, ADR 0035): a frame, a colour
+ * of its own, or both. Around the sheet the colour of the side bar shows.
+ * `--pw-sheet-*` (and readable text colours) come from the settings when
+ * the sheet has a colour of its own; else the design's colours apply. The
+ * print copy is not inside the host, so none of this is printed.
+ */
+[data-surface='background'],
+[data-surface='both'] {
+  background-color: var(--pw-color-sidebar);
+}
+
+[data-surface='border'] > .pw-session .pw-surface,
+[data-surface='background'] > .pw-session .pw-surface,
+[data-surface='both'] > .pw-session .pw-surface {
+  box-sizing: border-box;
+  width: calc(100% - 2.5rem);
+  min-height: calc(100% - 2.5rem);
+  margin: 1.25rem auto;
+  padding: 2rem 2.5rem;
+  border-radius: 6px;
+}
+
+[data-surface='border'][data-limit-width='true'] > .pw-session .pw-surface,
+[data-surface='background'][data-limit-width='true'] > .pw-session .pw-surface,
+[data-surface='both'][data-limit-width='true'] > .pw-session .pw-surface {
+  width: min(100% - 2.5rem, var(--pw-line-width, 90) * 1ch + 5rem);
+  padding-inline: 2.5rem;
+}
+
+[data-surface='border'] > .pw-session .pw-surface,
+[data-surface='both'] > .pw-session .pw-surface {
+  border: 1px solid var(--pw-sheet-border, color-mix(in srgb, var(--pw-color-text-muted) 55%, transparent));
+}
+
+[data-surface='background'] > .pw-session .pw-surface,
+[data-surface='both'] > .pw-session .pw-surface {
+  background-color: var(--pw-sheet-bg, var(--pw-color-surface));
+  box-shadow: 0 1px 4px rgb(0 0 0 / 14%);
+}
+
+[data-surface='both'] > .pw-session .pw-surface:focus,
+[data-surface='background'] > .pw-session .pw-surface:focus {
+  box-shadow:
+    inset 2px 0 0 0 var(--pw-color-accent),
+    0 1px 4px rgb(0 0 0 / 14%);
+}
+
 [data-focus-mode='true'] > .pw-session .pw-surface {
   padding-block: 3rem;
 }

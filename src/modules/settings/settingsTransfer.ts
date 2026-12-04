@@ -9,6 +9,7 @@ import { useBackup } from '@/modules/backup/backupStore';
 import { useSuggestions } from '@/modules/mesh/suggestionStore';
 import type { CustomTheme } from '@/types/generated/CustomTheme';
 import type { PrintSettings } from '@/types/generated/PrintSettings';
+import type { SurfaceSettings } from '@/types/generated/SurfaceSettings';
 import type { SettingsApplied } from '@/types/generated/SettingsApplied';
 import type { SettingsArea } from '@/types/generated/SettingsArea';
 import type { SettingsSkipReason } from '@/types/generated/SettingsSkipReason';
@@ -25,6 +26,8 @@ const LABELS: Record<SettingsArea, Record<string, MessageKey>> = {
     sidebar: 'settings.transfer.key.sidebar',
     limitLineWidth: 'settings.limitLineWidth',
     lineWidth: 'settings.lineWidth.label',
+    surface: 'settings.surface.label',
+    zoomSpeed: 'settings.zoomSpeed.label',
     readingTime: 'settings.readingTime',
     autosaveExternal: 'settings.autosaveExternal',
     keybindings: 'settings.shortcuts',
@@ -97,10 +100,27 @@ export function formatSettingValue(
   if (key === 'lineWidth' && typeof value === 'number') {
     return t('settings.lineWidth.value', { count: value.toLocaleString(locale) });
   }
+  if (key === 'surface' && isSurfaceSettings(value)) {
+    // The style, and the colour if it has one of its own.
+    const style = t(`settings.surface.${value.style}`);
+    return value.color === null ? style : `${style}, ${value.color}`;
+  }
+  if (key === 'zoomSpeed' && typeof value === 'number') {
+    return t('settings.zoomSpeed.value', { value: value.toLocaleString(locale) });
+  }
   if (key === 'language' && typeof value === 'string') {
     return value === 'system' ? t('settings.language.system') : (LANGUAGES[value] ?? value);
   }
   return formatValue(t, locale, value);
+}
+
+function isSurfaceSettings(value: unknown): value is SurfaceSettings {
+  const style = (value as Partial<SurfaceSettings> | null)?.style;
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (style === 'none' || style === 'border' || style === 'background' || style === 'both')
+  );
 }
 
 function isPrintSettings(value: unknown): value is PrintSettings {

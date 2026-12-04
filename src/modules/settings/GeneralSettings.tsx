@@ -1,4 +1,8 @@
-/** Language, design, line width (ADR 0032) and zoom (section 11). */
+/**
+ * Language, design, line width (ADR 0032), the writing surface as a sheet
+ * (ADR 0035), zoom (section 11) and the zoom strength of wheel and pinch
+ * (ADR 0033).
+ */
 import { Trash2, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { errorText } from '@/components/errorText';
@@ -6,6 +10,9 @@ import { useT } from '@/i18n';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { LanguageSetting } from '@/types/generated/LanguageSetting';
+import type { SurfaceSettings } from '@/types/generated/SurfaceSettings';
+import type { SurfaceStyle } from '@/types/generated/SurfaceStyle';
+import { designColors, sheetColors } from '@/modules/editor/surface';
 import { isLineWidth, MAX_LINE_WIDTH, MIN_LINE_WIDTH } from './lineWidth';
 import { nextZoom, useUi } from './uiStore';
 
@@ -164,6 +171,7 @@ export function GeneralSettings() {
           {t('settings.limitLineWidth')}
         </label>
         <LineWidth value={settings.lineWidth} disabled={!settings.limitLineWidth} />
+        <Surface value={settings.surface} />
         <label className="text-ui mt-3 flex items-center gap-2">
           <input
             type="checkbox"
@@ -230,6 +238,7 @@ export function GeneralSettings() {
             {t('command.zoom.reset')}
           </button>
         </div>
+        <ZoomSpeed value={settings.zoomSpeed} />
       </fieldset>
     </div>
   );
@@ -384,5 +393,160 @@ function WordsPerMinute({
       />
       {label}
     </label>
+  );
+}
+
+/** Saving waits for a pause while the colour picker moves; the sheet follows at once. */
+const SURFACE_SAVE_DELAY_MS = 300;
+
+const SURFACE_STYLES: readonly SurfaceStyle[] = ['both', 'background', 'border', 'none'];
+
+/**
+ * The writing surface as a sheet (ADR 0035): frame, colour of its own, or
+ * both, and the colour. The writing surface behind the dialog follows at
+ * once; the colour is saved after a short pause.
+ */
+function Surface({ value }: { value: SurfaceSettings }) {
+  const t = useT();
+  const id = useId();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const design = designColors();
+  // The colour picker needs a colour: the design's sheet colour by default.
+  const surfaceColor = (() => {
+    const read = getComputedStyle(document.documentElement).getPropertyValue('--pw-color-surface').trim();
+    return /^#[0-9a-f]{6}$/i.test(read) ? read : '#ffffff';
+  })();
+  const shown = value.color ?? surfaceColor;
+  const adjusted =
+    value.color !== null && value.style !== 'border' && value.style !== 'none'
+      ? sheetColors(value.color, design).adjusted
+      : false;
+
+  const save = (next: SurfaceSettings) => {
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    void useUi.getState().update({ surface: next });
+  };
+
+  const preview = (next: SurfaceSettings) => {
+    const state = useUi.getState().state;
+    if (state) {
+      useUi.setState({ state: { ...state, settings: { ...state.settings, surface: next } } });
+    }
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+    }
+    timer.current = setTimeout(() => {
+      save(next);
+    }, SURFACE_SAVE_DELAY_MS);
+  };
+
+  return (
+    <div className="mt-3 flex flex-col gap-2" data-testid="surface-settings">
+      <label htmlFor={`${id}-style`} className="text-ui flex items-center gap-2">
+        {t('settings.surface.label')}
+        <select
+          id={`${id}-style`}
+          className="h-7 rounded-pw border border-muted bg-surface px-2 text-fg"
+          value={value.style}
+          data-testid="surface-style"
+          onChange={(event) => {
+            save({ ...value, style: event.target.value as SurfaceStyle });
+          }}
+        >
+          {SURFACE_STYLES.map((style) => (
+            <option key={style} value={style}>
+              {t(`settings.surface.${style}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="text-ui flex items-center gap-2">
+        <label htmlFor={`${id}-color`}>{t('settings.surface.color')}</label>
+        <input
+          id={`${id}-color`}
+          type="color"
+          value={shown}
+          disabled={value.style === 'none'}
+          data-testid="surface-color"
+          className="h-7 w-12 cursor-pointer rounded-pw border border-muted bg-surface disabled:opacity-60"
+          onChange={(event) => {
+            preview({ ...value, color: event.target.value.toLowerCase() });
+          }}
+          onBlur={() => {
+            if (timer.current !== null) {
+              save(useUi.getState().state?.settings.surface ?? value);
+            }
+          }}
+        />
+        <button
+          type="button"
+          className={SECONDARY}
+          disabled={value.color === null}
+          data-testid="surface-color-reset"
+          onClick={() => {
+            save({ ...value, color: null });
+          }}
+        >
+          {t('settings.surface.colorDefault')}
+        </button>
+      </div>
+      {adjusted ? (
+        <p className="text-ui text-muted" data-testid="surface-readable">
+          {t('settings.surface.readable')}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Zoom strength of wheel and pinch in the Mesh and the PDF view (ADR 0033). */
+function ZoomSpeed({ value }: { value: number }) {
+  const t = useT();
+  const id = useId();
+  const [draft, setDraft] = useState<number | null>(null);
+  const shown = draft ?? value;
+  const save = (speed: number) => {
+    void useUi
+      .getState()
+      .update({ zoomSpeed: speed })
+      .then(() => {
+        setDraft(null);
+      });
+  };
+  return (
+    <div className="text-ui mt-3 flex items-center gap-2">
+      <label htmlFor={id}>{t('settings.zoomSpeed.label')}</label>
+      <input
+        id={id}
+        type="range"
+        min={0.25}
+        max={4}
+        step={0.25}
+        value={shown}
+        aria-valuetext={t('settings.zoomSpeed.value', { value: shown.toLocaleString() })}
+        data-testid="zoom-speed"
+        className="w-40 accent-accent"
+        onChange={(event) => {
+          setDraft(Number(event.target.value));
+        }}
+        onPointerUp={() => {
+          save(shown);
+        }}
+        onKeyUp={() => {
+          save(shown);
+        }}
+        onBlur={() => {
+          if (draft !== null) {
+            save(draft);
+          }
+        }}
+      />
+      <output className="min-w-12" data-testid="zoom-speed-value">
+        {t('settings.zoomSpeed.value', { value: shown.toLocaleString() })}
+      </output>
+    </div>
   );
 }
