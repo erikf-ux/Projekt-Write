@@ -298,3 +298,5 @@ Entschieden am 19. November 2026 (ADR 0028, Nachtrag): AppImage als Ausnahme vom
 Die Handtests brauchen echte Geräte und eine Person davor; der Container und CI können sie nicht ausführen. Vorgehen und Protokoll: `docs/handtests.md`. Die Ergebnisse trägt der Tester dort ein; Befunde werden als F-Nummern in dieser Datei geführt.
 
 Stand 23. November 2026: Installation unter Windows auf dem Rechner des Auftraggebers bestanden (Installation, Kurztest aus `docs/anleitung-windows.md`, Dateizuordnung), ohne Befund. Offen: Linux auf einem echten Desktop, Tastatur, Screenreader, Referenzgerät.
+
+Stand 4. Dezember 2026: Der Auftraggeber hat die Version aus CI-Lauf 129 (Phase 15) unter Windows getestet: „Hat alles geklappt“. Eine ausführlichere Rückmeldung folgt; bis dahin ruht die Arbeit (nächster offener Punkt: der langsamere Kaltstart mit Tabs).
