@@ -597,8 +597,27 @@ describe('Media (Phase 8)', () => {
     expect(beside.length).toBeGreaterThanOrEqual(3);
     expect(beside.every((line) => line.left >= shown.image.right - 1)).toBe(true);
 
+    // Selected as a mouse selects it: the embedded driver's click is only a
+    // `click` event, the image selects itself on `mousedown`.
+    const select = async () => {
+      await browser.execute(
+        (element: HTMLElement) => {
+          element.scrollIntoView({ block: 'center' });
+          const rect = element.getBoundingClientRect();
+          const at = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
+          const target = document.elementFromPoint(at.clientX, at.clientY) ?? element;
+          for (const type of ['mousedown', 'mouseup', 'click']) {
+            target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...at }));
+          }
+        },
+        await figure.getElement(),
+      );
+      await browser.waitUntil(async () =>
+        (await figure.getAttribute('class')).includes('ProseMirror-selectednode'),
+      );
+    };
     // Right instead: the image to the right, the text to its left.
-    await figure.click();
+    await select();
     await runFromPalette('format.imageFloatRight');
     await browser.waitUntil(async () => (await figure.getAttribute('data-align')) === 'right');
     shown = await layout();
@@ -617,7 +636,7 @@ describe('Media (Phase 8)', () => {
       { timeout: 10_000, timeoutMsg: 'the flow to the right was not saved' },
     );
     // Back into the line, then undone.
-    await figure.click();
+    await select();
     await runFromPalette('format.imageInline');
     await browser.waitUntil(async () => (await figure.getAttribute('data-align')) === null);
     await browser.keys(['Control', 'z']);
