@@ -71,7 +71,8 @@ Keine bekannten.
 | Lauf | Ergebnis                                                                                                                                                                                                            | Inhalt                    |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | 130  | rot: `cargo deny` (`pin-project-lite` 0.2.17 inzwischen zurückgezogen); E2E Linux: eine Suche ohne den erwarteten Treffer (Suche unverändert, lokal und in Lauf 129 grün); alles andere grün, Windows komplett grün | Abschluss Phase 16        |
-| 131  | LAUF131                                                                                                                                                                                                             | `pin-project-lite` 0.2.19 |
+| 131  | rot: Lizenzliste nannte noch `pin-project-lite` 0.2.17; Prüfungen und E2E danach übersprungen. Audit, Installer, Installieren/Deinstallieren grün                                                                   | `pin-project-lite` 0.2.19 |
+| 132  | LAUF132                                                                                                                                                                                                             | Lizenzliste nachgezogen   |
 
 ## Nächster Schritt
 
