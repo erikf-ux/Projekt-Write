@@ -11,6 +11,11 @@ import { Simulation, type SimulationInput } from './simulation';
 
 export type ToSimulation =
   | { type: 'start'; generation: number; input: SimulationInput }
+  /**
+   * A drag begins: everything stops where it is, so only the dragged
+   * nodes move (Phase 16, ADR 0033).
+   */
+  | { type: 'hold' }
   /** A node held by the pointer at a place. */
   | { type: 'drag'; index: number; x: number; y: number }
   /** The pointer let go; `pin` keeps the node where it is. */
@@ -99,15 +104,23 @@ export function createDriver(emit: (message: FromSimulation) => void): Driver {
         return;
       }
       switch (message.type) {
+        case 'hold':
+          // Nothing else moves while a node is dragged (ADR 0033): the
+          // physics stops, the dragged nodes are placed by hand.
+          simulation.alpha = 0;
+          simulation.alphaTarget = 0;
+          if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          return;
         case 'drag':
           simulation.place(message.index, message.x, message.y, true);
-          simulation.alphaTarget = 0.3;
-          simulation.reheat(0.3);
-          break;
+          return;
         case 'release':
           simulation.setFixed(message.index, message.pin);
           simulation.alphaTarget = 0;
-          break;
+          return;
         case 'fix':
           simulation.setFixed(message.index, message.fixed);
           simulation.reheat(0.1);

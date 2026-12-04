@@ -4,6 +4,7 @@ import type { LanguageSetting } from "./LanguageSetting";
 import type { PrintSettings } from "./PrintSettings";
 import type { ReadingTimeSettings } from "./ReadingTimeSettings";
 import type { SidebarSettings } from "./SidebarSettings";
+import type { SurfaceSettings } from "./SurfaceSettings";
 
 /**
  * The interface settings the frontend reads and changes.
@@ -27,7 +28,16 @@ limitLineWidth: boolean,
  * Settings files without it (before Phase 15) get the default; their
  * `limitLineWidth` keeps its meaning, so `false` stays the full width.
  */
-lineWidth: number, readingTime: ReadingTimeSettings, 
+lineWidth: number, 
+/**
+ * The writing surface as a sheet with frame and colour (ADR 0035).
+ */
+surface: SurfaceSettings, 
+/**
+ * Strength of zooming with the mouse wheel and a touchpad pinch in the
+ * Mesh and the PDF view, 0.25 to 4 (ADR 0033).
+ */
+zoomSpeed: number, readingTime: ReadingTimeSettings, 
 /**
  * External files are saved automatically like library documents
  * (ADR 0015: optional, off by default).

@@ -26,6 +26,8 @@ const uiState: UiState = {
     sidebar: { visible: true, width: 260 },
     limitLineWidth: true,
     lineWidth: 90,
+    surface: { style: 'both', color: null },
+    zoomSpeed: 1,
     autosaveExternal: false,
     readingTime: { visible: false, wordsPerMinute: 200 },
     keybindings: {},

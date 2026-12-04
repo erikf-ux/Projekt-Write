@@ -6,16 +6,31 @@
  */
 import { ChevronLeft, ChevronRight, MoveHorizontal, ZoomIn, ZoomOut } from 'lucide-react';
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ask } from '@/components/prompt/promptStore';
 import { useT } from '@/i18n';
 import { useUi } from '@/modules/settings/uiStore';
 import { call } from '@/services/ipc';
+import { wheelFactor } from '@/modules/mesh/viewport';
 import { loadPdf, renderPdfThumbnail } from './pdf';
 import { useMedia } from './mediaStore';
 import './pdf.css';
 
 const ZOOM_STEPS = [0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+/** Limits of a free zoom by pinch or Ctrl + wheel. */
+const MIN_SCALE = 0.25;
+const MAX_SCALE = 4;
+/** After the last step of a pinch, the page is drawn at its new size. */
+const PINCH_REST_MS = 160;
+
+/** A pinch in progress: the page is scaled by CSS until it rests (ADR 0033). */
+interface Pinch {
+  factor: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** The pointer in the scroller (client coordinates) and the scroll there. */
+  clientX: number;
+  clientY: number;
+}
 
 interface PdfViewProps {
   mediaId: string;
@@ -87,6 +102,11 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
   const [links, setLinks] = useState<Link[]>([]);
   const [pageInput, setPageInput] = useState(String(requested ?? 1));
   const scroller = useRef<HTMLDivElement>(null);
+  const pageBox = useRef<HTMLDivElement>(null);
+  const pinch = useRef<Pinch | null>(null);
+  /** Where the pointer was when the zoom changed, to keep that point under it. */
+  const anchor = useRef<{ x: number; y: number; ratio: number } | null>(null);
+  const zoomSpeed = useUi((state) => state.state?.settings.zoomSpeed ?? 1);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textLayer = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -245,6 +265,86 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
     setPageInput(String(clamped));
     scroller.current?.scrollTo({ top: 0 });
   };
+  // Pinch and Ctrl + wheel zoom freely and smoothly (ADR 0033): the page
+  // follows the fingers by CSS, centred on the pointer, and is drawn anew
+  // at its size once the gesture rests. A native listener, not React's
+  // `onWheel`: only an active listener can keep the webview from zooming.
+  const current = useRef({ zoom, scale, zoomSpeed });
+  useEffect(() => {
+    current.current = { zoom, scale, zoomSpeed };
+  }, [zoom, scale, zoomSpeed]);
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) {
+      return;
+    }
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) {
+        return;
+      }
+      event.preventDefault();
+      const box = pageBox.current;
+      if (!box) {
+        return;
+      }
+      const base = current.current.zoom === 'width' ? current.current.scale : current.current.zoom;
+      let state = pinch.current;
+      if (!state) {
+        // The pointer on the page is the fixed point of the whole gesture.
+        const rect = box.getBoundingClientRect();
+        box.style.transformOrigin = `${String(event.clientX - rect.left)}px ${String(event.clientY - rect.top)}px`;
+        state = { factor: 1, timer: null, clientX: event.clientX, clientY: event.clientY };
+        pinch.current = state;
+      }
+      const wanted = base * state.factor * wheelFactor(event, current.current.zoomSpeed);
+      state.factor = Math.min(MAX_SCALE, Math.max(MIN_SCALE, wanted)) / base;
+      box.style.transform = `scale(${String(state.factor)})`;
+      if (state.timer !== null) {
+        clearTimeout(state.timer);
+      }
+      state.timer = setTimeout(() => {
+        const done = pinch.current;
+        pinch.current = null;
+        if (!done || done.factor === 1) {
+          box.style.transform = '';
+          return;
+        }
+        const rect = element.getBoundingClientRect();
+        anchor.current = {
+          x: done.clientX - rect.left,
+          y: done.clientY - rect.top,
+          ratio: done.factor,
+        };
+        setZoom(Math.min(MAX_SCALE, Math.max(MIN_SCALE, base * done.factor)));
+      }, PINCH_REST_MS);
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+      if (pinch.current?.timer) {
+        clearTimeout(pinch.current.timer);
+      }
+      pinch.current = null;
+    };
+  }, []);
+
+  // Drawn at the new size: the CSS scale goes, and the point under the
+  // pointer stays where it was.
+  useLayoutEffect(() => {
+    const box = pageBox.current;
+    const element = scroller.current;
+    const at = anchor.current;
+    if (!box || pinch.current) {
+      return;
+    }
+    box.style.transform = '';
+    if (element && at) {
+      anchor.current = null;
+      element.scrollLeft = (element.scrollLeft + at.x) * at.ratio - at.x;
+      element.scrollTop = (element.scrollTop + at.y) * at.ratio - at.y;
+    }
+  }, [size]);
+
   const zoomBy = (direction: 1 | -1) => {
     const current = zoom === 'width' ? scale : zoom;
     const next =
@@ -377,15 +477,10 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
             event.preventDefault();
           }
         }}
-        onWheel={(event) => {
-          if (event.ctrlKey) {
-            zoomBy(event.deltaY < 0 ? 1 : -1);
-            event.preventDefault();
-          }
-        }}
       >
         {!pdf ? <p className="text-ui text-muted">{t('pdf.loading')}</p> : null}
         <div
+          ref={pageBox}
           className="pw-pdf-page relative mx-auto bg-white shadow"
           style={
             {

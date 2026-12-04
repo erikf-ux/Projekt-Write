@@ -996,7 +996,7 @@
   "mesh.undo.connect": "Connection undone.",
   "mesh.undo.disconnect": "Connection restored.",
   "mesh.undo.move": "Move undone.",
-  "mesh.help": "Arrow keys choose the next node in that direction, Enter opens, F highlights the node with its neighbours, P pins or releases it, C connects, E chooses a line, Delete removes a connection, Escape clears focus and selection, plus and minus zoom, 0 shows everything, L arranges anew, Ctrl+Z undoes. The list of neighbours is beside the network.",
+  "mesh.help": "Arrow keys choose the next node in that direction, Enter opens, F highlights the node with its neighbours, P pins or releases it, C connects, E chooses a line, Delete removes a connection, Escape clears focus and selection, plus and minus zoom, 0 shows everything, L arranges anew, Ctrl+Z undoes. The list of neighbours is beside the network. With the mouse: dragging moves only the node (or all selected ones) and pins it, Ctrl + drag onto another node connects the two, dropping on a subnet assigns to it.",
   "command.mesh.open": "Open the Mesh",
   "activity.mesh": "Mesh",
   "mesh.failed": "That did not work in the Mesh.",

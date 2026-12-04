@@ -719,6 +719,8 @@ fn default_ui_settings() -> Value {
         "sidebar": { "visible": true, "width": 260 },
         "limitLineWidth": true,
         "lineWidth": 90,
+        "surface": { "style": "both", "color": null },
+        "zoomSpeed": 1.0,
         "readingTime": { "visible": false, "wordsPerMinute": 200 },
         "autosaveExternal": false,
         "keybindings": {},

@@ -996,7 +996,7 @@
   "mesh.undo.connect": "Verbindung zurückgenommen.",
   "mesh.undo.disconnect": "Verbindung wiederhergestellt.",
   "mesh.undo.move": "Verschieben zurückgenommen.",
-  "mesh.help": "Pfeiltasten wählen den nächsten Knoten in der Richtung, Enter öffnet, F hebt den Knoten mit seinen Nachbarn hervor, P fixiert oder löst ihn, C verbindet, E wählt eine Linie, Entf entfernt eine Verbindung, Escape hebt Fokus und Auswahl auf, Plus und Minus zoomen, 0 zeigt alles, L ordnet neu an, Strg+Z macht rückgängig. Die Liste der Nachbarn steht neben dem Netz.",
+  "mesh.help": "Pfeiltasten wählen den nächsten Knoten in der Richtung, Enter öffnet, F hebt den Knoten mit seinen Nachbarn hervor, P fixiert oder löst ihn, C verbindet, E wählt eine Linie, Entf entfernt eine Verbindung, Escape hebt Fokus und Auswahl auf, Plus und Minus zoomen, 0 zeigt alles, L ordnet neu an, Strg+Z macht rückgängig. Die Liste der Nachbarn steht neben dem Netz. Mit der Maus: Ziehen verschiebt nur den Knoten (oder alle ausgewählten) und fixiert ihn, Strg + Ziehen auf einen anderen Knoten verbindet die beiden, Ablegen auf einem Subnetz ordnet zu.",
   "command.mesh.open": "Mesh öffnen",
   "activity.mesh": "Mesh",
   "mesh.failed": "Das hat im Mesh nicht geklappt.",

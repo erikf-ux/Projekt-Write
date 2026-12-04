@@ -149,6 +149,45 @@ impl Default for LanguageCheckSettings {
     }
 }
 
+/// How the writing surface stands out from what is around it (ADR 0035).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SurfaceStyle {
+    /// No sheet: the writing surface has the colour of the window.
+    None,
+    /// A frame around the text.
+    Border,
+    /// A sheet of its own colour.
+    Background,
+    /// A sheet of its own colour with a frame.
+    Both,
+}
+
+/// The writing surface as a sheet (Phase 16, ADR 0035).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct SurfaceSettings {
+    pub style: SurfaceStyle,
+    /// The colour of the sheet (and of the frame) as `#rrggbb`; none: the
+    /// colours of the design. The text gets a colour that is readable on it.
+    pub color: Option<String>,
+}
+
+impl Default for SurfaceSettings {
+    fn default() -> Self {
+        Self {
+            style: SurfaceStyle::Both,
+            color: None,
+        }
+    }
+}
+
+/// Strength of zooming with the wheel and a pinch, 0.25 to 4 (ADR 0033).
+pub const MIN_ZOOM_SPEED: f64 = 0.25;
+pub const MAX_ZOOM_SPEED: f64 = 4.0;
+
 /// The interface settings the frontend reads and changes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -167,6 +206,11 @@ pub struct UiSettings {
     /// Settings files without it (before Phase 15) get the default; their
     /// `limitLineWidth` keeps its meaning, so `false` stays the full width.
     pub line_width: u32,
+    /// The writing surface as a sheet with frame and colour (ADR 0035).
+    pub surface: SurfaceSettings,
+    /// Strength of zooming with the mouse wheel and a touchpad pinch in the
+    /// Mesh and the PDF view, 0.25 to 4 (ADR 0033).
+    pub zoom_speed: f64,
     pub reading_time: ReadingTimeSettings,
     /// External files are saved automatically like library documents
     /// (ADR 0015: optional, off by default).
@@ -188,6 +232,8 @@ impl Default for UiSettings {
             sidebar: SidebarSettings::default(),
             limit_line_width: true,
             line_width: DEFAULT_LINE_WIDTH,
+            surface: SurfaceSettings::default(),
+            zoom_speed: 1.0,
             reading_time: ReadingTimeSettings::default(),
             autosave_external: false,
             keybindings: BTreeMap::new(),
@@ -205,6 +251,8 @@ const KEY_ZOOM: &str = "zoom";
 const KEY_SIDEBAR: &str = "sidebar";
 const KEY_LIMIT_LINE_WIDTH: &str = "limitLineWidth";
 const KEY_LINE_WIDTH: &str = "lineWidth";
+const KEY_SURFACE: &str = "surface";
+const KEY_ZOOM_SPEED: &str = "zoomSpeed";
 const KEY_READING_TIME: &str = "readingTime";
 const KEY_AUTOSAVE_EXTERNAL: &str = "autosaveExternal";
 const KEY_KEYBINDINGS: &str = "keybindings";
@@ -222,6 +270,10 @@ impl UiSettings {
             .map_err(|reason| CommandError::invalid_input("sidebar", reason))?;
         validate_line_width(self.line_width)
             .map_err(|reason| CommandError::invalid_input("lineWidth", reason))?;
+        validate_surface(&self.surface)
+            .map_err(|reason| CommandError::invalid_input("surface", reason))?;
+        validate_zoom_speed(self.zoom_speed)
+            .map_err(|reason| CommandError::invalid_input("zoomSpeed", reason))?;
         validate_reading_time(&self.reading_time)
             .map_err(|reason| CommandError::invalid_input("readingTime", reason))?;
         validate_keybindings(&self.keybindings)
@@ -251,6 +303,11 @@ impl UiSettings {
                 validate_line_width(*width)
             })
             .unwrap_or(defaults.line_width),
+            surface: take(object, KEY_SURFACE, validate_surface).unwrap_or(defaults.surface),
+            zoom_speed: take(object, KEY_ZOOM_SPEED, |speed: &f64| {
+                validate_zoom_speed(*speed)
+            })
+            .unwrap_or(defaults.zoom_speed),
             reading_time: take(object, KEY_READING_TIME, validate_reading_time)
                 .unwrap_or(defaults.reading_time),
             autosave_external: take(object, KEY_AUTOSAVE_EXTERNAL, |_| Ok(()))
@@ -377,6 +434,26 @@ fn validate_sidebar(sidebar: &SidebarSettings) -> Result<(), &'static str> {
         Ok(())
     } else {
         Err("width range")
+    }
+}
+
+fn validate_surface(surface: &SurfaceSettings) -> Result<(), &'static str> {
+    match &surface.color {
+        Some(color) if !is_hex_color(color) => Err("surface colour"),
+        _ => Ok(()),
+    }
+}
+
+/// `#rrggbb`, as an `<input type="color">` gives it.
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn validate_zoom_speed(speed: f64) -> Result<(), &'static str> {
+    if speed.is_finite() && (MIN_ZOOM_SPEED..=MAX_ZOOM_SPEED).contains(&speed) {
+        Ok(())
+    } else {
+        Err("zoom speed range")
     }
 }
 
@@ -687,6 +764,11 @@ mod tests {
             },
             limit_line_width: false,
             line_width: 120,
+            surface: SurfaceSettings {
+                style: SurfaceStyle::Background,
+                color: Some("#fdf6e3".to_owned()),
+            },
+            zoom_speed: 2.5,
             reading_time: ReadingTimeSettings {
                 visible: true,
                 words_per_minute: 250,
@@ -738,6 +820,90 @@ mod tests {
         let settings = UiSettings::take_from(&mut Map::new());
         assert!(settings.limit_line_width);
         assert_eq!(settings.line_width, 90);
+    }
+
+    #[test]
+    fn surface_and_zoom_speed_are_checked() {
+        for color in [None, Some("#ffffff".to_owned()), Some("#1A2b3C".to_owned())] {
+            let settings = UiSettings {
+                surface: SurfaceSettings {
+                    style: SurfaceStyle::Background,
+                    color,
+                },
+                ..UiSettings::default()
+            };
+            assert_eq!(settings.validate(), Ok(()));
+        }
+        for color in ["ffffff", "#fff", "#gggggg", "#ffffff0", "rot", "url(x)"] {
+            let settings = UiSettings {
+                surface: SurfaceSettings {
+                    style: SurfaceStyle::Both,
+                    color: Some(color.to_owned()),
+                },
+                ..UiSettings::default()
+            };
+            assert_eq!(
+                settings.validate().unwrap_err().details.unwrap()["field"],
+                "surface",
+                "{color}"
+            );
+        }
+        for speed in [MIN_ZOOM_SPEED, 1.0, 2.5, MAX_ZOOM_SPEED] {
+            let settings = UiSettings {
+                zoom_speed: speed,
+                ..UiSettings::default()
+            };
+            assert_eq!(settings.validate(), Ok(()), "{speed}");
+        }
+        for speed in [0.0, 0.2, 4.1, f64::NAN, f64::INFINITY] {
+            let settings = UiSettings {
+                zoom_speed: speed,
+                ..UiSettings::default()
+            };
+            assert_eq!(
+                settings.validate().unwrap_err().details.unwrap()["field"],
+                "zoomSpeed",
+                "{speed}"
+            );
+        }
+    }
+
+    #[test]
+    fn files_before_phase_16_get_the_sheet_and_the_zoom_speed() {
+        // A settings file of Phase 15: neither key; an invalid colour falls
+        // back to the default alone.
+        let mut object = json!({ "theme": "dark", "lineWidth": 120 })
+            .as_object()
+            .cloned()
+            .unwrap();
+        let settings = UiSettings::take_from(&mut object);
+        assert_eq!(settings.surface, SurfaceSettings::default());
+        assert_eq!(settings.surface.style, SurfaceStyle::Both);
+        assert!((settings.zoom_speed - 1.0).abs() < f64::EPSILON);
+        assert_eq!(settings.line_width, 120);
+
+        let mut object = json!({
+            "surface": { "style": "border", "color": "#336699" },
+            "zoomSpeed": 2.0
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let settings = UiSettings::take_from(&mut object);
+        assert_eq!(settings.surface.style, SurfaceStyle::Border);
+        assert_eq!(settings.surface.color.as_deref(), Some("#336699"));
+        assert!((settings.zoom_speed - 2.0).abs() < f64::EPSILON);
+
+        let mut object = json!({
+            "surface": { "style": "both", "color": "javascript:alert(1)" },
+            "zoomSpeed": 99
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        let settings = UiSettings::take_from(&mut object);
+        assert_eq!(settings.surface, SurfaceSettings::default());
+        assert!((settings.zoom_speed - 1.0).abs() < f64::EPSILON);
     }
 
     #[test]

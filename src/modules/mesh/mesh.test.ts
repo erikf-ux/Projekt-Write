@@ -201,33 +201,40 @@ describe('simulation', () => {
     expect(simulation.x.every((value) => Number.isFinite(value))).toBe(true);
   });
 
-  it('a drag holds the layout warm; letting go lets it settle, pinned or not', async () => {
+  it('a drag stops the physics: only the dragged node moves, and it stays pinned (ADR 0033)', async () => {
     const messages: FromSimulation[] = [];
     const driver = createDriver((message) => messages.push(message));
-    driver.handle({ type: 'start', generation: 4, input: { ...ring(20), alpha: 0 } });
-    // Started settled: the positions go out once, nothing runs.
-    expect(messages).toHaveLength(1);
-    expect(messages[0]?.settled).toBe(true);
-    driver.handle({ type: 'drag', index: 2, x: 300, y: 300 });
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    // A layout still settling: positions keep coming.
+    driver.handle({ type: 'start', generation: 4, input: { ...ring(3000), alpha: 1 } });
+    await wait(20);
+    expect(messages.length).toBeGreaterThan(0);
     expect(messages.at(-1)?.settled).toBe(false);
-    expect(messages.at(-1)?.x[2]).toBe(300);
+    // The drag begins: everything stops where it is.
+    driver.handle({ type: 'hold' });
+    await wait(20);
+    const held = messages.length;
+    driver.handle({ type: 'drag', index: 2, x: 300, y: 300 });
+    driver.handle({ type: 'drag', index: 2, x: 320, y: 310 });
     driver.handle({ type: 'release', index: 2, pin: true });
+    await wait(60);
+    // Nothing ran: no new positions, nothing warmed up by the drag.
+    expect(messages).toHaveLength(held);
+    // Only a later, explicit reheat runs the physics again; the pinned
+    // node stays where it was dropped.
+    driver.handle({ type: 'reheat', alpha: 0.05 });
     await new Promise<void>((resolve) => {
-      const wait = () => {
-        if (messages.at(-1)?.settled) {
+      const check = () => {
+        if (messages.length > held && messages.at(-1)?.settled) {
           resolve();
         } else {
-          setTimeout(wait, 10);
+          setTimeout(check, 10);
         }
       };
-      wait();
+      check();
     });
-    expect([messages.at(-1)?.x[2], messages.at(-1)?.y[2]]).toEqual([300, 300]);
+    expect([messages.at(-1)?.x[2], messages.at(-1)?.y[2]]).toEqual([320, 310]);
     expect(messages.every((message) => message.generation === 4)).toBe(true);
-    const count = messages.length;
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(messages).toHaveLength(count);
     driver.dispose();
   });
 
@@ -331,19 +338,31 @@ describe('zoom and pan', () => {
     expect(zoomAt(top, 2, 50, 50)).toEqual(top);
   });
 
-  it('a touchpad pinch (ctrlKey, small steps) follows the fingers', () => {
+  it('a touchpad pinch (ctrlKey, small steps) zooms three times the fingers (ADR 0033)', () => {
     // Chromium sends a pinch as wheel events with ctrlKey and deltaY of a
-    // few pixels, the scale of the gesture being exp(-deltaY / 100).
-    expect(wheelFactor(wheel(-10, true))).toBeCloseTo(Math.exp(0.1), 5);
-    // Five times what the same delta of a scroll does; a notch (100 px) zooms by about 20 %.
-    expect(Math.log(wheelFactor(wheel(-10, true)))).toBeCloseTo(5 * Math.log(wheelFactor(wheel(-10))), 5);
+    // few pixels, the scale of the gesture being exp(-deltaY / 100). Phase
+    // 15 followed that exactly, which was far too little on Windows.
+    expect(wheelFactor(wheel(-10, true))).toBeCloseTo(Math.exp(0.3), 5);
+    expect(Math.log(wheelFactor(wheel(-10, true)))).toBeCloseTo(3 * 0.1, 5);
+    // A two-finger scroll zooms too, at a fifth of a pinch (three times Phase 15).
+    expect(Math.log(wheelFactor(wheel(-10)))).toBeCloseTo(0.06, 5);
+    // A notch of a mouse wheel (100 px), with Ctrl too, zooms by about 22 %.
     expect(wheelFactor(wheel(-100))).toBeCloseTo(1.2214, 3);
+    expect(wheelFactor(wheel(-100, true))).toBeCloseTo(1.2214, 3);
     expect(wheelFactor(wheel(10, true))).toBeLessThan(1);
-    // Line mode (Firefox, some mice) and a huge step are tamed.
+    // Line mode (Firefox, some mice) counts as notches; a huge step is tamed.
     expect(wheelFactor(wheel(-3, false, 1))).toBeCloseTo(Math.exp(0.096));
-    expect(wheelFactor(wheel(-100000, true))).toBeCloseTo(Math.exp(0.7));
+    expect(wheelFactor(wheel(-100000, true))).toBeCloseTo(2);
+    expect(wheelFactor(wheel(100000, true))).toBeCloseTo(0.5);
     // A sideways scroll does not zoom.
     expect(wheelFactor({ deltaX: 40, deltaY: 0, deltaMode: 0, ctrlKey: false })).toBe(1);
+  });
+
+  it('the zoom strength of the settings scales every step', () => {
+    const once = Math.log(wheelFactor(wheel(-10, true)));
+    expect(Math.log(wheelFactor(wheel(-10, true), 2))).toBeCloseTo(2 * once, 5);
+    expect(Math.log(wheelFactor(wheel(-10, true), 0.25))).toBeCloseTo(0.25 * once, 5);
+    expect(Math.log(wheelFactor(wheel(-100), 2))).toBeCloseTo(0.4, 5);
   });
 
   it('a two-finger pinch keeps the points under the fingers', () => {

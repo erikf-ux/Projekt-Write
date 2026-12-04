@@ -6,8 +6,8 @@
  *
  * Wheel events: a mouse wheel and a two-finger scroll zoom; a touchpad
  * pinch arrives in Chromium (WebView2) and WebKit as a `wheel` event with
- * `ctrlKey` and small steps, and so does Ctrl + wheel. Both zoom around the
- * pointer. Every wheel event on the canvas is consumed, also at the zoom
+ * `ctrlKey` and small steps, and so does Ctrl + wheel. All zoom around the
+ * pointer, a pinch three times as strongly as the fingers (ADR 0033). Every wheel event on the canvas is consumed, also at the zoom
  * limits, so the webview never zooms the whole page (cause of the partial
  * pinch in Phase 11, ADR 0029).
  */
@@ -53,20 +53,45 @@ const LINE = 16;
 const PAGE = 400;
 
 /**
- * The zoom factor of one wheel event. Chromium turns a touchpad pinch
- * into `ctrlKey` wheel events whose scale is exp(-deltaY / 100), so a
- * pinch follows the fingers; React Flow took a tenth of that outside
- * macOS (ADR 0029). One notch of a mouse wheel (about 100 px) zooms by
- * about 20 %.
+ * A step this large (px) comes from a mouse wheel notch (about 100 px in
+ * Chromium and WebKit) or Ctrl + wheel; smaller steps come in quick
+ * succession from a touchpad.
  */
-export function wheelFactor(event: WheelLike): number {
+const NOTCH_PX = 50;
+
+/** Zoom per pixel of a touchpad pinch: three times the fingers (ADR 0033). */
+export const PINCH_RATE = 0.03;
+/** Zoom per pixel of a two-finger scroll on a touchpad. */
+export const SCROLL_RATE = 0.006;
+/** Zoom per pixel of a mouse wheel notch: about 22 % per notch. */
+export const NOTCH_RATE = 0.002;
+
+/** The strongest zoom of one event, whatever the device sends. */
+const MAX_STEP = Math.log(2);
+
+/**
+ * The zoom factor of one wheel event (ADR 0029, ADR 0033).
+ *
+ * - **Pinch:** Chromium (WebView2) and WebKit turn a touchpad pinch into
+ *   `wheel` events with `ctrlKey` and small steps. Their scale is
+ *   exp(-deltaY / 100); Phase 15 zoomed exactly that much, which felt far
+ *   too little on Windows. It is now three times the fingers.
+ * - **Two-finger scroll** (small steps without Ctrl) also zooms, as in
+ *   other graph views, three times as strongly as before. Windows reports
+ *   a pinch whose fingers move alike as such a scroll.
+ * - **Mouse wheel and Ctrl + mouse wheel:** about 22 % per notch.
+ *
+ * `speed` is the zoom strength of the settings (1 = as above).
+ */
+export function wheelFactor(event: WheelLike, speed = 1): number {
   const unit = event.deltaMode === 1 ? LINE : event.deltaMode === 2 ? PAGE : 1;
   // A sideways two-finger scroll without a vertical part does not zoom.
   const delta = event.deltaY * unit;
   const pinch = event.ctrlKey || event.metaKey === true;
-  const rate = pinch ? 0.01 : 0.002;
-  // At most a doubling per event, whatever the device sends.
-  return Math.exp(Math.max(-0.7, Math.min(0.7, -delta * rate)));
+  const notch = event.deltaMode !== 0 || Math.abs(delta) >= NOTCH_PX;
+  const rate = notch ? NOTCH_RATE : pinch ? PINCH_RATE : SCROLL_RATE;
+  const step = -delta * rate * Math.max(0.1, speed);
+  return Math.exp(Math.max(-MAX_STEP, Math.min(MAX_STEP, step)));
 }
 
 export interface Bounds {

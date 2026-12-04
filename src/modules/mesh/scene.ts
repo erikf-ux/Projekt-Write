@@ -42,7 +42,22 @@ const LINK_DISTANCE = { membership: 46, reference: 70, manual: 60, similarity: 6
 
 type Press =
   | { mode: 'none' }
-  | { mode: 'node'; index: number; sx: number; sy: number; alt: boolean; shift: boolean; moved: boolean }
+  | {
+      mode: 'node';
+      index: number;
+      sx: number;
+      sy: number;
+      /** Ctrl (Cmd), Alt or "Verbinden": a line to another node instead of a move. */
+      connect: boolean;
+      shift: boolean;
+      moved: boolean;
+      /** The nodes that move with it: the selection if it is part of it (ADR 0033). */
+      group: number[];
+      /** Their world places when the press began, as x0, y0, x1, y1, … */
+      starts: number[];
+      /** Their places now, the same way. */
+      places: number[];
+    }
   | { mode: 'pane'; sx: number; sy: number; view: View; moved: boolean }
   | { mode: 'pinch'; view: View; a: Touch; b: Touch; ids: [number, number] };
 
@@ -302,7 +317,9 @@ export class MeshScene {
     } else if (!sameNodes) {
       alpha = fresh > count / 2 ? 1 : 0.4;
     } else if (!sameLines) {
-      alpha = 0.3;
+      // A new connection or membership: the line appears between the nodes
+      // where they are; nothing moves on its own (ADR 0033).
+      alpha = 0;
     } else if (moved || pinsChanged) {
       alpha = 0.08;
     } else {
@@ -419,6 +436,13 @@ export class MeshScene {
     }
     this.x = message.x;
     this.y = message.y;
+    const press = this.press;
+    if (press.mode === 'node' && press.moved && !press.connect) {
+      // A slice computed before the drag stopped the physics: the dragged
+      // nodes stay at the pointer.
+      this.keepDragged(press);
+      return;
+    }
     this.alpha = message.alpha;
     this.gridDirty = true;
     const now = performance.now();
@@ -616,6 +640,12 @@ export class MeshScene {
     }
     const s = toScreen(this.view, this.x[index] ?? 0, this.y[index] ?? 0);
     return { ...s, r: Math.max((this.network?.radius[index] ?? 5) * this.view.k, 1.6) };
+  }
+
+  /** The colour a node is drawn in (its primary subnet's), if any. */
+  colorOf(id: string): string | null {
+    const index = this.network?.index.get(id);
+    return index === undefined ? null : (this.colors[index] ?? null);
   }
 
   // --- Drawing ---------------------------------------------------------
@@ -977,15 +1007,18 @@ export class MeshScene {
       });
     };
     const canvas = this.canvas;
-    // Never passive: every wheel on the canvas is ours, also at the zoom
-    // limits, so the webview does not zoom the page (ADR 0029).
+    // Never passive: every wheel on the Mesh is ours, also at the zoom
+    // limits, so the webview does not zoom the page (ADR 0029). Heard on
+    // the whole surface: a pinch over the minimap or the zoom buttons
+    // zooms the network too, at the pointer (ADR 0033).
     on(
-      canvas,
+      canvas.parentElement ?? canvas,
       'wheel',
       (event) => {
         event.preventDefault();
         const p = this.point(event);
-        this.setView(zoomAt(this.view, wheelFactor(event), p.x, p.y), true, true);
+        const factor = wheelFactor(event, this.props().zoomSpeed ?? 1);
+        this.setView(zoomAt(this.view, factor, p.x, p.y), true, true);
       },
       { passive: false },
     );
@@ -1077,12 +1110,11 @@ export class MeshScene {
   }
 
   private cancelPress(): void {
-    if (this.press.mode === 'node' && this.press.moved && !this.press.alt) {
-      this.client.post({
-        type: 'release',
-        index: this.press.index,
-        pin: this.pinned[this.press.index] === 1,
-      });
+    const press = this.press;
+    if (press.mode === 'node' && press.moved && !press.connect) {
+      for (const index of press.group) {
+        this.client.post({ type: 'release', index, pin: this.pinned[index] === 1 });
+      }
     }
     this.press = { mode: 'none' };
     this.connectTo = null;
@@ -1121,14 +1153,19 @@ export class MeshScene {
     }
     const index = this.nodeAtScreen(p.x, p.y);
     if (index !== null) {
+      const group = this.dragGroup(index);
       this.press = {
         mode: 'node',
         index,
         sx: p.x,
         sy: p.y,
-        alt: event.altKey || this.props().connectFrom !== null,
+        // Ctrl + drag connects (Phase 16); Cmd on macOS, Alt as before.
+        connect: event.ctrlKey || event.metaKey || event.altKey || this.props().connectFrom !== null,
         shift: event.shiftKey,
         moved: false,
+        group,
+        starts: group.flatMap((i) => [this.x[i] ?? 0, this.y[i] ?? 0]),
+        places: group.flatMap((i) => [this.x[i] ?? 0, this.y[i] ?? 0]),
       };
     } else {
       this.press = { mode: 'pane', sx: p.x, sy: p.y, view: this.view, moved: false };
@@ -1167,21 +1204,24 @@ export class MeshScene {
         if (!press.moved && Math.hypot(p.x - press.sx, p.y - press.sy) < DRAG_FROM_PX) {
           return;
         }
-        press.moved = true;
-        if (press.alt) {
-          // Alt + drag (or connecting): a line to the pointer.
+        if (press.connect) {
+          press.moved = true;
+          // Ctrl + drag (or connecting): a line to the pointer.
           this.connectTo = { sx: p.x, sy: p.y };
           this.setHovered(this.nodeAtScreen(p.x, p.y, press.index));
           this.invalidate();
           return;
         }
-        const world = toWorld(this.view, p.x, p.y);
-        this.x[press.index] = world.x;
-        this.y[press.index] = world.y;
-        this.gridDirty = true;
-        this.client.post({ type: 'drag', index: press.index, x: world.x, y: world.y });
-        this.settled = false;
-        this.markSettled();
+        if (!press.moved) {
+          // Only what is dragged moves: the physics stops here (ADR 0033).
+          press.moved = true;
+          this.client.post({ type: 'hold' });
+          this.alpha = 0;
+          this.settled = true;
+          this.markSettled();
+        }
+        this.placeGroup(press, p.x, p.y);
+        this.setHovered(this.dropTarget(press, p.x, p.y));
         this.invalidate();
         return;
       }
@@ -1240,7 +1280,7 @@ export class MeshScene {
       }
       return;
     }
-    if (press.alt) {
+    if (press.connect) {
       this.connectTo = null;
       const target = this.nodeAtScreen(p.x, p.y, press.index);
       const other = target === null ? undefined : network.nodes[target];
@@ -1250,32 +1290,140 @@ export class MeshScene {
       this.invalidate();
       return;
     }
-    // A drag: dropped on a subnet, an element is assigned to it; else the
-    // node stays where it was put (pinned).
-    const target = this.nodeAtScreen(p.x, p.y, press.index);
+    this.setHovered(this.nodeAtScreen(p.x, p.y));
+    // Dropped on a subnet: the elements are assigned to it, it becomes
+    // their primary subnet and its colour theirs at once (ADR 0033).
+    const target = this.dropTarget(press, p.x, p.y);
     const subnet = target === null ? undefined : network.nodes[target];
-    if (subnet?.kind === 'subnet' && node.kind !== 'subnet' && !node.subnetIds.includes(subnet.id)) {
-      this.client.post({ type: 'release', index: press.index, pin: this.pinned[press.index] === 1 });
-      props.onDropOnSubnet(node.id, subnet.id);
-      return;
+    if (subnet?.kind === 'subnet' && target !== null) {
+      const elements = press.group.filter((index) => network.nodes[index]?.kind !== 'subnet');
+      this.besideSubnet(elements, target);
+      for (const index of elements) {
+        const element = network.nodes[index];
+        if (element) {
+          this.colors[index] = this.colors[target] ?? this.colors[index] ?? '';
+          props.onDropOnSubnet(element.id, subnet.id);
+        }
+      }
     }
-    this.pinned[press.index] = 1;
-    this.client.post({ type: 'release', index: press.index, pin: true });
-    const moved = [
-      {
-        nodeId: node.id,
-        x: tenth(this.x[press.index] ?? 0),
-        y: tenth(this.y[press.index] ?? 0),
+    // The moved nodes stay where they were put (pinned); nothing else moves.
+    const moved: MeshPosition[] = [];
+    const before: MeshPosition[] = [];
+    for (const index of press.group) {
+      const element = network.nodes[index];
+      if (!element) {
+        continue;
+      }
+      this.pinned[index] = 1;
+      this.client.post({ type: 'release', index, pin: true });
+      moved.push({
+        nodeId: element.id,
+        x: tenth(this.x[index] ?? 0),
+        y: tenth(this.y[index] ?? 0),
         pinned: true,
-      },
-    ];
+      });
+      if (element.x !== null && element.y !== null) {
+        before.push({ nodeId: element.id, x: element.x, y: element.y, pinned: element.pinned });
+      }
+    }
     this.remember(moved);
-    props.onMoved(
-      moved,
-      node.x === null || node.y === null
-        ? []
-        : [{ nodeId: node.id, x: node.x, y: node.y, pinned: node.pinned }],
-    );
+    props.onMoved(moved, before);
+    this.emphasisDirty = true;
+    this.invalidate();
+  }
+
+  /**
+   * The nodes a drag of `index` moves: the selection if `index` is part of
+   * it, else `index` alone (ADR 0033).
+   */
+  private dragGroup(index: number): number[] {
+    const network = this.network;
+    const node = network?.nodes[index];
+    if (!network || !node) {
+      return [index];
+    }
+    const selected = this.props().selected;
+    if (selected.length < 2 || !selected.includes(node.id)) {
+      return [index];
+    }
+    const group = selected.map((id) => network.index.get(id)).filter((i): i is number => i !== undefined);
+    return group.includes(index) ? group : [index];
+  }
+
+  /** The dragged nodes where the pointer has them (see `placeGroup`). */
+  private keepDragged(press: Extract<Press, { mode: 'node' }>): void {
+    press.group.forEach((index, n) => {
+      const x = press.places[2 * n];
+      const y = press.places[2 * n + 1];
+      if (x !== undefined && y !== undefined) {
+        this.x[index] = x;
+        this.y[index] = y;
+      }
+    });
+    this.gridDirty = true;
+    this.invalidate();
+  }
+
+  /** Moves the dragged nodes with the pointer, keeping their distances. */
+  private placeGroup(press: Extract<Press, { mode: 'node' }>, sx: number, sy: number): void {
+    const from = toWorld(this.view, press.sx, press.sy);
+    const to = toWorld(this.view, sx, sy);
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    press.group.forEach((index, n) => {
+      const x = (press.starts[2 * n] ?? 0) + dx;
+      const y = (press.starts[2 * n + 1] ?? 0) + dy;
+      this.x[index] = x;
+      this.y[index] = y;
+      press.places[2 * n] = x;
+      press.places[2 * n + 1] = y;
+      this.client.post({ type: 'drag', index, x, y });
+    });
+    this.gridDirty = true;
+  }
+
+  /** The subnet under the pointer that the dragged elements would join. */
+  private dropTarget(press: Extract<Press, { mode: 'node' }>, sx: number, sy: number): number | null {
+    const network = this.network;
+    if (!network) {
+      return null;
+    }
+    const target = this.nodeAtScreen(sx, sy, press.index);
+    if (target === null || press.group.includes(target) || network.nodes[target]?.kind !== 'subnet') {
+      return null;
+    }
+    const subnetId = network.nodes[target].id;
+    // Something to do: an element whose primary subnet is another one.
+    const joins = press.group.some((index) => {
+      const element = network.nodes[index];
+      return element !== undefined && element.kind !== 'subnet' && element.subnetIds[0] !== subnetId;
+    });
+    return joins ? target : null;
+  }
+
+  /** Puts elements dropped on a subnet beside it, not on top of it. */
+  private besideSubnet(elements: number[], subnet: number): void {
+    const cx = this.x[subnet] ?? 0;
+    const cy = this.y[subnet] ?? 0;
+    const distance = LINK_DISTANCE.membership;
+    elements.forEach((index, n) => {
+      let dx = (this.x[index] ?? 0) - cx;
+      let dy = (this.y[index] ?? 0) - cy;
+      let length = Math.hypot(dx, dy);
+      if (length < 1) {
+        // Right on top: around the subnet, one after the other.
+        const angle = (n * 2 * Math.PI) / Math.max(1, elements.length) + Math.PI / 4;
+        dx = Math.cos(angle);
+        dy = Math.sin(angle);
+        length = 1;
+      }
+      if (length < distance) {
+        this.x[index] = cx + (dx / length) * distance;
+        this.y[index] = cy + (dy / length) * distance;
+        this.client.post({ type: 'drag', index, x: this.x[index], y: this.y[index] });
+      }
+    });
+    this.gridDirty = true;
   }
 
   /** An element from the Explorer dropped at a client point. */

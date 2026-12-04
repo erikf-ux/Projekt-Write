@@ -37,6 +37,8 @@ export interface MeshCanvasControl {
 }
 
 export interface MeshRendererProps {
+  /** Zoom strength of wheel and pinch from the settings (1 = default, ADR 0033). */
+  zoomSpeed?: number;
   graph: MeshGraph;
   /** The graph by index, with lines and neighbours (network.ts). */
   network: Network;

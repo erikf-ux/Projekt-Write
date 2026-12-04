@@ -30,6 +30,7 @@ import { MESH_RENDERER, type MeshCanvasControl } from './renderer';
 import { nearest } from './spatial';
 import { SuggestionsPanel } from './SuggestionsPanel';
 import { useSuggestions } from './suggestionStore';
+import { useUi } from '@/modules/settings/uiStore';
 
 /** Neighbours listed in the panel at most. */
 const NEIGHBOURS_SHOWN = 50;
@@ -80,6 +81,7 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
   const network = useMemo(() => (graph ? buildNetwork(graph, filter) : null), [graph, filter]);
 
   const titleOf = useCallback((node: MeshNode) => node.title || t('document.untitled'), [t]);
+  const zoomSpeed = useUi((state) => state.state?.settings.zoomSpeed ?? 1);
 
   const byId = useCallback(
     (id: string | null | undefined): MeshNode | undefined => {
@@ -715,6 +717,7 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
                 memberships={memberships}
                 connectFrom={connectFrom}
                 restore={mesh.restore}
+                zoomSpeed={zoomSpeed}
                 titleOf={titleOf}
                 onSelect={(ids) => {
                   mesh.select(ids);
@@ -726,10 +729,17 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
                 onSettled={(positions) => void mesh.saveLayout(positions)}
                 onConnect={connect}
                 onDropOnSubnet={(elementId, subnetId) => {
-                  void useStructure
-                    .getState()
-                    .assign(elementId, subnetId)
-                    .then(() => useMesh.getState().load());
+                  // Dropped on a subnet: a member of it, and it is the primary
+                  // subnet, so the colour is that of the subnet (ADR 0033).
+                  void (async () => {
+                    const structure = useStructure.getState();
+                    const member = byId(elementId)?.subnetIds.includes(subnetId) === true;
+                    const failed = member ? null : await structure.assign(elementId, subnetId);
+                    if (failed === null) {
+                      await structure.setPrimary(elementId, subnetId);
+                    }
+                    await useMesh.getState().load();
+                  })();
                 }}
                 onDropElement={(elementId) => {
                   if (network.index.has(elementId)) {
