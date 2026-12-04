@@ -149,11 +149,14 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
   let nord = '';
   let sued = '';
   let ost = '';
+  let harbour = '';
 
   before(async () => {
     await pinMainWindow();
     const created = await invoke<{ subjectId: string }>('subnet_create', { name: 'Küste' });
     subnet = created.subjectId;
+    // A second subnet to drop on (Phase 16), there from the start.
+    harbour = (await invoke<{ subjectId: string }>('subnet_create', { name: 'Hafen' })).subjectId;
     for (const [title, set] of [
       ['Leuchtturm Nord', (id: string) => (nord = id)],
       ['Leuchtturm Süd', (id: string) => (sued = id)],
@@ -390,11 +393,7 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
   });
 
   it('drops a document on another subnet: it becomes its primary subnet', async () => {
-    const other = await invoke<{ subjectId: string }>('subnet_create', { name: 'Hafen' });
-    await settled();
-    await browser.waitUntil(async () => (await network()).nodes.some((node) => node.id === other.subjectId), {
-      timeoutMsg: 'the new subnet is not in the network',
-    });
+    const other = { subjectId: harbour };
     await settled();
     // Everything in view (an earlier test zoomed in), and the new subnet's
     // place stored, so its place on screen is known.

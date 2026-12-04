@@ -151,6 +151,23 @@ async function insertLink(address: string): Promise<void> {
   await $('[data-testid="link-dialog"]').waitForExist({ reverse: true });
 }
 
+/**
+ * Chooses the style of the sheet. The WebDriver of WebKitGTK changes a
+ * select without the change event React listens to, so the value is set
+ * the way the user's choice sets it.
+ */
+async function chooseSurfaceStyle(value: string): Promise<void> {
+  await browser.execute((style: string) => {
+    const select = document.querySelector<HTMLSelectElement>('[data-testid="surface-style"]');
+    if (select) {
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(select, style);
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, value);
+}
+
 /** Width of the text column: the writing surface without its padding. */
 async function textWidth(): Promise<number> {
   return browser.execute((surface: string) => {
@@ -454,13 +471,13 @@ describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => 
       { timeoutMsg: 'the colour was not saved' },
     );
     // Only a frame, then not at all.
-    await $('[data-testid="surface-style"]').selectByAttribute('value', 'border');
+    await chooseSurfaceStyle('border');
     await browser.waitUntil(async () => (await sheet())?.mode === 'border');
-    await $('[data-testid="surface-style"]').selectByAttribute('value', 'none');
+    await chooseSurfaceStyle('none');
     await browser.waitUntil(async () => (await sheet())?.border === '0px');
     expect(await ariaProblems('[data-testid="settings-general"]')).toEqual([]);
     // Back to the default for the later tests.
-    await $('[data-testid="surface-style"]').selectByAttribute('value', 'both');
+    await chooseSurfaceStyle('both');
     await $('[data-testid="surface-color-reset"]').click();
     await browser.waitUntil(
       () => {

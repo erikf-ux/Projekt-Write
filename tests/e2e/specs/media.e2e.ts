@@ -576,8 +576,13 @@ describe('Media (Phase 8)', () => {
         const lines = [...(surface?.querySelectorAll('p') ?? [])]
           .filter((p) => p.textContent.startsWith('Zeile'))
           .map((p) => {
+            // The text only: the paragraph with the image holds the picture too.
+            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            const text = walker.nextNode();
             const range = document.createRange();
-            range.selectNodeContents(p);
+            if (text) {
+              range.selectNodeContents(text);
+            }
             const rect = range.getClientRects()[0];
             return { left: rect?.left ?? 0, right: rect?.right ?? 0, top: rect?.top ?? 0 };
           });
