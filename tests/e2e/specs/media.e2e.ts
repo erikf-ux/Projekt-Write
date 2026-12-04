@@ -613,7 +613,7 @@ describe('Media (Phase 8)', () => {
         await figure.getElement(),
       );
       await browser.waitUntil(async () =>
-        (await figure.getAttribute('class')).includes('ProseMirror-selectednode'),
+        ((await figure.getAttribute('class')) ?? '').includes('ProseMirror-selectednode'),
       );
     };
     // Right instead: the image to the right, the text to its left.

@@ -19,12 +19,12 @@ Stand: 4. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 ## Welche Tests wurden durchgeführt?
 
-| Art                  | Anzahl                                   | Ergebnis      |
-| -------------------- | ---------------------------------------- | ------------- |
-| Vitest               | VITEST_ANZAHL                            | bestanden     |
-| Rust                 | alle; rustfmt, Clippy mit und ohne `e2e` | bestanden     |
-| E2E (WebdriverIO)    | 24 Spec-Dateien                          | E2E_ERGEBNIS  |
-| Netzwerktest (Linux) | ganze E2E-Suite unter `bpftrace`         | NETZ_ERGEBNIS |
+| Art                  | Anzahl                                   | Ergebnis                                     |
+| -------------------- | ---------------------------------------- | -------------------------------------------- |
+| Vitest               | 920 in 63 Dateien                        | bestanden                                    |
+| Rust                 | alle; rustfmt, Clippy mit und ohne `e2e` | bestanden                                    |
+| E2E (WebdriverIO)    | 24 Spec-Dateien                          | bestanden                                    |
+| Netzwerktest (Linux) | ganze E2E-Suite unter `bpftrace`         | bestanden (7 App-Starts, nur lokale Sockets) |
 
 **Neue Tests, unter anderem:**
 
