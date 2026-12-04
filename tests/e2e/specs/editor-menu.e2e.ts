@@ -151,11 +151,24 @@ async function insertLink(address: string): Promise<void> {
   await $('[data-testid="link-dialog"]').waitForExist({ reverse: true });
 }
 
-async function surfacePadding(): Promise<number> {
+/** Width of the text column: the writing surface without its padding. */
+async function textWidth(): Promise<number> {
   return browser.execute((surface: string) => {
     const editor = document.querySelector<HTMLElement>(surface);
-    return editor ? Number.parseFloat(getComputedStyle(editor).paddingLeft) : -1;
+    if (!editor) {
+      return -1;
+    }
+    const style = getComputedStyle(editor);
+    return editor.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
   }, SURFACE);
+}
+
+/** Width of the editor host, the area the writing surface lies in. */
+async function hostWidth(): Promise<number> {
+  return browser.execute(
+    (surface: string) => document.querySelector(surface)?.closest('[data-surface]')?.clientWidth ?? -1,
+    SURFACE,
+  );
 }
 
 describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => {
@@ -355,21 +368,21 @@ describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => 
 
   it('changes the line width in the settings with a live preview, and to the full width', async () => {
     await showTab(target);
-    const start = await surfacePadding();
+    const start = await textWidth();
     expect(readSettings()['lineWidth'] ?? 90).toBe(90);
     await openSettings('general');
     const field = $('[data-testid="line-width"]');
     await field.setValue('60');
-    await browser.waitUntil(async () => (await surfacePadding()) > start + 20, {
+    await browser.waitUntil(async () => (await textWidth()) < start - 40, {
       timeoutMsg: 'the writing surface did not get narrower',
     });
     await browser.keys('Enter');
     await browser.waitUntil(() => readSettings()['lineWidth'] === 60, {
       timeoutMsg: 'the width was not saved',
     });
-    // Full width: only the edge of 1.5rem.
+    // Full width: the sheet (Phase 16) all across, but for its edges.
     await $('[data-testid="limit-line-width"]').click();
-    await browser.waitUntil(async () => Math.abs((await surfacePadding()) - 24) < 1, {
+    await browser.waitUntil(async () => (await textWidth()) > (await hostWidth()) - 140, {
       timeoutMsg: 'the full width was not applied',
     });
     expect(await ariaProblems('[data-testid="settings-general"]')).toEqual([]);
@@ -384,9 +397,81 @@ describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => 
     await browser.keys('Enter');
     await browser.waitUntil(() => readSettings()['lineWidth'] === 90);
     await closeSettings();
-    await browser.waitUntil(async () => Math.abs((await surfacePadding()) - start) < 1, {
+    await browser.waitUntil(async () => Math.abs((await textWidth()) - start) < 1, {
       timeoutMsg: 'the width did not come back',
     });
+  });
+
+  it('shows the writing area as a sheet whose colour can be chosen and stays readable (Phase 16)', async () => {
+    await showTab(target);
+    const sheet = async () =>
+      browser.execute((surface: string) => {
+        const editor = document.querySelector<HTMLElement>(surface);
+        const host = editor?.closest<HTMLElement>('[data-surface]');
+        if (!editor || !host) {
+          return null;
+        }
+        const style = getComputedStyle(editor);
+        return {
+          mode: host.getAttribute('data-surface'),
+          background: style.backgroundColor,
+          around: getComputedStyle(host).backgroundColor,
+          border: style.borderTopWidth,
+          color: style.color,
+        };
+      }, SURFACE);
+    // By default a sheet with a frame, set off from what is around it.
+    let shown = await sheet();
+    expect(shown?.mode).toBe('both');
+    expect(shown?.border).toBe('1px');
+    expect(shown?.background).not.toBe(shown?.around);
+
+    // A dark blue of one's own: the text turns white to stay readable.
+    await openSettings('general');
+    await $('[data-testid="surface-color"]').waitForDisplayed();
+    await browser.execute(() => {
+      const input = document.querySelector<HTMLInputElement>('[data-testid="surface-color"]');
+      if (input) {
+        // React watches the property on the element: the prototype's setter
+        // changes the value the way the colour picker does.
+        // eslint-disable-next-line @typescript-eslint/unbound-method
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, '#1a3a6b');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+    await browser.waitUntil(async () => (await sheet())?.background === 'rgb(26, 58, 107)', {
+      timeoutMsg: 'the sheet did not take the colour',
+    });
+    expect((await sheet())?.color).toBe('rgb(255, 255, 255)');
+    await $('[data-testid="surface-readable"]').waitForDisplayed();
+    await browser.waitUntil(
+      () => {
+        const surface = readSettings()['surface'] as { color?: string } | undefined;
+        return surface?.color === '#1a3a6b';
+      },
+      { timeoutMsg: 'the colour was not saved' },
+    );
+    // Only a frame, then not at all.
+    await $('[data-testid="surface-style"]').selectByAttribute('value', 'border');
+    await browser.waitUntil(async () => (await sheet())?.mode === 'border');
+    await $('[data-testid="surface-style"]').selectByAttribute('value', 'none');
+    await browser.waitUntil(async () => (await sheet())?.border === '0px');
+    expect(await ariaProblems('[data-testid="settings-general"]')).toEqual([]);
+    // Back to the default for the later tests.
+    await $('[data-testid="surface-style"]').selectByAttribute('value', 'both');
+    await $('[data-testid="surface-color-reset"]').click();
+    await browser.waitUntil(
+      () => {
+        const surface = readSettings()['surface'] as { style?: string; color?: string | null } | undefined;
+        return surface?.style === 'both' && surface.color === null;
+      },
+      { timeoutMsg: 'the default was not restored' },
+    );
+    await closeSettings();
+    shown = await sheet();
+    expect(shown?.color).not.toBe('rgb(255, 255, 255)');
   });
 
   it('lists every existing tag as soon as the tag field opens, and takes one by keyboard', async () => {

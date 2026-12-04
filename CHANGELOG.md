@@ -4,6 +4,22 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 16 – Verbesserungen nach dem Test von Phase 15
+
+#### Hinzugefügt
+
+- Textumfluss um Bilder: Ein Bild steht links oder rechts, der Text läuft daneben über die ganze Bildhöhe weiter. Neue Bilder fließen links; „Bild links, Text rechts daneben“, „Bild rechts, Text links daneben“ und „Bild in der Zeile“ im Kontextmenü, in der Befehlspalette und im Dialog „Bild bearbeiten“. In Markdown `<img … align="left">`, `.pwrite` Formatversion 4.
+- Die Schreibfläche als Blatt: eigene Farbe mit Umrandung (Standard), nur eigene Farbe, nur Umrandung oder wie bisher; die Farbe ist frei wählbar und bleibt gespeichert, der Text bleibt auf jeder Farbe lesbar (Einstellungen › Allgemein).
+- Mesh: Verbinden mit `Strg` + Ziehen von einer Datei auf eine andere; „Verbinden“ in der Seitenleiste bleibt.
+- Zoomstärke von Mausrad und Touchpad einstellbar (Mesh und PDF-Ansicht).
+
+#### Geändert
+
+- Mesh: Beim Ziehen bewegen sich nur die gezogene Datei oder alle ausgewählten; nichts anderes rückt nach. Neue Verbindungen und Zuordnungen erscheinen, ohne dass sich das Netz bewegt.
+- Mesh: Abgelegt auf einem Subnetz wird es das primäre Subnetz der Datei, ihre Farbe ändert sich sofort.
+- Zusammenziehen mit zwei Fingern zoomt dreimal so stark wie die Finger, Wischen mit zwei Fingern dreimal so stark wie bisher, auch über Minikarte und Zoomknöpfen, immer um den Zeiger.
+- PDF-Ansicht: Zusammenziehen und `Strg` + Mausrad zoomen stufenlos und flüssig um den Zeiger statt in Sprüngen.
+
 ### Phase 15 – Nachbesserungen aus dem ersten Test
 
 #### Hinzugefügt

@@ -16,6 +16,8 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 15 – Nachbesserungen aus dem ersten Test** (Plan `docs/plan-phase-15.md`): freigegeben nach dem Test des Auftraggebers unter Windows (23. November 2026). Umgesetzt mit vier parallelen Agenten: Mesh als ein Netz mit Physik (ADR 0029), Kopf- und Fußzeilen mit Druckvorlagen (ADR 0030), Bildgröße und PDF-Seiten im Dokument (ADR 0031), Kontextmenü, Links in neuem Tab, Zeilenbreite und Tags (ADR 0032). Abgeschlossen, CI-Lauf 129 grün (128 rot: Dateinamen unter Windows, `cargo audit`); Bericht in `docs/bericht-phase-15.md`.
 
+**Phase 16 – Verbesserungen nach dem Test von Phase 15** (Plan `docs/plan-phase-16.md`): freigegeben am 4. Dezember 2026. Ohne parallele Agenten umgesetzt: Mesh-Ziehen ohne Physik, Ablegen auf Subnetz macht es primär, `Strg` + Ziehen verbindet, Zwei-Finger-Zoom stärker und einstellbar (ADR 0033); Textumfluss um Bilder, `.pwrite` Version 4 (ADR 0034); Schreibfläche als Blatt mit wählbarer Farbe (ADR 0035). Prüfung und CI laufen.
+
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
 Entscheidungen: ADR 0021 (Export, Drucken, Backup, Wiederherstellung Stufe 5), ADR 0022 (Mesh), ADR 0023 (Prüfwerk `spellbook`), ADR 0024 (Wörterbücher), ADR 0025 (Sprachprüfung), ADR 0026 (LanguageTool über eine vorhandene Installation), ADR 0027 (Erweiterungen: Register, kein fremder Code, Einstellungen übertragen), ADR 0028 (Lizenz, unsigniert, keine Updates, Windows und Linux), ADR 0029 (Mesh als ein Netz mit Physik), ADR 0030 (Kopf- und Fußzeilen, Druckvorlagen), ADR 0031 (Bildgröße, PDF-Verweise und -Seiten), ADR 0032 (Kontextmenü, Links, Zeilenbreite, Tags).
