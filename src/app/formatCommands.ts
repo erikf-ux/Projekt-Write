@@ -12,6 +12,7 @@ import { useLinkDialog } from '@/modules/editor/LinkDialog';
 import { useMediaPicker } from '@/modules/editor/MediaPicker';
 import { selectedPdfReference, usePdfReferenceDialog } from '@/modules/editor/PdfReferenceDialog';
 import { getSession } from '@/modules/editor/session';
+import { imageAlignAt, setImageAlign, type ImageAlign } from '@/modules/editor/schema/image';
 import { useLibrary } from '@/modules/library/libraryStore';
 
 const libraryOpen = () => useLibrary.getState().status?.state === 'open';
@@ -44,6 +45,39 @@ function format(
       const editor = richEditor();
       if (editor) {
         apply(editor);
+      }
+    },
+  };
+}
+
+/** The selected image of the active tab and its editor, if it can be edited. */
+function selectedImageHere(): { editor: Editor; position: number } | null {
+  const tab = useWorkspace.getState().active;
+  const editor = richEditor();
+  const position = tab && editor ? selectedImage(tab) : null;
+  return editor && position !== null ? { editor, position } : null;
+}
+
+/** Floats the selected image (`left`, `right`) or puts it into the line. */
+function imageFlow(
+  id: CommandId,
+  titleKey: CommandDefinition['titleKey'],
+  align: ImageAlign | null,
+): CommandDefinition {
+  return {
+    id,
+    category: 'edit',
+    titleKey,
+    contextMenu: 'object',
+    isAvailable: () => {
+      const image = selectedImageHere();
+      return image !== null && imageAlignAt(image.editor.view, image.position) !== align;
+    },
+    run: () => {
+      const image = selectedImageHere();
+      if (image) {
+        setImageAlign(image.editor.view, image.position, align);
+        image.editor.view.focus();
       }
     },
   };
@@ -137,11 +171,16 @@ export function createFormatCommands(): CommandDefinition[] {
         }
       },
     },
+    // Text flow around a selected image (Phase 16, ADR 0034).
+    imageFlow('format.imageFloatLeft', 'command.format.imageFloatLeft', 'left'),
+    imageFlow('format.imageFloatRight', 'command.format.imageFloatRight', 'right'),
+    imageFlow('format.imageInline', 'command.format.imageInline', null),
     // PDF references (ADR 0031): text, page and the pages shown in the document.
     {
       id: 'format.pdfReferenceEdit',
       category: 'edit',
       titleKey: 'editor.pdf.commandEdit',
+      contextMenu: 'object',
       isAvailable: () => {
         const tab = useWorkspace.getState().active;
         return richEditor() !== null && tab !== null && selectedPdfReference(tab) !== null;

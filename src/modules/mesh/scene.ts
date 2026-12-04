@@ -783,6 +783,9 @@ export class MeshScene {
       nodes: String(this.stats.nodes),
       lines: String(this.stats.lines),
       zoom: this.view.k.toFixed(4),
+      // With the zoom: where a world point is on screen (tests).
+      viewX: this.view.x.toFixed(1),
+      viewY: this.view.y.toFixed(1),
       strong,
       hovered: this.hovered === null ? '' : (this.network?.nodes[this.hovered]?.id ?? ''),
       full: this.fullFrameMs.toFixed(1),

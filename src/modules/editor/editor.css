@@ -43,7 +43,8 @@
 }
 
 /* Rich text */
-.pw-rich > * + * {
+.pw-rich > * + *,
+.pw-print-group > * + * {
   margin-top: 0.75em;
 }
 
@@ -249,6 +250,33 @@
 /* Links to media with formatting inside (`pwmedia://…`): Ctrl+click opens. */
 .pw-rich a[href^='pwmedia:'] {
   text-decoration-style: dashed;
+}
+
+/*
+ * Text flows around an image (Phase 16, ADR 0034): the image floats to the
+ * left or right edge of the line, the text continues beside it over its
+ * whole height and below it. Without a width of its own a floating image
+ * takes at most half the line, so there is room for text beside it. The
+ * writing surface contains its floats.
+ */
+.pw-rich {
+  display: flow-root;
+}
+
+.pw-rich .pw-media-image[data-align='left'],
+.pw-rich .pw-media-image[data-align='right'] {
+  display: flex;
+  float: left;
+  margin: 0.25em 1.25em 0.5em 0;
+}
+
+.pw-rich .pw-media-image[data-align='right'] {
+  float: right;
+  margin: 0.25em 0 0.5em 1.25em;
+}
+
+.pw-rich .pw-media-image[data-align]:not([style*='width']) {
+  max-width: 50%;
 }
 
 /* Resizing a library image (ADR 0031): a handle at each corner while the

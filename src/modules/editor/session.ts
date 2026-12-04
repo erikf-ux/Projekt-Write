@@ -280,7 +280,11 @@ export class EditorSession {
       }
       content.push(
         item.kind === 'image'
-          ? { type: 'image', attrs: { src: mediaReference(item.id), alt: item.alt, title: null } }
+          ? // New images float left, text beside them (ADR 0034).
+            {
+              type: 'image',
+              attrs: { src: mediaReference(item.id), alt: item.alt, title: null, align: 'left' },
+            }
           : referenceNode(item, item.text),
       );
     });

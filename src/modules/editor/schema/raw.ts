@@ -5,8 +5,8 @@
  *
  * * `rawBlock`: HTML blocks and footnote definitions, shown as source text.
  * * `rawInline`: inline HTML outside the allowed subset (`<u>`, `<br>`,
- *   `<img>` with `src`, `alt`, `title`, `width`, `height`) and footnote
- *   references (`[^1]`).
+ *   `<img>` with `src`, `alt`, `title`, `width`, `height` and, since Phase
+ *   16, `align="left|right"`) and footnote references (`[^1]`).
  *
  * Both are atoms: their text comes back unchanged when the document is saved.
  * They render as text (never as HTML), so nothing in them is ever executed.
@@ -21,11 +21,13 @@ const INLINE_HTML =
   /^(?:<\/?([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![A-Z]+[^>]*>|<!\[CDATA\[[\s\S]*?\]\]>)/;
 
 const ATTRIBUTE = /([A-Za-z_:][\w.:-]*)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
-const IMAGE_ATTRIBUTES = new Set(['src', 'alt', 'title', 'width', 'height']);
+const IMAGE_ATTRIBUTES = new Set(['src', 'alt', 'title', 'width', 'height', 'align']);
 
 /**
  * `<img>` of the allowed subset (section 10): `src` and otherwise only `alt`,
- * `title`, `width` and `height`, each at most once.
+ * `title`, `width`, `height` and `align` (`left` or `right`, ADR 0034), each
+ * at most once. Another `align` (`center`, `top`) keeps the image raw, so
+ * nothing of it is lost.
  */
 export function isAllowedImageHtml(html: string): boolean {
   const match = /^<img((?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>$/i.exec(
@@ -34,13 +36,16 @@ export function isAllowedImageHtml(html: string): boolean {
   if (!match) {
     return false;
   }
-  const names = [...(match[1] ?? '').matchAll(ATTRIBUTE)].map((attribute) =>
-    (attribute[1] ?? '').toLowerCase(),
-  );
+  const attributes = [...(match[1] ?? '').matchAll(ATTRIBUTE)];
+  const names = attributes.map((attribute) => (attribute[1] ?? '').toLowerCase());
+  const align = attributes.find((attribute) => (attribute[1] ?? '').toLowerCase() === 'align');
+  const alignValue = /=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/.exec(align?.[0] ?? '');
+  const alignText = (alignValue?.[1] ?? alignValue?.[2] ?? alignValue?.[3] ?? '').toLowerCase();
   return (
     names.includes('src') &&
     names.every((name) => IMAGE_ATTRIBUTES.has(name)) &&
-    new Set(names).size === names.length
+    new Set(names).size === names.length &&
+    (align === undefined || alignText === 'left' || alignText === 'right')
   );
 }
 

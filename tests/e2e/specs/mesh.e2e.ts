@@ -17,7 +17,15 @@ import { runFromPalette } from '../editing';
 import { pinMainWindow } from '../session';
 
 interface Graph {
-  nodes: { id: string; kind: string; title: string; x: number | null; y: number | null; pinned: boolean }[];
+  nodes: {
+    id: string;
+    kind: string;
+    title: string;
+    x: number | null;
+    y: number | null;
+    pinned: boolean;
+    subnetIds: string[];
+  }[];
   edges: { id: string; source: string; target: string; kind: string; connectionId: string | null }[];
 }
 
@@ -59,6 +67,60 @@ async function settled(): Promise<void> {
     timeout: 30_000,
     timeoutMsg: 'the network did not settle',
   });
+}
+
+/** Where a node is on screen (client coordinates), from its stored place and the view. */
+async function onScreen(id: string): Promise<{ x: number; y: number }> {
+  const node = (await network()).nodes.find((candidate) => candidate.id === id);
+  const view = {
+    k: Number(await surface('zoom')),
+    x: Number(await surface('viewX')),
+    y: Number(await surface('viewY')),
+  };
+  const box = await browser.execute(() => {
+    const rect = document.querySelector('[data-testid="mesh-surface"]')?.getBoundingClientRect();
+    return { left: rect?.left ?? 0, top: rect?.top ?? 0 };
+  });
+  return {
+    x: box.left + (node?.x ?? 0) * view.k + view.x,
+    y: box.top + (node?.y ?? 0) * view.k + view.y,
+  };
+}
+
+/** A drag on the canvas by synthetic pointer events, with Ctrl if asked. */
+async function dragOnCanvas(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  keys: { ctrlKey?: boolean } = {},
+): Promise<void> {
+  await browser.execute(
+    (a: { x: number; y: number }, b: { x: number; y: number }, ctrlKey: boolean) => {
+      const canvas = document.querySelector('[data-testid="mesh-surface"]');
+      const fire = (type: string, x: number, y: number, buttons: number) => {
+        canvas?.dispatchEvent(
+          new PointerEvent(type, {
+            clientX: x,
+            clientY: y,
+            button: 0,
+            buttons,
+            ctrlKey,
+            pointerId: 7,
+            pointerType: 'mouse',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      };
+      fire('pointerdown', a.x, a.y, 1);
+      for (let step = 1; step <= 10; step += 1) {
+        fire('pointermove', a.x + ((b.x - a.x) * step) / 10, a.y + ((b.y - a.y) * step) / 10, 1);
+      }
+      fire('pointerup', b.x, b.y, 0);
+    },
+    from,
+    to,
+    keys.ctrlKey === true,
+  );
 }
 
 /** Keyboard focus on the canvas, without a click that would hit a node. */
@@ -151,8 +213,10 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
       return cancelled;
     });
     expect(prevented).toBe(true);
-    await browser.waitUntil(async () => Number(await surface('zoom')) > before * 1.5, {
-      timeoutMsg: 'the pinch did not zoom',
+    // Three times the fingers since Phase 16 (ADR 0033): ten small steps
+    // of 8 px zoom by e^2.4, about elevenfold (Phase 15: e^0.8, 2.2-fold).
+    await browser.waitUntil(async () => Number(await surface('zoom')) > Math.min(before * 5, 5.9), {
+      timeoutMsg: 'the pinch did not zoom strongly',
     });
     const zoom = await surface('zoom');
     // The page itself was not zoomed.
@@ -252,6 +316,10 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
       return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : { x: 0, y: 0 };
     });
     const before = (await network()).nodes.find((node) => node.id === ost);
+    const others = (await network()).nodes
+      .filter((node) => node.id === nord || node.id === sued)
+      .map((node) => `${node.id}:${String(node.x)},${String(node.y)}`)
+      .sort();
     await browser
       .action('pointer', { parameters: { pointerType: 'mouse' } })
       .move({ x: Math.round(box.x), y: Math.round(box.y) })
@@ -268,6 +336,16 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
     );
     const after = (await network()).nodes.find((node) => node.id === ost);
     expect(after?.x).not.toBe(before?.x);
+    // Only the dragged node moved (ADR 0033): the physics stayed at rest,
+    // and the neighbours are where they were.
+    expect(await surface('settled')).toBe('true');
+    await browser.pause(800);
+    expect(
+      (await network()).nodes
+        .filter((node) => node.id === nord || node.id === sued)
+        .map((node) => `${node.id}:${String(node.x)},${String(node.y)}`)
+        .sort(),
+    ).toEqual(others);
     // Ctrl+Z: back where it was, free again.
     await focusCanvas();
     await browser.keys(['Control', 'z']);
@@ -280,6 +358,61 @@ describe('Mesh (Phase 11, one network since Phase 15)', () => {
     // Free again, it may settle a little from there.
     const back = (await network()).nodes.find((node) => node.id === ost);
     expect(Math.abs((back?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(40);
+  });
+
+  it('connects two documents with Ctrl + drag; neither moves', async () => {
+    await settled();
+    const connection = async () =>
+      (await network()).edges.find(
+        (edge) =>
+          edge.kind === 'manual' &&
+          ((edge.source === ost && edge.target === sued) || (edge.source === sued && edge.target === ost)),
+      );
+    expect(await connection()).toBeUndefined();
+    const places = async () =>
+      (await network()).nodes
+        .filter((node) => node.id === ost || node.id === sued)
+        .map((node) => `${String(node.x)},${String(node.y)}`)
+        .join(' ');
+    const before = await places();
+    await dragOnCanvas(await onScreen(ost), await onScreen(sued), { ctrlKey: true });
+    await browser.waitUntil(async () => (await connection()) !== undefined, {
+      timeoutMsg: 'Ctrl + drag did not connect',
+    });
+    await browser.pause(800);
+    expect(await places()).toBe(before);
+    // Undone again, so the later tests see the network as before.
+    await focusCanvas();
+    await browser.keys(['Control', 'z']);
+    await browser.waitUntil(async () => (await connection()) === undefined, {
+      timeoutMsg: 'undo did not remove the connection',
+    });
+  });
+
+  it('drops a document on another subnet: it becomes its primary subnet', async () => {
+    const other = await invoke<{ subjectId: string }>('subnet_create', { name: 'Hafen' });
+    await settled();
+    await browser.waitUntil(async () => (await network()).nodes.some((node) => node.id === other.subjectId), {
+      timeoutMsg: 'the new subnet is not in the network',
+    });
+    await settled();
+    // Everything in view (an earlier test zoomed in), and the new subnet's
+    // place stored, so its place on screen is known.
+    await $('[data-testid="mesh-fit"]').click();
+    await browser.waitUntil(
+      async () => (await network()).nodes.find((node) => node.id === other.subjectId)?.x != null,
+      { timeoutMsg: 'the new subnet has no stored place' },
+    );
+    await browser.pause(400);
+    const primary = async () => (await network()).nodes.find((node) => node.id === nord);
+    await dragOnCanvas(await onScreen(nord), await onScreen(other.subjectId));
+    await browser.waitUntil(async () => (await primary())?.subnetIds[0] === other.subjectId, {
+      timeoutMsg: 'the subnet did not become the primary one',
+    });
+    // Still a member of the first subnet, which is no longer primary.
+    expect((await primary())?.subnetIds).toEqual([other.subjectId, subnet]);
+    // Back to the first subnet as primary for the later tests.
+    await invoke('document_set_primary', { id: nord, subnetId: subnet });
   });
 
   it('lays the network out anew and leaves a pinned node where it is', async () => {

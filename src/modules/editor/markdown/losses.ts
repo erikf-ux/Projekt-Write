@@ -168,7 +168,8 @@ function checkInline(node: JSONContent, report: Report, context: Context): void 
     }
     const html = child.type === 'rawInline' && child.attrs?.['kind'] === 'html';
     const sizedImage =
-      child.type === 'image' && (child.attrs?.['width'] != null || child.attrs?.['height'] != null);
+      child.type === 'image' &&
+      (child.attrs?.['width'] != null || child.attrs?.['height'] != null || child.attrs?.['align'] != null);
     if (lineStart && (html || (sizedImage && context.inList))) report('htmlLineStart', node);
     // Atoms start with `!`, `<` or `[` in Markdown.
     slots.push({ kind: 'punctuation', marks });

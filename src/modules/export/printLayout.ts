@@ -104,6 +104,78 @@ export function paginate(spans: readonly Span[], total: number, pageHeight: numb
 
 /** Elements that are measured and placed as a whole: replaced content, rows. */
 const ATOMIC = 'img, svg, canvas, video, iframe, hr, tr, input';
+
+/** A floating image of the writing surface (ADR 0034). */
+const FLOATING = '.pw-media-image[data-align]';
+
+/** A top-level block as measured: its extent and how far its floats reach. */
+export interface MeasuredBlock {
+  top: number;
+  bottom: number;
+  /** The lowest edge of a floating image in it, or null. */
+  floatBottom: number | null;
+}
+
+/**
+ * Runs of blocks that belong together because text flows from one into the
+ * next around a floating image (ADR 0034): a block with a float and the
+ * blocks below it that begin beside that float. Each run is `[first, last]`
+ * by index; only runs of more than one block are returned.
+ */
+export function floatGroups(blocks: readonly MeasuredBlock[]): [number, number][] {
+  const groups: [number, number][] = [];
+  let i = 0;
+  while (i < blocks.length) {
+    let reach = blocks[i]?.floatBottom ?? null;
+    let last = i;
+    while (reach !== null && last + 1 < blocks.length) {
+      const next = blocks[last + 1];
+      if (!next || next.top >= reach - EPSILON) {
+        break;
+      }
+      last += 1;
+      if (next.floatBottom !== null) {
+        reach = Math.max(reach, next.floatBottom);
+      }
+    }
+    if (last > i) {
+      groups.push([i, last]);
+    }
+    i = last + 1;
+  }
+  return groups;
+}
+
+/**
+ * Wraps the blocks of `surface` that text flows through around a floating
+ * image into one block, so the sheets keep the flow (else each block would
+ * be placed on its own and the text beside the image would be lost).
+ */
+function groupAroundFloats(surface: HTMLElement): void {
+  const children = [...surface.children].filter(
+    (child): child is HTMLElement => child instanceof HTMLElement,
+  );
+  if (!children.some((child) => child.querySelector(FLOATING) !== null)) {
+    return;
+  }
+  const measured = children.map((child) => {
+    const rect = child.getBoundingClientRect();
+    const floats = [...child.querySelectorAll(FLOATING)].map(
+      (element) => element.getBoundingClientRect().bottom,
+    );
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      floatBottom: floats.length > 0 ? Math.max(...floats) : null,
+    };
+  });
+  for (const [first, last] of floatGroups(measured)) {
+    const group = surface.ownerDocument.createElement('div');
+    group.className = 'pw-print-group';
+    children[first]?.before(group);
+    group.append(...children.slice(first, last + 1));
+  }
+}
 const HEADING = 'h1, h2, h3, h4, h5, h6, .pw-print-title';
 
 /**
@@ -235,6 +307,8 @@ export async function layOutSheets(
   const textWidth = paper.width - margins.left - margins.right;
   flow.style.width = `${String(textWidth)}mm`;
   await imagesReady(flow);
+  // Text flowing around an image stays one block (ADR 0034).
+  groupAroundFloats(surface);
   // Placed blocks are block formatting contexts: so are the measured ones,
   // margins of their children stay inside the same way.
   const blocks: { element: HTMLElement; inCopy: boolean }[] = [

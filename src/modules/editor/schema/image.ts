@@ -35,6 +35,17 @@ interface ImageAttributes {
   /** Target of a linked image `[![alt](src)](href)` (section 10). */
   href: string | null;
   linkTitle: string | null;
+  /** Text flows around the image on the other side (Phase 16, ADR 0034); none: in the line. */
+  align: ImageAlign | null;
+}
+
+/** Where an image floats: text flows around it on the other side (ADR 0034). */
+export type ImageAlign = 'left' | 'right';
+
+/** `left` or `right` from an attribute of any case; anything else: in the line. */
+export function imageAlign(value: unknown): ImageAlign | null {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return text === 'left' || text === 'right' ? text : null;
 }
 
 function attributes(node: JSONContent): ImageAttributes {
@@ -47,6 +58,7 @@ function attributes(node: JSONContent): ImageAttributes {
     height: value('height'),
     href: value('href'),
     linkTitle: value('linkTitle'),
+    align: imageAlign(value('align')),
   };
 }
 
@@ -67,6 +79,7 @@ export function imageHtml(image: ImageAttributes): string {
   if (image.title !== null) parts.push(`title="${escapeHtmlAttribute(image.title)}"`);
   if (image.width !== null) parts.push(`width="${escapeHtmlAttribute(image.width)}"`);
   if (image.height !== null) parts.push(`height="${escapeHtmlAttribute(image.height)}"`);
+  if (image.align !== null) parts.push(`align="${image.align}"`);
   return `<img ${parts.join(' ')}>`;
 }
 
@@ -243,6 +256,31 @@ function addHandles(dom: HTMLElement, resizing: Resizing) {
  * step of the undo history, and keeps it selected. The height then follows
  * the picture.
  */
+/**
+ * Lets text flow around the image at `position` (`left`, `right`) or puts
+ * it back into the line (`null`), as one undo step (ADR 0034).
+ */
+export function setImageAlign(view: EditorView, position: number, align: ImageAlign | null): boolean {
+  const node = view.state.doc.nodeAt(position);
+  if (node?.type.name !== 'image') {
+    return false;
+  }
+  if (imageAlign(node.attrs['align']) === align) {
+    return true;
+  }
+  const transaction = closeHistory(
+    view.state.tr.setNodeMarkup(position, undefined, { ...node.attrs, align }),
+  );
+  view.dispatch(transaction.setSelection(NodeSelection.create(transaction.doc, position)));
+  return true;
+}
+
+/** How the image at `position` sits: floating left or right, or in the line. */
+export function imageAlignAt(view: EditorView, position: number): ImageAlign | null {
+  const node = view.state.doc.nodeAt(position);
+  return node?.type.name === 'image' ? imageAlign(node.attrs['align']) : null;
+}
+
 export function setImageWidth(view: EditorView, position: number, percent: number): boolean {
   const node = view.state.doc.nodeAt(position);
   if (node?.type.name !== 'image') {
@@ -303,6 +341,9 @@ function stepImage(view: EditorView, direction: 1 | -1): boolean {
 function mediaContent(dom: HTMLElement, image: ImageAttributes, id: string) {
   dom.className = 'pw-media-image';
   dom.setAttribute('data-pw-media-image', id);
+  if (image.align !== null) {
+    dom.setAttribute('data-align', image.align);
+  }
   dom.removeAttribute('title');
   dom.style.width = cssSize(image.width) ?? '';
   const picture = document.createElement('img');
@@ -333,7 +374,7 @@ function mediaContent(dom: HTMLElement, image: ImageAttributes, id: string) {
 function renderInto(dom: HTMLElement, node: ProseMirrorNode, resizing: Resizing) {
   const image = attributes({ type: node.type.name, attrs: node.attrs });
   const selected = dom.classList.contains('ProseMirror-selectednode');
-  for (const name of ['class', 'style', 'data-pw-image', 'data-pw-media-image']) {
+  for (const name of ['class', 'style', 'data-pw-image', 'data-pw-media-image', 'data-align']) {
     dom.removeAttribute(name);
   }
   dom.replaceChildren();
@@ -349,7 +390,7 @@ function renderInto(dom: HTMLElement, node: ProseMirrorNode, resizing: Resizing)
 
 /** Only the size changed: the picture stays, its box follows. */
 function sizeOnly(previous: ProseMirrorNode, next: ProseMirrorNode): boolean {
-  return ['src', 'alt', 'title', 'href', 'linkTitle'].every(
+  return ['src', 'alt', 'title', 'href', 'linkTitle', 'align'].every(
     (name) => previous.attrs[name] === next.attrs[name],
   );
 }
@@ -380,6 +421,12 @@ export const Image = Node.create({
       },
       href: { default: null },
       linkTitle: { default: null },
+      // Text flow around the image (ADR 0034): `left`, `right` or none.
+      align: {
+        default: null,
+        parseHTML: (element: HTMLElement) =>
+          imageAlign(element.getAttribute('align') ?? element.getAttribute('data-align')),
+      },
     };
   },
 
@@ -390,6 +437,7 @@ export const Image = Node.create({
       title: element.getAttribute('title'),
       width: element.getAttribute('width') ?? element.getAttribute('data-width'),
       height: element.getAttribute('height') ?? element.getAttribute('data-height'),
+      align: imageAlign(element.getAttribute('align') ?? element.getAttribute('data-align')),
     });
     return [
       { tag: 'img[src]', getAttrs: read },
@@ -409,6 +457,7 @@ export const Image = Node.create({
         'data-alt': image.alt,
         'data-width': image.width,
         'data-height': image.height,
+        'data-align': image.align,
         title: image.title ?? image.src,
         class: 'pw-image',
       },
@@ -510,7 +559,10 @@ export const Image = Node.create({
 
   renderMarkdown: (node: JSONContent) => {
     const image = attributes(node);
-    const rendered = image.width !== null || image.height !== null ? imageHtml(image) : imageMarkdown(image);
+    const rendered =
+      image.width !== null || image.height !== null || image.align !== null
+        ? imageHtml(image)
+        : imageMarkdown(image);
     if (image.href === null) {
       return rendered;
     }

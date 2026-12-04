@@ -136,7 +136,7 @@ export async function exportPackActive(): Promise<boolean> {
   const summary = useWorkspace.getState().documents.find((entry) => entry.id === document.id);
   const envelope = {
     format: 'pwrite',
-    formatVersion: 3,
+    formatVersion: 4,
     id: document.id,
     title: document.title,
     createdAt: summary?.createdAt ?? new Date().toISOString(),

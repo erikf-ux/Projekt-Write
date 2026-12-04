@@ -116,13 +116,15 @@ describe('media in the editor', () => {
         { kind: 'link', id: PDF, text: 'Studie (Seite 3)', page: 3 },
       ]),
     ).toBe(true);
+    // A new image floats left, the text beside it (Phase 16, ADR 0034).
     expect(markdown.text()).toBe(
-      `Text![Hafen](pwmedia://${IMAGE}) [Studie (Seite 3)](pwmedia://${PDF}#page=3)\n`,
+      `Text<img src="pwmedia://${IMAGE}" alt="Hafen" align="left"> [Studie (Seite 3)](pwmedia://${PDF}#page=3)\n`,
     );
 
     const rich = session('pwrite', JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }));
     rich.insertMedia([{ kind: 'image', id: IMAGE, alt: 'Hafen' }]);
     expect(rich.text()).toContain(`"src":"pwmedia://${IMAGE}"`);
+    expect(rich.text()).toContain('"align":"left"');
   });
 
   it('links selected text with a PDF reference', () => {

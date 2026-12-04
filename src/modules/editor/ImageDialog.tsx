@@ -3,13 +3,15 @@
  * caption (the image title, shown below the picture) and display size. The
  * size is part of the allowed HTML subset (`<img … width="50%">`) and only
  * changes how the image is shown; the medium itself stays as it is. A size
- * set by dragging a corner (ADR 0031) is offered as it is.
+ * set by dragging a corner (ADR 0031) is offered as it is. Since Phase 16
+ * the text can flow around the image (ADR 0034).
  */
 import { NodeSelection } from '@tiptap/pm/state';
 import { useId, useState } from 'react';
 import { create } from 'zustand';
 import { Dialog } from '@/components/Dialog';
 import { useT } from '@/i18n';
+import { imageAlign, type ImageAlign } from './schema/image';
 import { getSession } from './session';
 
 /** Display sizes offered besides the original size. */
@@ -36,6 +38,8 @@ interface ImageFields {
   caption: string;
   /** `''` for the original size. */
   size: string;
+  /** Text flow: the image left or right, or none (in the line). */
+  align: ImageAlign | null;
 }
 
 /** The attributes of the image node at `position`, or null if there is none. */
@@ -48,7 +52,12 @@ function imageAt(tab: string, position: number): ImageFields | null {
     const value: unknown = node.attrs[name];
     return typeof value === 'string' ? value : '';
   };
-  return { alt: text('alt'), caption: text('title'), size: text('width') || text('height') };
+  return {
+    alt: text('alt'),
+    caption: text('title'),
+    size: text('width') || text('height'),
+    align: imageAlign(node.attrs['align']),
+  };
 }
 
 /**
@@ -124,6 +133,7 @@ function ImageForm({ tab, position, initial }: { tab: string; position: number; 
         title: fields.caption.trim() === '' ? null : fields.caption.trim(),
         // A new size is a width; the height then follows the picture.
         ...(sizeChanged ? { width: fields.size === '' ? null : fields.size, height: null } : {}),
+        align: fields.align,
       })
       .run();
   };
@@ -189,6 +199,29 @@ function ImageForm({ tab, position, initial }: { tab: string; position: number; 
           </select>
           <span className="text-muted">{t('editor.image.resizeHint')}</span>
         </label>
+        <fieldset className="flex flex-col gap-1" data-testid="image-flow">
+          <legend className="mb-1">{t('editor.image.flow')}</legend>
+          {(
+            [
+              ['left', 'editor.image.flowLeft'],
+              ['right', 'editor.image.flowRight'],
+              [null, 'editor.image.flowInline'],
+            ] as const
+          ).map(([value, label]) => (
+            <label key={label} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="image-flow"
+                checked={fields.align === value}
+                data-testid={`image-flow-${value ?? 'inline'}`}
+                onChange={() => {
+                  setFields({ ...fields, align: value });
+                }}
+              />
+              {t(label)}
+            </label>
+          ))}
+        </fieldset>
         <div className="flex justify-end gap-2">
           <button type="button" className="h-7 rounded-pw border border-muted px-3" onClick={close}>
             {t('media.cancel')}
