@@ -73,11 +73,11 @@ Keine bekannten.
 | 130  | rot: `cargo deny` (`pin-project-lite` 0.2.17 inzwischen zurückgezogen); E2E Linux: eine Suche ohne den erwarteten Treffer (Suche unverändert, lokal und in Lauf 129 grün); alles andere grün, Windows komplett grün            | Abschluss Phase 16                          |
 | 131  | rot: Lizenzliste nannte noch `pin-project-lite` 0.2.17; Prüfungen und E2E danach übersprungen. Audit, Installer, Installieren/Deinstallieren grün                                                                              | `pin-project-lite` 0.2.19                   |
 | 132  | rot: Windows-E2E, Tippen neben PDF-Seiten: Das Öffnen des Suchtreffers markierte das gefundene Wort erst nach dem Setzen des Cursors, der erste Anschlag ersetzte es (Wettlauf im Test). Drei Folgefehler. Linux komplett grün | Lizenzliste nachgezogen                     |
-| 133  | LAUF133                                                                                                                                                                                                                        | Test wartet auf die Markierung des Treffers |
+| 133  | grün (alle Jobs: Prüfungen, Tests und E2E unter Linux und Windows, Netzwerktest, Audit, Installer, Installieren/Deinstallieren)                                                                                                | Test wartet auf die Markierung des Treffers |
 
 ## Nächster Schritt
 
-Nach dem grünen CI-Lauf: ein Test durch den Auftraggeber unter Windows mit dem Installer aus CI. Besonders zu prüfen sind:
+Ein Test durch den Auftraggeber unter Windows mit dem Installer aus CI-Lauf 133 (Artefakt `installers-Windows`, Anleitung `docs/anleitung-windows.md`). Besonders zu prüfen sind:
 
 - Schreiben neben Bildern;
 - Ziehen und Verbinden im Mesh;
