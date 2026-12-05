@@ -16,12 +16,12 @@ Stand: 5. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 ## Welche Tests wurden durchgeführt?
 
-| Art                  | Anzahl                           | Ergebnis      |
-| -------------------- | -------------------------------- | ------------- |
-| Vitest               | 930 in 64 Dateien                | bestanden     |
-| Rust                 | alle; rustfmt, Clippy            | bestanden     |
-| E2E (WebdriverIO)    | 24 Spec-Dateien                  | E2E_ERGEBNIS  |
-| Netzwerktest (Linux) | ganze E2E-Suite unter `bpftrace` | NETZ_ERGEBNIS |
+| Art                  | Anzahl                                   | Ergebnis                                     |
+| -------------------- | ---------------------------------------- | -------------------------------------------- |
+| Vitest               | 930 in 64 Dateien                        | bestanden                                    |
+| Rust                 | alle; rustfmt, Clippy mit und ohne `e2e` | bestanden                                    |
+| E2E (WebdriverIO)    | 24 Spec-Dateien                          | bestanden                                    |
+| Netzwerktest (Linux) | ganze E2E-Suite unter `bpftrace`         | bestanden (7 App-Starts, nur lokale Sockets) |
 
 **Neue Tests:**
 
@@ -58,7 +58,11 @@ Keine bekannten.
 
 ## CI
 
-CI_TABELLE
+Kaltstart im Container (E2E, Linux): kleine Bibliothek 0,48 s, mit den Tabs der letzten Sitzung (jetzt auch Galerie und PDF) 1,10 s. Die Referenzbibliothek brauchte im Container 4,2 s. Sie liegt wie bisher über dem Ziel von 2 s, das auf dem Referenzgerät gilt (`docs/status.md`).
+
+| Lauf | Ergebnis | Inhalt             |
+| ---- | -------- | ------------------ |
+| 135  | läuft    | Abschluss Phase 17 |
 
 ## Nächster Schritt
 
