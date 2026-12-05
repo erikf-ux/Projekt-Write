@@ -498,7 +498,6 @@ impl LibrarySession {
         }
     }
 
-    /// The id of the open library.
     /// Result of the check of the whole database of the open library
     /// (ADR 0020, decision 14); `None` without an open library.
     pub async fn database_check(&self) -> Option<crate::services::library::DatabaseCheck> {
@@ -508,6 +507,7 @@ impl LibrarySession {
         }
     }
 
+    /// The id of the open library.
     pub async fn library_id(&self) -> Option<String> {
         match &*self.slot.lock().await {
             Slot::Open { library, .. } => Some(library.manifest().id.hyphenated().to_string()),

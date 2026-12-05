@@ -87,11 +87,7 @@ describe('Library documents (Phase 5 and 6)', () => {
   });
 
   it('converts Markdown to .pwrite and .pwrite to text, keeping the id', async () => {
-    await browser.keys(['Control', 'n']);
-    await browser.waitUntil(
-      async () => (await activeDocumentId()) !== '' && !(await activeDocumentId()).startsWith('ext:'),
-    );
-    const id = await activeDocumentId();
+    const id = await newDocument();
     await (await activeEditor()).click();
     await browser.keys('Kapitel eins'.split(''));
     await browser.waitUntil(

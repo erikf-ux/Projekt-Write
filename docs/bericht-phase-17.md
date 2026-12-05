@@ -44,7 +44,10 @@ Stand: 5. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 ## Offene Fehler
 
-Keine bekannten.
+Keine bekannten. In CI-Lauf 135 fielen zwei Wettläufe in Tests auf, nicht in der App:
+
+- **F-61:** E2E-Tests legten ein Dokument an, bevor die Tabs der letzten Sitzung zurück waren. Derselbe Fehler steckte wohl schon hinter dem Such-Fehler aus Lauf 130.
+- **F-62:** Ein Vitest-Fall drückte Escape, bevor der Dialog darauf hörte.
 
 ## Gefundene Widersprüche und Abweichungen
 
@@ -60,9 +63,10 @@ Keine bekannten.
 
 Kaltstart im Container (E2E, Linux): kleine Bibliothek 0,48 s, mit den Tabs der letzten Sitzung (jetzt auch Galerie und PDF) 1,10 s. Die Referenzbibliothek brauchte im Container 4,2 s. Sie liegt wie bisher über dem Ziel von 2 s, das auf dem Referenzgerät gilt (`docs/status.md`).
 
-| Lauf | Ergebnis | Inhalt             |
-| ---- | -------- | ------------------ |
-| 135  | läuft    | Abschluss Phase 17 |
+| Lauf | Ergebnis                                                                                                                   | Inhalt                                                                               |
+| ---- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 135  | rot: E2E Linux, `documents.e2e.ts` und `search.e2e.ts` (F-61). Windows, Audit, Installer, Installieren/Deinstallieren grün | Abschluss Phase 17                                                                   |
+| 136  | läuft                                                                                                                      | Tests warten auf die Tabs der letzten Sitzung (F-61); Vitest-Wettlauf behoben (F-62) |
 
 ## Nächster Schritt
 

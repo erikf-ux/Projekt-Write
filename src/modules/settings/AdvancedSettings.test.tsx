@@ -186,7 +186,12 @@ describe('AdvancedSettings', () => {
     });
     render(<AdvancedSettings />);
     fireEvent.click(screen.getByTestId('settings-import'));
-    await screen.findByTestId('settings-import-preview');
+    const dialog = await screen.findByTestId('settings-import-preview');
+    // The dialog handles Escape from its effect, which also moves the focus
+    // into it; the dialog can be in the page a moment before that runs.
+    await waitFor(() => {
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    });
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(screen.queryByTestId('settings-import-preview')).not.toBeInTheDocument();
     expect(calls.some((call) => call.command === 'settings_import_apply')).toBe(false);

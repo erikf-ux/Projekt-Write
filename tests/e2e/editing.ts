@@ -75,7 +75,20 @@ export async function appendText(text: string): Promise<void> {
 }
 
 /** Opens a new document with Ctrl+N; resolves with its id. */
+/**
+ * Waits until the workbench takes input (src/app/readyMark.ts): the tabs of
+ * the last session are back. Before that, the session may still activate
+ * its tab, and a test would take that one for the document it created.
+ */
+export async function waitUntilReadyForInput(): Promise<void> {
+  await browser.waitUntil(
+    () => browser.execute(() => performance.getEntriesByName('pw:ready-for-input').length > 0),
+    { timeout: 60_000, timeoutMsg: 'the workbench never took input' },
+  );
+}
+
 export async function newDocument(): Promise<string> {
+  await waitUntilReadyForInput();
   const before = await activeDocumentId();
   await browser.keys(['Control', 'n']);
   await browser.waitUntil(async () => {
