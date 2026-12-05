@@ -63,14 +63,14 @@ Keine bekannten. In CI-Lauf 135 fielen zwei Wettläufe in Tests auf, nicht in de
 
 Kaltstart im Container (E2E, Linux): kleine Bibliothek 0,48 s, mit den Tabs der letzten Sitzung (jetzt auch Galerie und PDF) 1,10 s. Die Referenzbibliothek brauchte im Container 4,2 s. Sie liegt wie bisher über dem Ziel von 2 s, das auf dem Referenzgerät gilt (`docs/status.md`).
 
-| Lauf | Ergebnis                                                                                                                   | Inhalt                                                                               |
-| ---- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| 135  | rot: E2E Linux, `documents.e2e.ts` und `search.e2e.ts` (F-61). Windows, Audit, Installer, Installieren/Deinstallieren grün | Abschluss Phase 17                                                                   |
-| 136  | läuft                                                                                                                      | Tests warten auf die Tabs der letzten Sitzung (F-61); Vitest-Wettlauf behoben (F-62) |
+| Lauf | Ergebnis                                                                                                                        | Inhalt                                                                               |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 135  | rot: E2E Linux, `documents.e2e.ts` und `search.e2e.ts` (F-61). Windows, Audit, Installer, Installieren/Deinstallieren grün      | Abschluss Phase 17                                                                   |
+| 136  | grün (alle Jobs: Prüfungen, Tests und E2E unter Linux und Windows, Netzwerktest, Audit, Installer, Installieren/Deinstallieren) | Tests warten auf die Tabs der letzten Sitzung (F-61); Vitest-Wettlauf behoben (F-62) |
 
 ## Nächster Schritt
 
-Freigabe durch den Auftraggeber. Beim nächsten Test unter Windows lohnt ein Blick auf:
+Freigabe durch den Auftraggeber. Installer aus CI-Lauf 136 (Artefakt `installers-Windows`, Anleitung `docs/anleitung-windows.md`). Beim nächsten Test unter Windows lohnt ein Blick auf:
 
 - das Menü „Bibliothek“;
 - den Neustart mit offener Galerie oder PDF.
