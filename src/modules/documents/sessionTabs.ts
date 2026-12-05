@@ -9,7 +9,8 @@ import { getSession } from '@/modules/editor/session';
 import { call } from '@/services/ipc';
 import type { SessionTabRequest } from '@/types/generated/SessionTabRequest';
 import type { TabView } from '@/types/generated/TabView';
-import { externalTabId, useWorkspace } from './workspaceStore';
+import type { RestoredTabTarget } from '@/types/generated/RestoredTabTarget';
+import { externalTabId, GALLERY_TAB, mediaTabId, MESH_TAB, useWorkspace } from './workspaceStore';
 
 export const SESSION_SAVE_DELAY_MS = 2000;
 
@@ -31,12 +32,39 @@ export function takePendingSelection(id: string): PendingSelection | undefined {
   return selection;
 }
 
+/** The page a PDF tab shows now; the session keeps it (Phase 17). */
+const pdfPages = new Map<string, number>();
+
+/** Called by the PDF view when its page changes. */
+export function rememberPdfPage(mediaId: string, page: number): void {
+  pdfPages.set(mediaId, page);
+}
+
 function tabRequests(): { tabs: SessionTabRequest[]; active: number | null } {
-  const { tabs, open, active } = useWorkspace.getState();
+  const { tabs, open, views, active } = useWorkspace.getState();
   const requests: SessionTabRequest[] = [];
   let activeIndex: number | null = null;
   for (const id of tabs) {
     const document = open[id];
+    const view = views[id];
+    if (!document && !view) {
+      continue;
+    }
+    if (id === active) {
+      activeIndex = requests.length;
+    }
+    if (view) {
+      // Gallery, Mesh and media (Phase 17): no selection, no view of text.
+      const placeholder = { anchor: 1, head: 1, view: 'rich' as const };
+      requests.push({
+        target:
+          view.kind === 'media'
+            ? { kind: 'media', id: view.mediaId, page: pdfPages.get(view.mediaId) ?? view.page }
+            : { kind: view.kind },
+        ...placeholder,
+      });
+      continue;
+    }
     if (!document) {
       continue;
     }
@@ -50,9 +78,6 @@ function tabRequests(): { tabs: SessionTabRequest[]; active: number | null } {
         // A session without editor keeps the default.
       }
     }
-    if (id === active) {
-      activeIndex = requests.length;
-    }
     requests.push({
       target: document.external
         ? { kind: 'external', id: document.external.fileId }
@@ -63,6 +88,22 @@ function tabRequests(): { tabs: SessionTabRequest[]; active: number | null } {
     });
   }
   return { tabs: requests, active: activeIndex };
+}
+
+/** The id of the tab a restored target opens in. */
+function restoredTabId(target: RestoredTabTarget): string {
+  switch (target.kind) {
+    case 'library':
+      return target.id;
+    case 'external':
+      return externalTabId(target.file.id);
+    case 'gallery':
+      return GALLERY_TAB;
+    case 'mesh':
+      return MESH_TAB;
+    case 'media':
+      return mediaTabId(target.id);
+  }
 }
 
 /** Saves the session now (before quitting). */
@@ -135,8 +176,7 @@ export async function restoreSession(): Promise<void> {
     if (!result.ok || result.value.tabs.length === 0) {
       return;
     }
-    const tabId = (tab: (typeof result.value.tabs)[number]) =>
-      tab.target.kind === 'library' ? tab.target.id : externalTabId(tab.target.file.id);
+    const tabId = (tab: (typeof result.value.tabs)[number]) => restoredTabId(tab.target);
     const activeTab = result.value.active === null ? undefined : result.value.tabs[result.value.active];
     const activeId = activeTab ? tabId(activeTab) : null;
     const workspace = useWorkspace.getState();
@@ -146,17 +186,39 @@ export async function restoreSession(): Promise<void> {
     const opening: Promise<string | null>[] = [];
     for (const tab of result.value.tabs) {
       const id = tabId(tab);
-      pending.set(id, { anchor: tab.anchor, head: tab.head, view: tab.view });
+      const { target } = tab;
       const activate = id === activeId && choice.chosen === null;
       choice.own = activate ? id : null;
       const options = { activate };
-      if (tab.target.kind === 'external' && tab.target.file.large) {
-        await Promise.all(opening);
+      let opened: Promise<boolean>;
+      switch (target.kind) {
+        case 'library':
+          pending.set(id, { anchor: tab.anchor, head: tab.head, view: tab.view });
+          opened = workspace.openDocument(target.id, options);
+          break;
+        case 'external':
+          pending.set(id, { anchor: tab.anchor, head: tab.head, view: tab.view });
+          if (target.file.large) {
+            await Promise.all(opening);
+          }
+          opened = workspace.openExternal(target.file, undefined, options);
+          break;
+        case 'gallery':
+          workspace.openGallery(options);
+          opened = Promise.resolve(true);
+          break;
+        case 'mesh':
+          workspace.openMesh(options);
+          opened = Promise.resolve(true);
+          break;
+        case 'media':
+          if (target.page !== null) {
+            rememberPdfPage(target.id, target.page);
+          }
+          workspace.openMedia(target.id, target.page, options);
+          opened = Promise.resolve(true);
+          break;
       }
-      const opened =
-        tab.target.kind === 'library'
-          ? workspace.openDocument(tab.target.id, options)
-          : workspace.openExternal(tab.target.file, undefined, options);
       choice.own = null;
       keepChoice();
       opening.push(

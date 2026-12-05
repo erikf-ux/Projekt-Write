@@ -2525,6 +2525,78 @@ fn the_tabs_of_a_session_open_again_after_a_restart() {
 }
 
 #[test]
+fn gallery_mesh_and_media_tabs_are_part_of_the_session() {
+    let dir = common::temp_dir("pw-ipc-");
+    let first = app_at(dir.path(), None);
+    let choice = default_location(&first);
+    call(
+        &first,
+        "library_create",
+        json!({ "location": choice["token"], "acceptWarning": false }),
+    )
+    .unwrap();
+    let gone = "1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c";
+    call(
+        &first,
+        "session_save",
+        json!({
+            "tabs": [
+                { "target": { "kind": "gallery" }, "anchor": 1, "head": 1, "view": "rich" },
+                { "target": { "kind": "media", "id": gone, "page": 3 }, "anchor": 1, "head": 1, "view": "rich" },
+                { "target": { "kind": "mesh" }, "anchor": 1, "head": 1, "view": "rich" }
+            ],
+            "active": 2
+        }),
+    )
+    .unwrap();
+    let settings: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("config/settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        settings["session"]["tabs"][1],
+        json!({ "kind": "media", "id": gone, "page": 3, "anchor": 1, "head": 1, "view": "rich" })
+    );
+    first.shut_down();
+
+    // A medium that is not in the library (any more) stays closed.
+    let second = app_at(dir.path(), None);
+    let restored = call(&second, "session_restore", json!({})).unwrap();
+    assert_eq!(
+        restored["tabs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tab| tab["target"].clone())
+            .collect::<Vec<_>>(),
+        vec![json!({ "kind": "gallery" }), json!({ "kind": "mesh" })]
+    );
+    assert_eq!(restored["active"], 1);
+
+    for (request, field) in [
+        (
+            json!({ "tabs": [{ "target": { "kind": "media", "id": "x", "page": null }, "anchor": 1, "head": 1, "view": "rich" }], "active": null }),
+            "id",
+        ),
+        (
+            json!({ "tabs": [{ "target": { "kind": "media", "id": gone, "page": 0 }, "anchor": 1, "head": 1, "view": "rich" }], "active": null }),
+            "page",
+        ),
+        (
+            json!({ "tabs": [{ "target": { "kind": "gallery", "id": gone }, "anchor": 1, "head": 1, "view": "rich" }], "active": null }),
+            "request",
+        ),
+        (
+            json!({ "tabs": [{ "target": { "kind": "settings" }, "anchor": 1, "head": 1, "view": "rich" }], "active": null }),
+            "request",
+        ),
+    ] {
+        let error = call(&second, "session_save", request.clone()).unwrap_err();
+        assert_uniform_error(&error, field);
+    }
+    second.shut_down();
+}
+
+#[test]
 fn subnets_memberships_and_tags_through_the_commands() {
     let app = app_with_library();
     let id = |value: &Value| value["subjectId"].as_str().unwrap().to_owned();

@@ -16,15 +16,17 @@ import {
   documentFile,
   newDocument,
   renameActive,
+  runFromPalette,
   typeText,
 } from '../editing';
 import { appDirs, handover } from '../sandbox';
 import { closeSettings, pinMainWindow, waitUntilAppEnded } from '../session';
 
 interface SavedTab {
-  kind: 'library' | 'external';
+  kind: 'library' | 'external' | 'gallery' | 'mesh' | 'media';
   id?: string;
   path?: string;
+  page?: number | null;
   anchor: number;
   head: number;
   view: string;
@@ -73,6 +75,36 @@ describe('Session at quit (stage 1)', () => {
     });
     await expect($('[data-testid="status-words"]')).toHaveText('Wörter: 1 von 3');
 
+    // The gallery and a PDF at its second page are part of the session too
+    // (Phase 17).
+    await runFromPalette('media.gallery');
+    const tile = $(
+      '//*[@data-testid="gallery-list"]//*[@data-media-kind="pdf"][.//span[normalize-space()="Studie"]]',
+    );
+    await tile.waitForDisplayed();
+    const study = (await tile.getAttribute('data-media')) ?? '';
+    // Selected and opened with the keyboard (a WebDriver double click does
+    // not reach WebKitGTK as one dblclick).
+    await tile.click();
+    await browser.waitUntil(async () => (await tile.getAttribute('aria-selected')) === 'true');
+    await browser.keys('Enter');
+    const pdf = $('[role="tabpanel"]:not([hidden]) [data-testid="pdf-view"]');
+    await pdf.waitForDisplayed();
+    await browser.waitUntil(async () => Number(await pdf.getAttribute('data-pages')) > 1);
+    // The tab may still be open from media.e2e.ts at another page.
+    await browser.waitUntil(
+      async () => {
+        const page = Number(await pdf.getAttribute('data-page'));
+        if (page !== 2) {
+          await $(
+            `[role="tabpanel"]:not([hidden]) [data-testid="${page < 2 ? 'pdf-next' : 'pdf-previous'}"]`,
+          ).click();
+        }
+        return page === 2;
+      },
+      { timeoutMsg: 'the PDF did not go to page 2' },
+    );
+
     // The active tab changes right before closing (saving waits 2 s after
     // a change): only the save at quit knows it.
     await activate(second);
@@ -99,6 +131,8 @@ describe('Session at quit (stage 1)', () => {
       view: 'rich',
     });
     expect(tabs[session?.active ?? -1]?.id).toBe(second);
+    expect(tabs.find((tab) => tab.kind === 'media' && tab.id === study)).toMatchObject({ page: 2 });
+    expect(tabs.some((tab) => tab.kind === 'gallery')).toBe(true);
     fs.writeFileSync(
       handover,
       JSON.stringify({
@@ -106,6 +140,7 @@ describe('Session at quit (stage 1)', () => {
         second,
         library: tabs.filter((tab) => tab.kind === 'library').map((tab) => tab.id),
         external: tabs.filter((tab) => tab.kind === 'external').length,
+        study,
       }),
     );
   });

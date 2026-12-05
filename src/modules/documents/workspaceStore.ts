@@ -147,11 +147,11 @@ interface WorkspaceStore {
   /** Tabs of the gallery and of media. */
   views: Record<string, ViewTab>;
   /** Opens (or shows) the media gallery. */
-  openGallery: () => void;
+  openGallery: (options?: OpenOptions) => void;
   /** Opens (or shows) the Mesh. */
-  openMesh: () => void;
+  openMesh: (options?: OpenOptions) => void;
   /** Opens (or shows) a medium; a PDF at `page`. */
-  openMedia: (mediaId: string, page?: number | null) => void;
+  openMedia: (mediaId: string, page?: number | null, options?: OpenOptions) => void;
   /** Document whose title is being edited in the Explorer. */
   renaming: string | null;
   lastError: CommandError | null;
@@ -631,6 +631,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     void call('external_close', { id: fileId });
   };
 
+  /** Adds a view tab (or shows it again); `activate: false` puts it behind the others. */
+  const openView = (id: string, view: ViewTab, options?: OpenOptions) => {
+    const activate = options?.activate ?? true;
+    const previous = get().active;
+    set((state) => ({
+      tabs: state.tabs.includes(id) ? state.tabs : [...state.tabs, id],
+      views: { ...state.views, [id]: view },
+      ...(activate ? { active: id } : {}),
+    }));
+    if (activate && previous && previous !== id) {
+      void get().flush(previous);
+    }
+  };
+
   const removeTab = (id: string) => {
     clearTimer(id);
     // Closing follows saving or discarding: the draft is not needed.
@@ -813,41 +827,16 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return results.every(Boolean);
     },
 
-    openGallery: () => {
-      const previous = get().active;
-      set((state) => ({
-        tabs: state.tabs.includes(GALLERY_TAB) ? state.tabs : [...state.tabs, GALLERY_TAB],
-        views: { ...state.views, [GALLERY_TAB]: { kind: 'gallery' } },
-        active: GALLERY_TAB,
-      }));
-      if (previous && previous !== GALLERY_TAB) {
-        void get().flush(previous);
-      }
+    openGallery: (options) => {
+      openView(GALLERY_TAB, { kind: 'gallery' }, options);
     },
 
-    openMesh: () => {
-      const previous = get().active;
-      set((state) => ({
-        tabs: state.tabs.includes(MESH_TAB) ? state.tabs : [...state.tabs, MESH_TAB],
-        views: { ...state.views, [MESH_TAB]: { kind: 'mesh' } },
-        active: MESH_TAB,
-      }));
-      if (previous && previous !== MESH_TAB) {
-        void get().flush(previous);
-      }
+    openMesh: (options) => {
+      openView(MESH_TAB, { kind: 'mesh' }, options);
     },
 
-    openMedia: (mediaId, page = null) => {
-      const id = mediaTabId(mediaId);
-      const previous = get().active;
-      set((state) => ({
-        tabs: state.tabs.includes(id) ? state.tabs : [...state.tabs, id],
-        views: { ...state.views, [id]: { kind: 'media', mediaId, page } },
-        active: id,
-      }));
-      if (previous && previous !== id) {
-        void get().flush(previous);
-      }
+    openMedia: (mediaId, page = null, options) => {
+      openView(mediaTabId(mediaId), { kind: 'media', mediaId, page }, options);
     },
 
     activate: (id) => {

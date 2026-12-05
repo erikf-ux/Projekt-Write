@@ -3,4 +3,4 @@
 /**
  * What a tab shows.
  */
-export type SessionTabTarget = { "kind": "library", id: string, } | { "kind": "external", id: string, };
+export type SessionTabTarget = { "kind": "library", id: string, } | { "kind": "external", id: string, } | { "kind": "gallery", } | { "kind": "mesh", } | { "kind": "media", id: string, page: number | null, };

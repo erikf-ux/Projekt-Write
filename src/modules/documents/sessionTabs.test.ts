@@ -1,6 +1,7 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  rememberPdfPage,
   restoreSession,
   saveSessionNow,
   SESSION_SAVE_DELAY_MS,
@@ -8,7 +9,7 @@ import {
   stopSessionTracking,
   takePendingSelection,
 } from './sessionTabs';
-import { useWorkspace } from './workspaceStore';
+import { GALLERY_TAB, mediaTabId, MESH_TAB, useWorkspace } from './workspaceStore';
 
 const A = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 const B = '2f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
@@ -120,6 +121,60 @@ describe('session (stage 1)', () => {
     });
     await restoreSession();
     expect(useWorkspace.getState().active).toBe(B);
+  });
+
+  it('saves the gallery, the Mesh and media with the page a PDF shows (Phase 17)', async () => {
+    const M = '4f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
+    await useWorkspace.getState().openDocument(A);
+    useWorkspace.getState().openGallery();
+    useWorkspace.getState().openMedia(M, 2);
+    useWorkspace.getState().openMesh();
+    rememberPdfPage(M, 7);
+    startSessionTracking();
+    await saveSessionNow();
+    const request = saved.at(-1) as { tabs: { target: unknown }[]; active: number };
+    expect(request.tabs.map((tab) => tab.target)).toEqual([
+      { kind: 'library', id: A },
+      { kind: 'gallery' },
+      { kind: 'media', id: M, page: 7 },
+      { kind: 'mesh' },
+    ]);
+    expect(request.active).toBe(3);
+  });
+
+  it('opens the gallery, the Mesh and media behind the active tab (Phase 17)', async () => {
+    const M = '4f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
+    mockIPC((command, args) => {
+      const request = (args as { request: Record<string, unknown> }).request;
+      if (command === 'document_read') {
+        return { document: summary(String(request['id'])), text: 'Text\n', readOnly: false };
+      }
+      if (command === 'session_restore') {
+        const placeholder = { anchor: 1, head: 1, view: 'rich' };
+        return {
+          tabs: [
+            { target: { kind: 'gallery' }, ...placeholder },
+            { target: { kind: 'library', id: A }, ...placeholder },
+            { target: { kind: 'media', id: M, page: 4 }, ...placeholder },
+            { target: { kind: 'mesh' }, ...placeholder },
+          ],
+          active: 1,
+        };
+      }
+      return null;
+    });
+    const activated: (string | null)[] = [];
+    const stop = useWorkspace.subscribe((state, previous) => {
+      if (state.active !== previous.active) {
+        activated.push(state.active);
+      }
+    });
+    await restoreSession();
+    stop();
+    const state = useWorkspace.getState();
+    expect(state.tabs).toEqual([GALLERY_TAB, A, mediaTabId(M), MESH_TAB]);
+    expect(state.views[mediaTabId(M)]).toEqual({ kind: 'media', mediaId: M, page: 4 });
+    expect(activated).toEqual([A]);
   });
 
   it('keeps a tab the user opens while the session comes back as the active one', async () => {

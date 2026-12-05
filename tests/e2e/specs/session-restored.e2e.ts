@@ -26,6 +26,7 @@ describe('Session after a restart (stage 1)', () => {
       second: string;
       library: string[];
       external: number;
+      study: string;
     };
     await browser.waitUntil(async () => (await activeDocumentId()) === saved.second, {
       timeout: 60_000,
@@ -35,8 +36,18 @@ describe('Session after a restart (stage 1)', () => {
     for (const tab of await $$('[data-testid="tabs"] [role="tab"]').getElements()) {
       open.push((await tab.getAttribute('data-tab')) ?? '');
     }
-    expect(open.filter((id) => !id.startsWith('ext:'))).toEqual(saved.library);
+    expect(open.filter((id) => !id.startsWith('ext:') && !id.startsWith('view:'))).toEqual(saved.library);
     expect(open.filter((id) => id.startsWith('ext:'))).toHaveLength(saved.external);
+    // The gallery and the PDF (Phase 17): back in their place, the PDF at
+    // the page it showed once it is shown.
+    expect(open).toContain('view:gallery');
+    expect(open).toContain(`view:media:${saved.study}`);
+    await $(`[data-testid="tabs"] [data-tab="view:media:${saved.study}"]`).click();
+    const pdf = $('[role="tabpanel"]:not([hidden]) [data-testid="pdf-view"]');
+    await pdf.waitForDisplayed();
+    await browser.waitUntil(async () => (await pdf.getAttribute('data-page')) === '2', {
+      timeoutMsg: 'the PDF is not at the page of the last session',
+    });
     // A normal end leaves nothing to recover.
     expect(await $('[data-testid="recovery-dialog"]').isExisting()).toBe(false);
 

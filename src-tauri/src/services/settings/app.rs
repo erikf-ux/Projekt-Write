@@ -75,8 +75,21 @@ pub const MAX_SESSION_TABS: usize = 100;
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SavedTabTarget {
-    Library { id: String },
-    External { path: String },
+    Library {
+        id: String,
+    },
+    External {
+        path: String,
+    },
+    /// The media gallery (Phase 17).
+    Gallery,
+    /// The Mesh (Phase 17).
+    Mesh,
+    /// One medium, a PDF at its page (Phase 17).
+    Media {
+        id: String,
+        page: Option<u32>,
+    },
 }
 
 /// One tab of the last session.

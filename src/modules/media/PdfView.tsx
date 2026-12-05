@@ -9,6 +9,7 @@ import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ask } from '@/components/prompt/promptStore';
 import { useT } from '@/i18n';
+import { rememberPdfPage } from '@/modules/documents/sessionTabs';
 import { useUi } from '@/modules/settings/uiStore';
 import { call } from '@/services/ipc';
 import { wheelFactor } from '@/modules/mesh/viewport';
@@ -98,6 +99,10 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
   const [page, setPage] = useState(requested ?? 1);
   const [zoom, setZoom] = useState<number | 'width'>('width');
   const [scale, setScale] = useState(1);
+  // The session keeps the page a PDF tab shows (Phase 17).
+  useEffect(() => {
+    rememberPdfPage(mediaId, page);
+  }, [mediaId, page]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [links, setLinks] = useState<Link[]>([]);
   const [pageInput, setPageInput] = useState(String(requested ?? 1));

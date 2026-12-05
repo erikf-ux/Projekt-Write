@@ -4,4 +4,4 @@ import type { ExternalFileInfo } from "./ExternalFileInfo";
 /**
  * A tab to open again.
  */
-export type RestoredTabTarget = { "kind": "library", id: string, } | { "kind": "external", file: ExternalFileInfo, };
+export type RestoredTabTarget = { "kind": "library", id: string, } | { "kind": "external", file: ExternalFileInfo, } | { "kind": "gallery" } | { "kind": "mesh" } | { "kind": "media", id: string, page: number | null, };

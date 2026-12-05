@@ -13,6 +13,7 @@ use uuid::Uuid;
 use crate::commands::input::{EmptyRequest, Input, Validate};
 use crate::error::CommandError;
 use crate::services::external::ExternalFileInfo;
+use crate::services::media::MAX_PAGES;
 use crate::services::settings::app::{MAX_SESSION_TABS, SavedSession, SavedTab, SavedTabTarget};
 use crate::state::AppState;
 
@@ -25,6 +26,17 @@ pub enum SessionTabTarget {
     Library { id: String },
     /// An external file by its session id.
     External { id: String },
+    /// The media gallery (Phase 17). Empty braces: no other field is taken.
+    Gallery {},
+    /// The Mesh (Phase 17).
+    Mesh {},
+    /// One medium by id; a PDF at its page.
+    Media { id: String, page: Option<u32> },
+}
+
+/// Whether `id` is a library id (UUID, lowercase and hyphenated).
+fn is_library_id(id: &str) -> bool {
+    Uuid::try_parse(id).is_ok_and(|uuid| uuid.hyphenated().to_string() == id)
 }
 
 /// The view of a tab.
@@ -83,11 +95,19 @@ impl Validate for SaveSessionRequest {
         for tab in &self.tabs {
             match &tab.target {
                 SessionTabTarget::Library { id } => {
-                    Uuid::try_parse(id)
-                        .ok()
-                        .filter(|uuid| uuid.hyphenated().to_string() == *id)
-                        .ok_or_else(|| CommandError::invalid_input("id", "not a document id"))?;
+                    if !is_library_id(id) {
+                        return Err(CommandError::invalid_input("id", "not a document id"));
+                    }
                 }
+                SessionTabTarget::Media { id, page } => {
+                    if !is_library_id(id) {
+                        return Err(CommandError::invalid_input("id", "not a medium id"));
+                    }
+                    if page.is_some_and(|page| page == 0 || page > MAX_PAGES) {
+                        return Err(CommandError::invalid_input("page", "no such page"));
+                    }
+                }
+                SessionTabTarget::Gallery {} | SessionTabTarget::Mesh {} => {}
                 SessionTabTarget::External { id } => {
                     let valid = id.len() == 32
                         && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
@@ -113,6 +133,9 @@ impl Validate for SaveSessionRequest {
 pub enum RestoredTabTarget {
     Library { id: String },
     External { file: ExternalFileInfo },
+    Gallery,
+    Mesh,
+    Media { id: String, page: Option<u32> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -159,6 +182,9 @@ pub async fn session_save(
                 },
                 Err(_) => continue,
             },
+            SessionTabTarget::Gallery {} => SavedTabTarget::Gallery,
+            SessionTabTarget::Mesh {} => SavedTabTarget::Mesh,
+            SessionTabTarget::Media { id, page } => SavedTabTarget::Media { id, page },
         };
         if request.active == u32::try_from(index).ok() {
             active = u32::try_from(tabs.len()).ok();
@@ -227,6 +253,25 @@ pub async fn session_restore(
                 Ok(file) => RestoredTabTarget::External { file },
                 Err(_) => continue,
             },
+            SavedTabTarget::Gallery => RestoredTabTarget::Gallery,
+            SavedTabTarget::Mesh => RestoredTabTarget::Mesh,
+            SavedTabTarget::Media { id, page } => {
+                let Ok(uuid) = Uuid::try_parse(&id) else {
+                    continue;
+                };
+                // Media in the trash or gone for good stay closed.
+                let exists = match state.session.media().await {
+                    Ok(media) => media
+                        .get(uuid)
+                        .await
+                        .is_ok_and(|medium| medium.deleted_at.is_none()),
+                    Err(_) => false,
+                };
+                if !exists {
+                    continue;
+                }
+                RestoredTabTarget::Media { id, page }
+            }
         };
         if saved.active == u32::try_from(index).ok() {
             active = u32::try_from(tabs.len()).ok();
