@@ -4,14 +4,14 @@
  * once; the commands are registered in `main.tsx`, after the registries
  * they are made from.
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import { create } from 'zustand';
 import { NativeMenuGuard } from '@/components/NativeMenuGuard';
 import { NoticeBar } from '@/components/NoticeBar';
 import { useLocale, useT } from '@/i18n';
 import { CommandPalette, type PaletteEntry } from '@/modules/commands/CommandPalette';
 import { formatChord } from '@/modules/commands/keymap';
-import { availableCommands, findCommand, runCommand } from '@/modules/commands/registry';
+import { availableCommands, runCommand } from '@/modules/commands/registry';
 import { installShortcuts } from '@/modules/commands/shortcuts';
 import type { CommandCategory } from '@/modules/commands/types';
 import { DropZone } from '@/modules/documents/DropZone';
@@ -20,10 +20,9 @@ import { notePlainPasteChord } from '@/modules/editor/paste';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { SettingsDialog } from '@/modules/settings/SettingsDialog';
 import { useUi } from '@/modules/settings/uiStore';
-import { call, subscribeUiEvents } from '@/services/ipc';
-import type { MenuCommand } from '@/types/generated/MenuCommand';
-import type { MenuItemState } from '@/types/generated/MenuItemState';
+import { subscribeUiEvents } from '@/services/ipc';
 import { currentBindings } from './bindings';
+import { shortcutText, syncNativeMenu } from './nativeMenu';
 import { ClosePrompt } from './ClosePrompt';
 import { PromptDialog } from '@/components/prompt/PromptDialog';
 import { requestQuit } from './lifecycle';
@@ -38,52 +37,6 @@ useLibrary.subscribe((state) => {
   }
 });
 
-/** Every item of the native menu (the compiler checks completeness). */
-const MENU_COMMANDS: Record<MenuCommand, true> = {
-  'document.new': true,
-  'document.save': true,
-  'document.openFile': true,
-  'document.saveAs': true,
-  'document.print': true,
-  'export.pdf': true,
-  'backup.create': true,
-  'tab.close': true,
-  'settings.open': true,
-  'app.quit': true,
-  'palette.show': true,
-  'sidebar.toggle': true,
-  'focus.toggle': true,
-  'zoom.in': true,
-  'zoom.out': true,
-  'zoom.reset': true,
-  'edit.undo': true,
-  'edit.redo': true,
-  'find.show': true,
-  'replace.show': true,
-  'search.focus': true,
-  'editor.toggleSource': true,
-  'statistics.show': true,
-  'format.bold': true,
-  'format.italic': true,
-  'format.underline': true,
-  'format.strike': true,
-  'format.code': true,
-  'format.paragraph': true,
-  'format.heading1': true,
-  'format.heading2': true,
-  'format.heading3': true,
-  'format.bulletList': true,
-  'format.orderedList': true,
-  'format.taskList': true,
-  'format.blockquote': true,
-  'format.codeBlock': true,
-  'format.link': true,
-  'format.image': true,
-  'format.pdfReference': true,
-  'format.horizontalRule': true,
-  'format.table': true,
-};
-
 const categoryKeys = {
   document: 'category.document',
   tab: 'category.tab',
@@ -91,27 +44,6 @@ const categoryKeys = {
   view: 'category.view',
   app: 'category.app',
 } as const satisfies Record<CommandCategory, string>;
-
-/** Text editing the webview does itself (reserved chords, ADR 0012). */
-const FIXED_SHORTCUTS: Partial<Record<MenuCommand, string>> = {
-  'edit.undo': 'Ctrl+Z',
-  'edit.redo': 'Ctrl+Y',
-};
-
-function shortcutText(id: string): string | undefined {
-  const chord = currentBindings().get(id as MenuCommand)?.[0] ?? FIXED_SHORTCUTS[id as MenuCommand];
-  const platform = useUi.getState().state?.platform ?? 'windows';
-  return chord ? formatChord(chord, useLocale.getState().locale, platform) : undefined;
-}
-
-/** Enabled states and shortcut texts of the native menu items. */
-function menuItems(): Partial<Record<MenuCommand, MenuItemState>> {
-  const items: Partial<Record<MenuCommand, MenuItemState>> = {};
-  for (const id of Object.keys(MENU_COMMANDS) as MenuCommand[]) {
-    items[id] = { enabled: findCommand(id)?.isAvailable() ?? false, shortcut: shortcutText(id) ?? null };
-  }
-  return items;
-}
 
 export function App() {
   const t = useT();
@@ -125,7 +57,6 @@ export function App() {
   const lastError = useWorkspace((state) => state.lastError);
   const status = useLibrary((state) => state.status);
   const sawFirstStart = useFirstStart((state) => state.seen);
-  const lastMenu = useRef('');
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -200,36 +131,7 @@ export function App() {
   }, []);
 
   // Keep the native menu in step: only available commands are enabled.
-  useEffect(() => {
-    let scheduled = false;
-    const sync = () => {
-      if (scheduled) {
-        return;
-      }
-      scheduled = true;
-      queueMicrotask(() => {
-        scheduled = false;
-        const items = menuItems();
-        const json = JSON.stringify(items);
-        if (json !== lastMenu.current) {
-          lastMenu.current = json;
-          void call('ui_menu_state', { items });
-        }
-      });
-    };
-    sync();
-    const unsubscribe = [
-      useUi.subscribe(sync),
-      useWorkspace.subscribe(sync),
-      useLibrary.subscribe(sync),
-      useLocale.subscribe(sync),
-    ];
-    return () => {
-      for (const stop of unsubscribe) {
-        stop();
-      }
-    };
-  }, []);
+  useEffect(() => syncNativeMenu(), []);
 
   // The first start ends when a library is open.
   const libraryOpen = status?.state === 'open' || status?.state === 'moving';

@@ -412,6 +412,7 @@
   "menu.edit": "Edit",
   "menu.file": "&File",
   "menu.format": "Format",
+  "menu.library": "&Library",
   "menu.view": "&View",
   "notice.actionFailed": "The action failed.",
   "notice.settingsNotSaved": "The setting could not be saved.",

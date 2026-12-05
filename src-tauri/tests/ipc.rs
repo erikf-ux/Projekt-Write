@@ -951,7 +951,7 @@ fn ui_event_menu_focus_and_close_commands_validate_their_input() {
         ("ui_menu_state", json!({}), "request"),
         (
             "ui_menu_state",
-            json!({ "items": { "document.delete": { "enabled": true, "shortcut": null } } }),
+            json!({ "items": { "mesh.layout": { "enabled": true, "shortcut": null } } }),
             "request",
         ),
         (

@@ -113,10 +113,44 @@ pub enum MenuCommand {
     FormatHorizontalRule,
     #[serde(rename = "format.table")]
     FormatTable,
+    #[serde(rename = "document.newRichText")]
+    DocumentNewRichText,
+    #[serde(rename = "document.rename")]
+    DocumentRename,
+    #[serde(rename = "document.copy")]
+    DocumentCopy,
+    #[serde(rename = "document.moveTo")]
+    DocumentMoveTo,
+    #[serde(rename = "document.assignTo")]
+    DocumentAssignTo,
+    #[serde(rename = "document.tags")]
+    DocumentTags,
+    #[serde(rename = "document.toggleFavorite")]
+    DocumentToggleFavorite,
+    #[serde(rename = "document.archive")]
+    DocumentArchive,
+    #[serde(rename = "document.unarchive")]
+    DocumentUnarchive,
+    #[serde(rename = "document.saveVersion")]
+    DocumentSaveVersion,
+    #[serde(rename = "document.history")]
+    DocumentHistory,
+    #[serde(rename = "document.delete")]
+    DocumentDelete,
+    #[serde(rename = "subnet.new")]
+    SubnetNew,
+    #[serde(rename = "media.gallery")]
+    MediaGallery,
+    #[serde(rename = "media.import")]
+    MediaImport,
+    #[serde(rename = "media.importFolder")]
+    MediaImportFolder,
+    #[serde(rename = "mesh.open")]
+    MeshOpen,
 }
 
 impl MenuCommand {
-    pub const ALL: [MenuCommand; 42] = [
+    pub const ALL: [MenuCommand; 59] = [
         MenuCommand::DocumentNew,
         MenuCommand::DocumentSave,
         MenuCommand::DocumentOpenFile,
@@ -159,6 +193,23 @@ impl MenuCommand {
         MenuCommand::FormatPdfReference,
         MenuCommand::FormatHorizontalRule,
         MenuCommand::FormatTable,
+        MenuCommand::DocumentNewRichText,
+        MenuCommand::DocumentRename,
+        MenuCommand::DocumentCopy,
+        MenuCommand::DocumentMoveTo,
+        MenuCommand::DocumentAssignTo,
+        MenuCommand::DocumentTags,
+        MenuCommand::DocumentToggleFavorite,
+        MenuCommand::DocumentArchive,
+        MenuCommand::DocumentUnarchive,
+        MenuCommand::DocumentSaveVersion,
+        MenuCommand::DocumentHistory,
+        MenuCommand::DocumentDelete,
+        MenuCommand::SubnetNew,
+        MenuCommand::MediaGallery,
+        MenuCommand::MediaImport,
+        MenuCommand::MediaImportFolder,
+        MenuCommand::MeshOpen,
     ];
 
     /// The command id, also the id of the menu item.
@@ -206,6 +257,23 @@ impl MenuCommand {
             MenuCommand::FormatPdfReference => "format.pdfReference",
             MenuCommand::FormatHorizontalRule => "format.horizontalRule",
             MenuCommand::FormatTable => "format.table",
+            MenuCommand::DocumentNewRichText => "document.newRichText",
+            MenuCommand::DocumentRename => "document.rename",
+            MenuCommand::DocumentCopy => "document.copy",
+            MenuCommand::DocumentMoveTo => "document.moveTo",
+            MenuCommand::DocumentAssignTo => "document.assignTo",
+            MenuCommand::DocumentTags => "document.tags",
+            MenuCommand::DocumentToggleFavorite => "document.toggleFavorite",
+            MenuCommand::DocumentArchive => "document.archive",
+            MenuCommand::DocumentUnarchive => "document.unarchive",
+            MenuCommand::DocumentSaveVersion => "document.saveVersion",
+            MenuCommand::DocumentHistory => "document.history",
+            MenuCommand::DocumentDelete => "document.delete",
+            MenuCommand::SubnetNew => "subnet.new",
+            MenuCommand::MediaGallery => "media.gallery",
+            MenuCommand::MediaImport => "media.import",
+            MenuCommand::MediaImportFolder => "media.importFolder",
+            MenuCommand::MeshOpen => "mesh.open",
         }
     }
 
@@ -287,7 +355,7 @@ fn item_label(locale: Locale, command: MenuCommand, state: &MenuItemState) -> St
 }
 
 /// Menu structure: (submenu label key, items; `None` is a separator).
-const LAYOUT: [(&str, &[Option<MenuCommand>]); 4] = [
+const LAYOUT: [(&str, &[Option<MenuCommand>]); 5] = [
     (
         "menu.file",
         &[
@@ -355,10 +423,39 @@ const LAYOUT: [(&str, &[Option<MenuCommand>]); 4] = [
             Some(MenuCommand::PaletteShow),
             Some(MenuCommand::SidebarToggle),
             Some(MenuCommand::FocusToggle),
+            Some(MenuCommand::MeshOpen),
             None,
             Some(MenuCommand::ZoomIn),
             Some(MenuCommand::ZoomOut),
             Some(MenuCommand::ZoomReset),
+        ],
+    ),
+    // Phase 7 and the media commands (Phase 17): until then only in the
+    // command palette and the context menus.
+    (
+        "menu.library",
+        &[
+            Some(MenuCommand::DocumentNewRichText),
+            None,
+            Some(MenuCommand::DocumentRename),
+            Some(MenuCommand::DocumentCopy),
+            Some(MenuCommand::DocumentMoveTo),
+            Some(MenuCommand::DocumentAssignTo),
+            Some(MenuCommand::DocumentTags),
+            Some(MenuCommand::DocumentToggleFavorite),
+            Some(MenuCommand::DocumentArchive),
+            Some(MenuCommand::DocumentUnarchive),
+            None,
+            Some(MenuCommand::DocumentSaveVersion),
+            Some(MenuCommand::DocumentHistory),
+            None,
+            Some(MenuCommand::DocumentDelete),
+            None,
+            Some(MenuCommand::SubnetNew),
+            None,
+            Some(MenuCommand::MediaGallery),
+            Some(MenuCommand::MediaImport),
+            Some(MenuCommand::MediaImportFolder),
         ],
     ),
 ];
@@ -445,7 +542,7 @@ mod tests {
                 serde_json::Value::from(command.id())
             );
         }
-        assert_eq!(MenuCommand::from_id("document.delete"), None);
+        assert_eq!(MenuCommand::from_id("mesh.layout"), None);
     }
 
     #[test]

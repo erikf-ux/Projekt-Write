@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useUi } from '@/modules/settings/uiStore';
@@ -6,6 +7,11 @@ import type { MenuCommand } from '@/types/generated/MenuCommand';
 import type { UiState } from '@/types/generated/UiState';
 import { createAppCommands } from './commands';
 import { createFormatCommands } from './formatCommands';
+import { menuItems, syncNativeMenu } from './nativeMenu';
+import { registerCommands } from '@/modules/commands/registry';
+import { useMedia } from '@/modules/media/mediaStore';
+import { useStructure } from '@/modules/structure/structureStore';
+import { MESH_TAB } from '@/modules/documents/workspaceStore';
 import { DEFAULT_PRINT_SETTINGS } from '@/modules/export/printTemplate';
 
 const commands = [...createAppCommands(), ...createFormatCommands()];
@@ -201,6 +207,23 @@ describe('command availability (the palette shows only working commands)', () =>
       'format.pdfReference': true,
       'format.horizontalRule': true,
       'format.table': true,
+      'document.newRichText': true,
+      'document.rename': true,
+      'document.copy': true,
+      'document.moveTo': true,
+      'document.assignTo': true,
+      'document.tags': true,
+      'document.toggleFavorite': true,
+      'document.archive': true,
+      'document.unarchive': true,
+      'document.saveVersion': true,
+      'document.history': true,
+      'document.delete': true,
+      'subnet.new': true,
+      'media.gallery': true,
+      'media.import': true,
+      'media.importFolder': true,
+      'mesh.open': true,
     };
     const ids = new Set(commands.map((command) => command.id));
     for (const id of Object.keys(menu)) {
@@ -214,5 +237,96 @@ describe('command availability (the palette shows only working commands)', () =>
       expect(dictionaries.de[command.titleKey]).toBeTruthy();
       expect(dictionaries.en[command.titleKey]).toBeTruthy();
     }
+  });
+});
+
+describe('the library menu of the native menu bar (Phase 17)', () => {
+  const summary = (id: string, archivedAt: string | null) =>
+    ({ id, title: id, archivedAt, deletedAt: null, favoritedAt: null }) as never;
+  const enabled = () =>
+    Object.entries(menuItems())
+      .filter(([, item]) => item.enabled)
+      .map(([id]) => id);
+
+  beforeEach(() => {
+    registerCommands(commands);
+    useUi.setState({ state: uiState, focusMode: false, paletteOpen: false, settingsSection: null });
+    useWorkspace.setState({ tabs: [], active: null, open: {}, views: {}, documents: [], trash: [] });
+    useLibrary.setState({ status: openLibrary });
+    useMedia.setState({ importing: null });
+    useStructure.setState({ subnets: [] });
+  });
+  afterEach(() => {
+    useUi.setState({ state: null });
+    registerCommands([]);
+    clearMocks();
+  });
+
+  it('enables the document items only for an open library document, as the palette does', () => {
+    expect(enabled()).toEqual(
+      expect.arrayContaining([
+        'document.newRichText',
+        'subnet.new',
+        'media.gallery',
+        'media.import',
+        'mesh.open',
+      ]),
+    );
+    expect(enabled()).not.toContain('document.rename');
+    expect(enabled()).not.toContain('document.delete');
+
+    openDocument('a');
+    useWorkspace.setState({ documents: [summary('a', null)] });
+    expect(enabled()).not.toContain('document.assignTo');
+    // Assigning needs a subnet.
+    useStructure.setState({ subnets: [{ id: 's' }] as never });
+    expect(enabled()).toEqual(
+      expect.arrayContaining([
+        'document.rename',
+        'document.copy',
+        'document.moveTo',
+        'document.assignTo',
+        'document.tags',
+        'document.toggleFavorite',
+        'document.archive',
+        'document.saveVersion',
+        'document.history',
+        'document.delete',
+      ]),
+    );
+    expect(enabled()).not.toContain('document.unarchive');
+
+    // An archived document can be taken out of the archive, not moved.
+    useWorkspace.setState({ documents: [summary('a', '2026-12-05T10:00:00Z')] });
+    expect(enabled()).toContain('document.unarchive');
+    expect(enabled()).not.toContain('document.archive');
+    expect(enabled()).not.toContain('document.moveTo');
+
+    // The Mesh tab is no document.
+    useWorkspace.setState({ active: MESH_TAB });
+    expect(enabled()).not.toContain('document.rename');
+  });
+
+  it('reports a running media import to the menu at once', async () => {
+    const sent: Record<string, { enabled: boolean }>[] = [];
+    mockIPC((command, payload) => {
+      if (command === 'ui_menu_state') {
+        sent.push((payload as { request: { items: Record<string, { enabled: boolean }> } }).request.items);
+      }
+      return null;
+    });
+    const stop = syncNativeMenu();
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['media.import']?.enabled).toBe(true);
+    });
+    useMedia.setState({
+      importing: { phase: 'preparing', batchId: 'b', source: 'files', done: 0, total: 1 } as never,
+    });
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['media.import']?.enabled).toBe(false);
+    });
+    expect(sent.at(-1)?.['media.importFolder']?.enabled).toBe(false);
+    expect(sent).toHaveLength(2);
+    stop();
   });
 });

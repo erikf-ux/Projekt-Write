@@ -365,7 +365,7 @@ mod tests {
         let (channel, seen) = recorder();
         ui.subscribe(channel);
         assert!(ui.menu_command("palette.show"));
-        assert!(!ui.menu_command("document.delete"));
+        assert!(!ui.menu_command("mesh.layout"));
         assert_eq!(
             seen.lock().unwrap().as_slice(),
             [serde_json::json!({ "kind": "command", "command": "palette.show" })]
