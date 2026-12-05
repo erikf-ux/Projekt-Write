@@ -1255,5 +1255,8 @@
   "settings.extensions.exporters": "Exporter",
   "settings.extensions.meshRenderers": "Mesh-Renderer",
   "settings.extensions.builtin": "(eingebaut)",
-  "settings.extensions.addOn": "(eingebaut, nutzt ein Zusatzpaket)"
+  "settings.extensions.addOn": "(eingebaut, nutzt ein Zusatzpaket)",
+  "library.check.failed": "Die Prüfung der Datenbank dieser Bibliothek ist fehlgeschlagen. Ihre Dokumente liegen weiter als Dateien vor; zur Sicherheit können Sie aus dem letzten Backup wiederherstellen.",
+  "library.check.repaired": "Die Prüfung der Datenbank hat einen Fehler im Suchindex gefunden. Der Suchindex wurde neu aufgebaut; Ihre Dokumente sind nicht betroffen.",
+  "library.check.restore": "Aus Backup wiederherstellen …"
 }

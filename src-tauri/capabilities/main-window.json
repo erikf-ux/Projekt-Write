@@ -6,6 +6,7 @@
   "permissions": [
     "allow-system-check",
     "allow-library-status",
+    "allow-library-database-check",
     "allow-library-default-location",
     "allow-library-choose-location",
     "allow-library-create",

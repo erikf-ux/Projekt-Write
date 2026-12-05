@@ -2732,6 +2732,23 @@ fn subnets_memberships_and_tags_through_the_commands() {
 }
 
 #[test]
+fn the_database_check_is_reported_and_needs_an_open_library() {
+    let app = app();
+    let error = call(&app, "library_database_check", json!({})).unwrap_err();
+    assert_error_code(&error, "LIBRARY_NOT_OPEN");
+    app.shut_down();
+
+    // A library just created holds nothing to check; an opened one (WAL) is
+    // checked 10 s after opening, in the background.
+    let app = app_with_library();
+    let state = call(&app, "library_database_check", json!({})).unwrap();
+    assert_eq!(state, json!("passed"));
+    let error = call(&app, "library_database_check", json!({ "now": true })).unwrap_err();
+    assert_uniform_error(&error, "request");
+    app.shut_down();
+}
+
+#[test]
 fn search_finds_documents_and_rejects_invalid_requests_uniformly() {
     let app = app();
     let error = call(&app, "search_query", json!({ "query": "x" })).unwrap_err();

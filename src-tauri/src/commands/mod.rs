@@ -32,6 +32,7 @@ use tauri::ipc::Invoke;
 pub const COMMAND_NAMES: &[&str] = &[
     "system_check",
     "library_status",
+    "library_database_check",
     "library_default_location",
     "library_choose_location",
     "library_create",
@@ -198,6 +199,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
     tauri::generate_handler![
         system::system_check,
         library::library_status,
+        library::library_database_check,
         library::library_default_location,
         library::library_choose_location,
         library::library_create,

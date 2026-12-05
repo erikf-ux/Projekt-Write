@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-library-database-check"
+description = "Enables the library_database_check command without any pre-configured scope."
+commands.allow = ["library_database_check"]
+
+[[permission]]
+identifier = "deny-library-database-check"
+description = "Denies the library_database_check command without any pre-configured scope."
+commands.deny = ["library_database_check"]

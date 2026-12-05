@@ -1255,5 +1255,8 @@
   "settings.extensions.exporters": "Exporters",
   "settings.extensions.meshRenderers": "Mesh renderers",
   "settings.extensions.builtin": "(built in)",
-  "settings.extensions.addOn": "(built in, uses an add-on)"
+  "settings.extensions.addOn": "(built in, uses an add-on)",
+  "library.check.failed": "The check of this library's database failed. Your documents are still there as files; to be safe, you can restore from the last backup.",
+  "library.check.repaired": "The database check found an error in the search index. The search index was rebuilt; your documents are not affected.",
+  "library.check.restore": "Restore from backup …"
 }

@@ -119,6 +119,42 @@ pub async fn library_status(
     Ok(state.session.status().await)
 }
 
+/// State of the check of the whole database (ADR 0020, decision 14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DatabaseCheckState {
+    /// Not run yet: it runs in the background 10 s after opening.
+    Pending,
+    Passed,
+    /// It failed, the search index was rebuilt, and then it passed.
+    RepairedSearchIndex,
+    /// It fails with a rebuilt search index too, or could not run.
+    Failed,
+}
+
+/// The check of the whole database of the open library, for the hint in the
+/// interface when it fails (it ran only into the log before Phase 17).
+#[tauri::command]
+pub async fn library_database_check(
+    state: State<'_, AppState>,
+    request: Input<EmptyRequest>,
+) -> Result<DatabaseCheckState, CommandError> {
+    use crate::services::library::DatabaseCheck;
+    let _ = request.into_inner();
+    let check = state
+        .session
+        .database_check()
+        .await
+        .ok_or_else(|| CommandError::new(crate::error::ErrorCode::LibraryNotOpen))?;
+    Ok(match check {
+        DatabaseCheck::Pending => DatabaseCheckState::Pending,
+        DatabaseCheck::Passed => DatabaseCheckState::Passed,
+        DatabaseCheck::RepairedSearchIndex => DatabaseCheckState::RepairedSearchIndex,
+        DatabaseCheck::Failed => DatabaseCheckState::Failed,
+    })
+}
+
 /// `Dokumente/ProjectWrite` as a location for a new library (`null` if the
 /// system has no documents folder).
 #[tauri::command]

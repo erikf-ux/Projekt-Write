@@ -74,6 +74,7 @@ import { TagsDialog } from '@/modules/structure/TagsDialog';
 import { useExplorer } from '@/modules/documents/explorerStore';
 import { useBindings, useShortcutLabel } from './bindings';
 import { markReadyForInput } from './readyMark';
+import { stopWatchingDatabaseCheck, watchDatabaseCheck } from '@/modules/library/databaseCheck';
 
 /** How often external files are compared with their state on disk. */
 export const EXTERNAL_CHECK_MS = 2000;
@@ -123,6 +124,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       performance.clearMarks(EXPLORER_READY_MARK);
       performance.mark(LIBRARY_OPENING_MARK);
       stopSessionTracking();
+      stopWatchingDatabaseCheck();
       setOpenRequestsReady(false);
       await useWorkspace.getState().reset();
       useStructure.getState().reset();
@@ -155,8 +157,13 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       }
       // Section 6, "Kaltstart bis zur Eingabemöglichkeit" (E2E measurement).
       markReadyForInput();
+      // The check of the whole database runs in the background (Phase 17).
+      watchDatabaseCheck();
     })();
   }, [libraryKey, openEmptyDocument]);
+
+  // No question about the database check after the workbench is gone.
+  useEffect(() => stopWatchingDatabaseCheck, []);
 
   // External files: changes from outside every 2 s and when the window
   // gets the focus (ADR 0015, decision 7); the recent list once.

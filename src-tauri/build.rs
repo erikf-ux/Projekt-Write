@@ -8,6 +8,7 @@ fn main() {
     let app_manifest = tauri_build::AppManifest::new().commands(&[
         "system_check",
         "library_status",
+        "library_database_check",
         "library_default_location",
         "library_choose_location",
         "library_create",

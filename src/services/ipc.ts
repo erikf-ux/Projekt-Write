@@ -27,6 +27,7 @@ import type { ImportDocumentRequest } from '@/types/generated/ImportDocumentRequ
 import type { ImportResult } from '@/types/generated/ImportResult';
 import type { ImportThemeRequest } from '@/types/generated/ImportThemeRequest';
 import type { LibraryStatus } from '@/types/generated/LibraryStatus';
+import type { DatabaseCheckState } from '@/types/generated/DatabaseCheckState';
 import type { ImportCommitRequest } from '@/types/generated/ImportCommitRequest';
 import type { ImportCancelRequest } from '@/types/generated/ImportCancelRequest';
 import type { ImportOutcome } from '@/types/generated/ImportOutcome';
@@ -163,6 +164,7 @@ import type { StorageLocations } from '@/types/generated/StorageLocations';
 export interface Commands {
   system_check: { request: SystemCheckRequest; response: SystemCheckResponse };
   library_status: { request: EmptyRequest; response: LibraryStatus };
+  library_database_check: { request: EmptyRequest; response: DatabaseCheckState };
   library_default_location: { request: EmptyRequest; response: LocationChoice | null };
   library_choose_location: { request: ChooseLocationRequest; response: LocationChoice | null };
   library_create: { request: CreateLibraryRequest; response: LibraryStatus };
