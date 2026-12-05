@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 17 – Offene Punkte aus dem Code
+
+#### Hinzugefügt
+
+- Hinweis, wenn die Prüfung der ganzen Datenbank im Hintergrund scheitert, mit „Aus Backup wiederherstellen …“; ein Hinweis auch, wenn dafür der Suchindex neu aufgebaut werden musste (ADR 0037).
+- Menü „Bibliothek“ in der Menüleiste: neues Rich-Text-Dokument, Umbenennen, Kopieren, Verschieben, Zuordnen, Tags, Favorit, Archivieren, Aus dem Archiv holen, Version speichern, Versionen, In den Papierkorb, neues Subnetz, Galerie, Medien importieren, Ordner importieren. „Mesh öffnen“ im Menü „Ansicht“.
+
+#### Geändert
+
+- Die Sitzung stellt auch Galerie, Mesh und Medien-Tabs wieder her, PDFs auf der zuletzt gezeigten Seite. Gelöschte Medien fallen weg. Ältere App-Stände starten mit einer solchen Sitzung ohne Tabs.
+
 ### Nach Phase 16
 
 #### Geändert

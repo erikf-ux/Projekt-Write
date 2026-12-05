@@ -258,8 +258,6 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 - Echtes Ablegen aus dem Dateimanager in die Schreibfläche und Einfügen eines echten Bildschirmfotos von Hand prüfen; die E2E-Tests erzeugen die Ereignisse synthetisch (ADR 0003).
 - Galerie und PDF-Ansicht auf dem Referenzgerät messen (Release-Build); die E2E-Messung prüft gegen Regressionsgrenzen. Erster Durchgang im Container 95 % 70–88 ms (F-40); danach gegebenenfalls kleinere Vorschaubilder für die Kacheln und Vorladen der nächsten Zeilen.
 - Vorschaubilder von PDFs zeichnet die Oberfläche (PDF.js) nacheinander, sobald die Galerie eine PDF-Kachel ohne Vorschaubild zeigt; mit der Referenzbibliothek beim Durchscrollen der Galerie auf dem Referenzgerät beobachten.
-- Galerie- und Medien-Tabs stellt die Sitzung (Stufe 1) nicht wieder her (ADR 0019, Nachträge).
-- Medienbefehle „Medien importieren …“, „Ordner importieren …“ und die Galerie stehen in Befehlspalette und Galerie, nicht im nativen Menü.
 - Eingabe mit Komposition (IME, Tottasten) und `Strg + Umschalt + V` mit echten Programmen von Hand prüfen; der eingebettete WebDriver sendet nur synthetische Ereignisse (ADR 0003).
 
 - Echte Tastaturnavigation (Tab) und echtes Drag & Drop aus dem Dateimanager prüfen: Der eingebettete WebDriver sendet nur synthetische Ereignisse (ADR 0003); dafür eine native Eingabeprüfung oder einen Handtest einplanen.
@@ -268,7 +266,6 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 - Explorer-Messung (F-28) auf dem Referenzgerät wiederholen (Release-Build, Hardware-Rendering); danach die Regressionsgrenzen im E2E-Test durch die Zielwerte ersetzen.
 - Gepatchte Kopie von `sqlx-sqlite` entfernen (`src-tauri/vendor/sqlx-sqlite/`, `[patch.crates-io]`), sobald eine SQLx-Version `libsqlite3-sys` 0.39 oder neuer zulässt (ADR 0018, F-32).
 - Archiv „im Mesh grau“ (Phase 11).
-- Neue Befehle der Phase 7 stehen in Befehlspalette und Kontextmenüs, noch nicht im nativen Menü.
 - Harter Abbruch durch Stromausfall oder Systemabsturz: geprüft ist der Prozessabbruch (`SIGKILL`, `taskkill /F`); ob das Betriebssystem den Entwurf vor einem Stromausfall auf die Platte schreibt, hängt am Dateisystem (atomares Schreiben mit `fsync`, Abschnitt 6).
 - LanguageTool mit einer echten Installation (Java 17, LanguageTool 6.x) unter Windows und Linux von Hand prüfen; in CI ist es nicht installiert (ADR 0026). Variante 1 (Herunterladen nach Bestätigung, mit fester Prüfsumme) bei Bedarf nachrüsten.
 - Lizenz des Wörterbuchs en-GB (SCOWL oder LGPL) und die Weitergabe der GPL-Wörterbücher mit D4 klären (ADR 0024).
@@ -278,7 +275,7 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 - Unter macOS schreibt der Webview der E2E-Tests Caches in den Benutzerordner der CI-Maschine (ADR 0003).
 - npm-Audit-Funde in Entwicklungswerkzeugen bei jedem Update von WebdriverIO/ESLint neu bewerten (`docs/dependencies.md`).
 - TypeScript 7 und WebdriverIO 10, sobald `typescript-eslint` und `@wdio/tauri-service` sie unterstützen (ADR 0001).
-- Suche: Hinweis in der Oberfläche, wenn die Prüfung der ganzen Datenbank im Hintergrund scheitert (heute nur im Protokoll), mit dem Angebot, aus dem letzten Backup wiederherzustellen. Größe des Index (480 MB bei 81 MB Text der Referenzbibliothek) auf dem Referenzgerät bewerten; gegebenenfalls FTS5 mit gemeinsamer Inhaltstabelle (ADR 0020). Text in PDFs und Office-Dateien durchsuchen (später).
+- Suche: Größe des Index (480 MB bei 81 MB Text der Referenzbibliothek) auf dem Referenzgerät bewerten; gegebenenfalls FTS5 mit gemeinsamer Inhaltstabelle (ADR 0020). Text in PDFs und Office-Dateien durchsuchen (später).
 - Isolation Pattern vor Phase 14 neu bewerten (ADR 0005; vor Phase 8 bewertet, bleibt aus).
 
 ### Entscheidungen des Auftraggebers

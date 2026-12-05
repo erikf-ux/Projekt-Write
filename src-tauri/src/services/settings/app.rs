@@ -547,6 +547,55 @@ mod tests {
     }
 
     #[test]
+    fn a_session_with_an_unknown_tab_kind_is_dropped_alone() {
+        // What an older app does with a session of Phase 17, and this one
+        // with a tab kind of a later version: no tabs, everything else stays.
+        let dir = dir();
+        let path = dir.path().join(APP_SETTINGS_FILE);
+        let tab = |target: &str| format!(r#"{{{target}, "anchor": 1, "head": 1, "view": "rich"}}"#);
+        let settings = |tabs: &[String]| {
+            format!(
+                r#"{{"formatVersion": 1, "libraryPath": "/b/Bibliothek",
+                    "session": {{"libraryId": "l", "active": 0, "tabs": [{}]}}}}"#,
+                tabs.join(",")
+            )
+        };
+        let known = [
+            tab(r#""kind": "library", "id": "d""#),
+            tab(r#""kind": "gallery""#),
+            tab(r#""kind": "mesh""#),
+            tab(r#""kind": "media", "id": "m", "page": 2"#),
+        ];
+        std::fs::write(&path, settings(&known)).unwrap();
+        let (store, _) = AppSettingsStore::load(dir.path(), now());
+        let session = store.get().session.clone().expect("session");
+        assert_eq!(
+            session
+                .tabs
+                .iter()
+                .map(|t| t.target.clone())
+                .collect::<Vec<_>>(),
+            [
+                SavedTabTarget::Library { id: "d".to_owned() },
+                SavedTabTarget::Gallery,
+                SavedTabTarget::Mesh,
+                SavedTabTarget::Media {
+                    id: "m".to_owned(),
+                    page: Some(2)
+                },
+            ]
+        );
+
+        let mut later = known.to_vec();
+        later.push(tab(r#""kind": "whiteboard""#));
+        std::fs::write(&path, settings(&later)).unwrap();
+        let (store, outcome) = AppSettingsStore::load(dir.path(), now());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(store.get().session, None);
+        assert_eq!(store.get().library_path.as_deref(), Some("/b/Bibliothek"));
+    }
+
+    #[test]
     fn recent_files_drop_invalid_entries() {
         let dir = dir();
         let path = dir.path().join(APP_SETTINGS_FILE);
