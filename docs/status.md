@@ -295,7 +295,7 @@ Entschieden am 18. November 2026 (ADR 0028): D4 Lizenz MIT OR Apache-2.0; D11 vo
 
 Phase 16 ist abgeschlossen (CI-Lauf 133 grün). Der Auftraggeber testet den Installer unter Windows (`docs/anleitung-windows.md`).
 
-Stand 5. Dezember 2026 („Setze fort“): Der langsamere Kaltstart mit Tabs aus Phase 15 ist untersucht und behoben (ADR 0036). Ursache: Jeder Tab der Sitzung bekam beim Start sofort seine Schreibfläche und wurde dabei kurz aktiviert, die Tabs wurden nacheinander gelesen; die Sitzung der E2E-Tests ist auf 29 Tabs gewachsen. Jetzt: nur der aktive Tab bekommt beim Start seine Schreibfläche, die Dateien werden gleichzeitig gelesen. Im Container 2,28 s → 0,93 s.
+Stand 5. Dezember 2026 („Setze fort“): Der langsamere Kaltstart mit Tabs aus Phase 15 ist untersucht und behoben (ADR 0036). Ursache: Jeder Tab der Sitzung bekam beim Start sofort seine Schreibfläche und wurde dabei kurz aktiviert, die Tabs wurden nacheinander gelesen; die Sitzung der E2E-Tests ist auf 29 Tabs gewachsen. Jetzt: nur der aktive Tab bekommt beim Start seine Schreibfläche, die Dateien werden gleichzeitig gelesen. Im Container 2,28 s → 0,93 s. CI-Lauf 134 grün; Kaltstart mit Tabs Linux 1,28 s (Lauf 133: 2,43 s), Windows 1,24–1,28 s (Lauf 133: 2,42–2,52 s). Weiter über dem Ziel liegt in CI unter Windows der Start mit der Referenzbibliothek (3,3–3,5 s, schwankend; schon in Phase 14 2,7–3,2 s).
 
 Entschieden am 19. November 2026 (ADR 0028, Nachtrag): AppImage als Ausnahme vom 50-MB-Ziel; Rechteinhaber bleibt „The Project Write authors“; Handtests freigegeben.
 

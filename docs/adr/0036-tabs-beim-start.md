@@ -22,7 +22,7 @@ Mit jedem Spec, der Dokumente öffnet, wuchs die Sitzung der Tests, und mit ihr 
 
 ## Folgen
 
-- Kaltstart mit den Tabs der Sitzung im Container: 2,28 s → 0,93 s. Die Wiederherstellung dauert 0,35 s statt 1,7 s.
+- Kaltstart mit den Tabs der Sitzung im Container: 2,28 s → 0,93 s. Die Wiederherstellung dauert 0,35 s statt 1,7 s. In CI (Lauf 134): Linux 1,28 s statt 2,43 s, Windows 1,24–1,28 s statt 2,42–2,52 s (Lauf 133).
 - Der erste Wechsel auf einen Tab, der beim Start nicht vorn war, baut seine Schreibfläche auf. Bei großen Dokumenten dauert dieser erste Wechsel so lange wie das Öffnen des Dokuments; jeder weitere Wechsel ist sofort da.
 - Weniger Arbeitsspeicher nach dem Start: Tabs, die nie angezeigt werden, halten nur ihren Text, keinen Editor.
 - Befehle, die eine Schreibfläche brauchen (Suchen und Ersetzen, Bild bearbeiten, Export des aktiven Dokuments), wirken auf den sichtbaren Tab und finden ihn immer mit Schreibfläche vor.
