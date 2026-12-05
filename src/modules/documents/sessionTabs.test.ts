@@ -88,6 +88,40 @@ describe('session (stage 1)', () => {
     expect(takePendingSelection(A)).toBeUndefined();
   });
 
+  it('activates only the active tab of the session; the others open behind it (ADR 0036)', async () => {
+    const activated: (string | null)[] = [];
+    const stop = useWorkspace.subscribe((state, previous) => {
+      if (state.active !== previous.active) {
+        activated.push(state.active);
+      }
+    });
+    await restoreSession();
+    stop();
+    expect(activated).toEqual([A]);
+    expect(useWorkspace.getState().tabs).toEqual([A, B]);
+  });
+
+  it('shows the last tab when the session names no active one', async () => {
+    mockIPC((command, args) => {
+      const request = (args as { request: Record<string, unknown> }).request;
+      if (command === 'document_read') {
+        return { document: summary(String(request['id'])), text: 'Text\n', readOnly: false };
+      }
+      if (command === 'session_restore') {
+        return {
+          tabs: [
+            { target: { kind: 'library', id: A }, anchor: 1, head: 1, view: 'rich' },
+            { target: { kind: 'library', id: B }, anchor: 1, head: 1, view: 'rich' },
+          ],
+          active: null,
+        };
+      }
+      return null;
+    });
+    await restoreSession();
+    expect(useWorkspace.getState().active).toBe(B);
+  });
+
   it('keeps a tab the user opens while the session comes back as the active one', async () => {
     const C = '3f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
     const restoring = restoreSession();

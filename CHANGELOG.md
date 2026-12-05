@@ -4,6 +4,12 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Nach Phase 16
+
+#### Geändert
+
+- Schnellerer Start mit vielen Tabs: Die Tabs der letzten Sitzung werden gleichzeitig gelesen; nur der aktive Tab bekommt beim Start seine Schreibfläche, die übrigen beim ersten Anzeigen (ADR 0036). Im Container mit 29 Tabs 2,28 s → 0,93 s bis zur Eingabe.
+
 ### Phase 16 – Verbesserungen nach dem Test von Phase 15
 
 #### Hinzugefügt

@@ -53,6 +53,12 @@ export const DRAFT_DELAY_MS = 1000;
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error' | 'blocked';
 
+/** How a document opens in a tab. */
+export interface OpenOptions {
+  /** Make it the active tab (default `true`). */
+  activate?: boolean;
+}
+
 /** Rich text, Markdown source, or plain text (`.txt`). */
 export type DocumentView = 'rich' | 'source' | 'plain';
 
@@ -150,7 +156,11 @@ interface WorkspaceStore {
   renaming: string | null;
   lastError: CommandError | null;
   refresh: () => Promise<void>;
-  openDocument: (id: string) => Promise<boolean>;
+  /**
+   * Opens a library document in a tab. With `activate: false` the tab is
+   * added behind the others (restoring the last session).
+   */
+  openDocument: (id: string, options?: OpenOptions) => Promise<boolean>;
   createDocument: (title: string, format?: TextFormat) => Promise<string | null>;
   /** The text of the tab changed (the session has it). */
   edit: (id: string) => void;
@@ -188,7 +198,7 @@ interface WorkspaceStore {
    * Opens a file Rust registered (dialog, recent list, start argument). With
    * `draftText` the tab shows that text as an unsaved change (stage 2).
    */
-  openExternal: (info: ExternalFileInfo, draftText?: string) => Promise<boolean>;
+  openExternal: (info: ExternalFileInfo, draftText?: string, options?: OpenOptions) => Promise<boolean>;
   openRecentFile: (recentId: string, name: string) => Promise<boolean>;
   forgetRecentFile: (recentId: string) => Promise<void>;
   refreshRecentFiles: () => Promise<void>;
@@ -663,9 +673,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
     },
 
-    openDocument: async (id) => {
+    openDocument: async (id, options) => {
+      const activate = options?.activate ?? true;
       if (get().open[id]) {
-        get().activate(id);
+        if (activate) {
+          get().activate(id);
+        }
         return true;
       }
       const summary = get().documents.find((entry) => entry.id === id);
@@ -676,7 +689,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           [id]: newOpenDocument(id, summary?.title ?? '', summary?.format ?? 'txt', false),
         },
       }));
-      get().activate(id);
+      if (activate) {
+        get().activate(id);
+      }
       const result = await call('document_read', { id });
       if (!result.ok) {
         removeTab(id);
@@ -989,11 +1004,14 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return result.value ? get().openExternal(result.value) : false;
     },
 
-    openExternal: async (info, draftText) => {
+    openExternal: async (info, draftText, options) => {
+      const activate = options?.activate ?? true;
       const tab = externalTabId(info.id);
       const existing = get().open[tab];
       if (existing) {
-        get().activate(tab);
+        if (activate) {
+          get().activate(tab);
+        }
         if (draftText !== undefined && existing.loaded) {
           // The draft replaces what the tab shows; the file stays as it is.
           sources.delete(tab);
@@ -1030,7 +1048,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         external: newExternalState(info),
       };
       set((state) => ({ tabs: [...state.tabs, tab], open: { ...state.open, [tab]: opened } }));
-      get().activate(tab);
+      if (activate) {
+        get().activate(tab);
+      }
       const result = await call('external_read', { id: info.id });
       if (!result.ok) {
         removeTab(tab);

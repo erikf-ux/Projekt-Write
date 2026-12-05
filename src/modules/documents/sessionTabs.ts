@@ -110,10 +110,13 @@ export function stopSessionTracking(): void {
  * Opens the tabs of the last session in this library again. A tab the user
  * opens or activates meanwhile (a new document, a file from a second
  * start) stays the active one; the tabs of the session open behind it.
+ *
+ * Only the active tab of the session is activated; the others are added
+ * behind it and get their writing surface when first shown (ADR 0036).
  */
 export async function restoreSession(): Promise<void> {
-  // `own` is the tab this function is opening; any other activation is
-  // the user's choice. Watched from the start, before Rust answers.
+  // `own` is the tab this function activates; any other activation is the
+  // user's choice. Watched from the start, before Rust answers.
   const choice: { own: string | null; chosen: string | null } = { own: null, chosen: null };
   const stopWatching = useWorkspace.subscribe((state, previous) => {
     if (state.active !== previous.active && state.active !== choice.own) {
@@ -132,31 +135,47 @@ export async function restoreSession(): Promise<void> {
     if (!result.ok || result.value.tabs.length === 0) {
       return;
     }
+    const tabId = (tab: (typeof result.value.tabs)[number]) =>
+      tab.target.kind === 'library' ? tab.target.id : externalTabId(tab.target.file.id);
+    const activeTab = result.value.active === null ? undefined : result.value.tabs[result.value.active];
+    const activeId = activeTab ? tabId(activeTab) : null;
     const workspace = useWorkspace.getState();
-    const ids: string[] = [];
+    // The files are read side by side; each tab takes its place in the row
+    // when its call starts. Only a large external file asks first, so the
+    // tabs before it are waited for and the order stays.
+    const opening: Promise<string | null>[] = [];
     for (const tab of result.value.tabs) {
-      const id = tab.target.kind === 'library' ? tab.target.id : externalTabId(tab.target.file.id);
+      const id = tabId(tab);
       pending.set(id, { anchor: tab.anchor, head: tab.head, view: tab.view });
-      choice.own = id;
+      const activate = id === activeId && choice.chosen === null;
+      choice.own = activate ? id : null;
+      const options = { activate };
+      if (tab.target.kind === 'external' && tab.target.file.large) {
+        await Promise.all(opening);
+      }
       const opened =
         tab.target.kind === 'library'
-          ? await workspace.openDocument(tab.target.id)
-          : await workspace.openExternal(tab.target.file);
+          ? workspace.openDocument(tab.target.id, options)
+          : workspace.openExternal(tab.target.file, undefined, options);
       choice.own = null;
       keepChoice();
-      if (opened) {
-        ids.push(id);
-      } else {
-        pending.delete(id);
-      }
+      opening.push(
+        opened.then((ok) => {
+          if (!ok) {
+            pending.delete(id);
+          }
+          return ok ? id : null;
+        }),
+      );
     }
-    const active = result.value.active === null ? undefined : result.value.tabs[result.value.active];
-    if (choice.chosen === null && active) {
-      const id = active.target.kind === 'library' ? active.target.id : externalTabId(active.target.file.id);
-      if (ids.includes(id)) {
-        choice.own = id;
-        useWorkspace.getState().activate(id);
-      }
+    const ids = (await Promise.all(opening)).filter((id): id is string => id !== null);
+    keepChoice();
+    // Without an active tab in the session (or if it could not open), the
+    // last one is shown, as before.
+    const last = ids.at(-1);
+    if (choice.chosen === null && useWorkspace.getState().active === null && last !== undefined) {
+      choice.own = last;
+      useWorkspace.getState().activate(last);
     }
   } finally {
     stopWatching();

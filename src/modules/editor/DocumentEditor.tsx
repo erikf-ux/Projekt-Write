@@ -12,7 +12,7 @@
  * "Als UTF-8 speichern").
  */
 import { FilePlus, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useRef, type CSSProperties } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { isContextMenuKey } from '@/components/ContextMenu';
 import { errorText } from '@/components/errorText';
 import { translate, useLocale, useT, type MessageKey } from '@/i18n';
@@ -259,16 +259,23 @@ function DocumentPanel({
     return session;
   });
 
+  // A tab gets its writing surface when it is first shown, not when it
+  // opens behind others (restored session, ADR 0036); then it keeps it.
+  const [shown, setShown] = useState(!hidden);
+  if (!hidden && !shown) {
+    setShown(true);
+  }
+
   useEffect(() => {
     const element = host.current;
-    if (!loaded || !element) {
+    if (!loaded || !shown || !element) {
       return;
     }
     const session = attach(element);
     return () => {
       session.root.remove();
     };
-  }, [id, loaded, generation]);
+  }, [id, loaded, shown, generation]);
 
   useEffect(() => {
     getSession(id)?.setEditable(!readOnly);

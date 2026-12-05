@@ -66,17 +66,26 @@ describe('DocumentEditor', () => {
   });
 
   it('shows rich text for Markdown and plain text for .txt, one panel per tab', () => {
-    renderEditor(
-      [openDocument('a', 'md', '# Titel\n\nText.\n'), openDocument('b', 'txt', 'Zeile\n\tTab\n')],
-      'a',
-    );
+    const documents = [
+      openDocument('a', 'md', '# Titel\n\nText.\n'),
+      openDocument('b', 'txt', 'Zeile\n\tTab\n'),
+    ];
+    const { rerender } = renderEditor(documents, 'a');
+    // A tab behind the active one gets its writing surface when first shown (ADR 0036).
+    expect(screen.getAllByRole('tabpanel', { hidden: true })).toHaveLength(2);
+    expect(screen.getAllByTestId('editor')).toHaveLength(1);
+    expect(getSession('b')).toBeUndefined();
+    expect(screen.getAllByRole('tabpanel', { hidden: true })[1]).not.toBeVisible();
+
+    rerender(<Harness active="b" />);
+    rerender(<Harness active="a" />);
+    // Shown once, it keeps its surface (and its undo history).
     const surfaces = screen.getAllByTestId('editor');
     expect(surfaces).toHaveLength(2);
     expect(surfaces[0]).toHaveAttribute('aria-label', 'Schreibfläche: Titel a');
     expect(surfaces[0]).toHaveAttribute('data-view', 'rich');
     expect(surfaces[1]).toHaveAttribute('data-view', 'plain');
     expect(getSession('b')?.text()).toBe('Zeile\n\tTab\n');
-    expect(screen.getAllByRole('tabpanel', { hidden: true })[1]).not.toBeVisible();
   });
 
   it('names why a Markdown document opened in the source view', () => {
