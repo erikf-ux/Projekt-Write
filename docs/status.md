@@ -18,7 +18,7 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 16 – Verbesserungen nach dem Test von Phase 15** (Plan `docs/plan-phase-16.md`): freigegeben am 4. Dezember 2026. Ohne parallele Agenten umgesetzt: Mesh-Ziehen ohne Physik, Ablegen auf Subnetz macht es primär, `Strg` + Ziehen verbindet, Zwei-Finger-Zoom stärker und einstellbar (ADR 0033); Textumfluss um Bilder, `.pwrite` Version 4 (ADR 0034); Schreibfläche als Blatt mit wählbarer Farbe (ADR 0035). Abgeschlossen, CI-Lauf 133 grün; Bericht in `docs/bericht-phase-16.md`. Nebenbei: `pin-project-lite` 0.2.17 wurde zurückgezogen, jetzt 0.2.19; zwei Wettläufe in E2E-Tests behoben. Wartet auf den Test des Auftraggebers.
 
-**Phase 17 – Offene Punkte aus dem Code** (Plan `docs/plan-phase-17.md`): freigegeben am 5. Dezember 2026 („Setze mit dem coden fort“). Hinweis bei scheiternder Datenbankprüfung mit „Aus Backup wiederherstellen …“, Galerie, Mesh und Medien in der Sitzung, Menü „Bibliothek“ (ADR 0037). Lokal alle Prüfungen, 24 E2E-Spec-Dateien und Netzwerktest grün. CI-Lauf 135 rot (F-61), **136 grün** (Abschluss Phase 17). Wartet auf Freigabe. Bericht in `docs/bericht-phase-17.md`.
+**Phase 17 – Offene Punkte aus dem Code** (Plan `docs/plan-phase-17.md`): freigegeben am 5. Dezember 2026 („Setze mit dem coden fort“). Hinweis bei scheiternder Datenbankprüfung mit „Aus Backup wiederherstellen …“, Galerie, Mesh und Medien in der Sitzung, Menü „Bibliothek“ (ADR 0037). Lokal alle Prüfungen, 24 E2E-Spec-Dateien und Netzwerktest grün. CI-Lauf 135 rot (F-61), **136 grün** (Abschluss Phase 17). Vom Auftraggeber am 10. Dezember 2026 freigegeben. Bericht in `docs/bericht-phase-17.md`.
 
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
@@ -268,8 +268,7 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 - Native Menüklicks sind in CI nicht bedienbar; der Weg Menü → Kanal → Befehl ist in Rust und TypeScript getestet, der Klick selbst nicht.
 - Mesh-Lasttest (ADR 0022) auf dem Referenzgerät mit GPU wiederholen. Verfehlt das Mesh dort 30 Bilder pro Sekunde, kommt ein Canvas- oder WebGL-Renderer hinter `modules/mesh/renderer.ts`, mit neuer ADR.
 - Explorer-Messung (F-28) auf dem Referenzgerät wiederholen (Release-Build, Hardware-Rendering); danach die Regressionsgrenzen im E2E-Test durch die Zielwerte ersetzen.
-- Gepatchte Kopie von `sqlx-sqlite` entfernen (`src-tauri/vendor/sqlx-sqlite/`, `[patch.crates-io]`), sobald eine SQLx-Version `libsqlite3-sys` 0.39 oder neuer zulässt (ADR 0018, F-32).
-- Archiv „im Mesh grau“ (Phase 11).
+- Gepatchte Kopie von `sqlx-sqlite` entfernen (`src-tauri/vendor/sqlx-sqlite/`, `[patch.crates-io]`): SQLx 0.9.1 (Stand 10. Dezember 2026) lässt `libsqlite3-sys` bis unter 0.41 zu (ADR 0018, F-32).
 - Harter Abbruch durch Stromausfall oder Systemabsturz: geprüft ist der Prozessabbruch (`SIGKILL`, `taskkill /F`); ob das Betriebssystem den Entwurf vor einem Stromausfall auf die Platte schreibt, hängt am Dateisystem (atomares Schreiben mit `fsync`, Abschnitt 6).
 - LanguageTool mit einer echten Installation (Java 17, LanguageTool 6.x) unter Windows und Linux von Hand prüfen; in CI ist es nicht installiert (ADR 0026). Variante 1 (Herunterladen nach Bestätigung, mit fester Prüfsumme) bei Bedarf nachrüsten.
 - Lizenz des Wörterbuchs en-GB (SCOWL oder LGPL) und die Weitergabe der GPL-Wörterbücher mit D4 klären (ADR 0024).
@@ -278,7 +277,7 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 - Echte Sync-Clients (OneDrive, Dropbox) und Netzlaufwerke auf einem Testgerät prüfen; CI hat keine.
 - Unter macOS schreibt der Webview der E2E-Tests Caches in den Benutzerordner der CI-Maschine (ADR 0003).
 - npm-Audit-Funde in Entwicklungswerkzeugen bei jedem Update von WebdriverIO/ESLint neu bewerten (`docs/dependencies.md`).
-- TypeScript 7 und WebdriverIO 10, sobald `typescript-eslint` und `@wdio/tauri-service` sie unterstützen (ADR 0001).
+- TypeScript 7 und WebdriverIO 10, sobald `typescript-eslint` und `@wdio/tauri-service` sie unterstützen (ADR 0001). Stand 10. Dezember 2026: TypeScript 7.0.2 und WebdriverIO 10.2.0 sind erschienen; `typescript-eslint` 8.75 verlangt TypeScript unter 6.1, `@wdio/tauri-service` 1.5.1 WebdriverIO 9.
 - Suche: Größe des Index (480 MB bei 81 MB Text der Referenzbibliothek) auf dem Referenzgerät bewerten; gegebenenfalls FTS5 mit gemeinsamer Inhaltstabelle (ADR 0020). Text in PDFs und Office-Dateien durchsuchen (später).
 - Isolation Pattern vor Phase 14 neu bewerten (ADR 0005; vor Phase 8 bewertet, bleibt aus).
 
