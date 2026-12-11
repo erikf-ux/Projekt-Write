@@ -307,7 +307,7 @@ mod generate;
 fn generated_pdf_pages(bytes: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(bytes);
     let mut pages = Vec::new();
-    for stream in text.split("stream\n").skip(1) {
+    for stream in text.split(">>\nstream\n").skip(1) {
         let Some((content, _)) = stream.split_once("\nendstream") else {
             continue;
         };
@@ -481,3 +481,4 @@ async fn measure_the_text_of_the_reference_library() {
     );
     library.close().await;
 }
+
