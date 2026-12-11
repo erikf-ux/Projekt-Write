@@ -445,7 +445,7 @@ async fn measure_the_text_of_the_reference_library() {
     let started = std::time::Instant::now();
     let mut pages = 0;
     for (id,) in &pdfs {
-        let file = bare.join("media").join("pdfs").join(format!("{id}.pdf"));
+        let file = bare.join("media").join("pdf").join(format!("{id}.pdf"));
         let text = generated_pdf_pages(&std::fs::read(file).unwrap());
         pages += text.len();
         library
