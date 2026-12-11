@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-media-text-pending"
+description = "Enables the media_text_pending command without any pre-configured scope."
+commands.allow = ["media_text_pending"]
+
+[[permission]]
+identifier = "deny-media-text-pending"
+description = "Denies the media_text_pending command without any pre-configured scope."
+commands.deny = ["media_text_pending"]

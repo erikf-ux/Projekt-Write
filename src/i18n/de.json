@@ -877,6 +877,7 @@
   "search.filter.archive": "Archiv einbeziehen",
   "search.filter.trash": "Papierkorb einbeziehen",
   "search.filter.clear": "Filter aufheben",
+  "search.pdfText": "Text aus PDFs wird für die Suche gelesen: noch {count}",
   "search.rebuild.running": "Suchindex wird neu aufgebaut …",
   "search.rebuild.done": "Suchindex neu aufgebaut ({indexed} Dokumente).",
   "search.rebuild.unreadable": "Suchindex neu aufgebaut ({indexed} Dokumente); {unreadable} Dateien ließen sich nicht lesen.",

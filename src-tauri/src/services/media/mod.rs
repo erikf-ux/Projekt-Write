@@ -11,6 +11,7 @@
 pub mod detect;
 pub mod handler;
 pub mod import;
+pub mod text;
 pub mod thumbnails;
 
 use std::collections::BTreeSet;
@@ -236,6 +237,8 @@ pub struct MediaLibrary {
     generators: Generators,
     write_lock: Arc<tokio::sync::Mutex<()>>,
     imports: Arc<Mutex<import::Batches>>,
+    /// Wakes the reader of Office texts (ADR 0038).
+    text_wake: Arc<tokio::sync::Notify>,
 }
 
 impl MediaLibrary {
@@ -245,6 +248,7 @@ impl MediaLibrary {
         generators: Generators,
         write_lock: Arc<tokio::sync::Mutex<()>>,
         imports: Arc<Mutex<import::Batches>>,
+        text_wake: Arc<tokio::sync::Notify>,
     ) -> Self {
         Self {
             root,
@@ -252,6 +256,7 @@ impl MediaLibrary {
             generators,
             write_lock,
             imports,
+            text_wake,
         }
     }
 

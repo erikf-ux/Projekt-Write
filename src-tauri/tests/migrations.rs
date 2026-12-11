@@ -152,6 +152,17 @@ const FIXTURES: &[(i64, &str, &str)] = &[
          JOIN document_language AS l ON l.autocorrect = 0 AND json_extract(l.languages, '$[0]') = 'de-CH' \
          WHERE d.for_all = 1",
     ),
+    (
+        12,
+        "INSERT INTO media_texts (media_id, state, reader, truncated, read_at) \
+         VALUES ('6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', 'text', 1, 0, '2026-12-11T10:00:00.000Z'); \
+         INSERT INTO media_text_pages (media_id, page, text) \
+         VALUES ('6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', 1, 'Skizze der Brücke')",
+        "SELECT count(*) FROM media_texts AS t \
+         JOIN media_text_pages AS p ON p.media_id = t.media_id \
+         JOIN search_media_fields AS f ON f.id = t.media_id \
+         WHERE t.state = 'text' AND p.page = 1 AND f.body LIKE '%Brücke%'",
+    ),
 ];
 
 /// Version, description and SHA-384 checksum (hex) of every shipped
@@ -211,6 +222,11 @@ const SHIPPED: &[(i64, &str, &str)] = &[
         11,
         "language",
         "eac10a9f3e8f1d26adeadc92b337e31ce9dc7a983b8725f694e1b989718a997e0bd0dc5fcee24a469f51ddc1541111e2",
+    ),
+    (
+        12,
+        "media text",
+        "2ed15673d344df2547cd2815b290642330a2ee28357f24e281cf41a469f5b7b3a00ad59efec46baae8dbbef650d95f43",
     ),
 ];
 

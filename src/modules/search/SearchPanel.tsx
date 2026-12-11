@@ -18,6 +18,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT, type MessageKey } from '@/i18n';
+import { usePdfText } from '@/modules/media/pdfText';
 import { useStructure } from '@/modules/structure/structureStore';
 import { TagCombobox } from '@/modules/structure/TagCombobox';
 import { buildIndex, inTreeOrder, pathLabel } from '@/modules/structure/tree';
@@ -51,6 +52,20 @@ function optionId(index: number): string {
 
 const FIELD = 'text-ui h-7 min-w-0 rounded-pw border border-muted bg-surface px-2 text-fg';
 const CHECK_LABEL = 'inline-flex items-center gap-1.5 text-fg';
+
+/** PDFs whose text is still being read; not a live region (it changes often). */
+function PdfTextProgress() {
+  const t = useT();
+  const remaining = usePdfText((state) => (state.running ? state.remaining : null));
+  if (remaining === null || remaining === 0) {
+    return null;
+  }
+  return (
+    <p className="text-ui shrink-0 px-3 pb-1 text-muted" data-testid="search-pdf-text">
+      {t('search.pdfText', { count: remaining })}
+    </p>
+  );
+}
 
 function Snippet({ hit }: { hit: SearchHit }) {
   if (hit.snippet.length === 0) {
@@ -388,6 +403,7 @@ export function SearchPanel() {
         {summary}
         {filtering(filters) && !filtersVisible ? ` · ${t('search.filter.active')}` : ''}
       </p>
+      <PdfTextProgress />
       <ul
         ref={list}
         id={LIST_ID}

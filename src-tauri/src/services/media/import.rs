@@ -618,6 +618,10 @@ impl MediaLibrary {
             .commit_prepared(batch, &prepared, decisions, duplicates, placement)
             .await;
         self.remove_batch_files(batch);
+        // New Office files get their text in the background (ADR 0038).
+        if result.is_ok() {
+            self.text_wake.notify_one();
+        }
         result
     }
 

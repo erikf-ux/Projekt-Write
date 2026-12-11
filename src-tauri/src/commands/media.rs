@@ -22,7 +22,9 @@ use crate::services::dialog::{FileFilter, FilePickRequest, PickRequest};
 use crate::services::locale::Locale;
 use crate::services::media::{
     self, Decision, ImportOutcome, ImportPreview, ImportSource, MediaError, MediaSummary, MediaUse,
-    PurgeReport, SubnetPlacement, import::walk_folder,
+    PurgeReport, SubnetPlacement,
+    import::walk_folder,
+    text::{MediaTextPage, PendingPdfs},
 };
 use crate::services::structure::ElementKind;
 use crate::state::AppState;
@@ -356,6 +358,96 @@ pub async fn media_set_page_count(
                 .map_err(media_error)
         })
         .await
+}
+
+// --- Text of media (Phase 18, ADR 0038) ------------------------------------------------
+
+/// Request of `media_text_pending`.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct TextPendingRequest {
+    /// PDFs to name at most (1 to 100).
+    pub limit: u32,
+}
+
+impl Validate for TextPendingRequest {
+    fn validate(&self) -> Result<(), CommandError> {
+        if self.limit == 0 || self.limit > media::text::MAX_PENDING {
+            return Err(CommandError::invalid_input("limit", "out of range"));
+        }
+        Ok(())
+    }
+}
+
+/// PDFs whose text the interface still has to read with PDF.js.
+#[tauri::command]
+pub async fn media_text_pending(
+    state: State<'_, AppState>,
+    request: Input<TextPendingRequest>,
+) -> Result<PendingPdfs, CommandError> {
+    let limit = request.into_inner().limit;
+    let media = state.session.media().await?;
+    media.pending_pdf_texts(limit).await.map_err(media_error)
+}
+
+/// Request of `media_text_store`: the text of a PDF, page by page; `null`
+/// if PDF.js could not read it.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct TextStoreRequest {
+    pub id: String,
+    pub pages: Option<Vec<String>>,
+}
+
+/// Bytes of the text of one PDF in a request at most. The index keeps
+/// [`media::text::MAX_TEXT_CHARS`] characters; the interface stops reading
+/// there, the rest of this margin is for its last page.
+pub const MAX_TEXT_REQUEST_BYTES: usize = 8 * 1024 * 1024;
+
+impl Validate for TextStoreRequest {
+    fn validate(&self) -> Result<(), CommandError> {
+        parse_uuid("id", &self.id)?;
+        if let Some(pages) = &self.pages {
+            if pages.len() > media::MAX_PAGES as usize {
+                return Err(CommandError::invalid_input("pages", "too many"));
+            }
+            if pages.iter().map(String::len).sum::<usize>() > MAX_TEXT_REQUEST_BYTES {
+                return Err(CommandError::invalid_input("pages", "too large"));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub async fn media_text_store(
+    state: State<'_, AppState>,
+    request: Input<TextStoreRequest>,
+) -> Result<(), CommandError> {
+    let request = request.into_inner();
+    let id = parse_uuid("id", &request.id)?;
+    state
+        .session
+        .with_media(|media, _| async move {
+            media
+                .store_pdf_text(id, request.pages)
+                .await
+                .map_err(media_error)
+        })
+        .await
+}
+
+/// The pages of a medium that have text (to open a PDF at its hit).
+#[tauri::command]
+pub async fn media_text_pages(
+    state: State<'_, AppState>,
+    request: Input<MediaIdRequest>,
+) -> Result<Vec<MediaTextPage>, CommandError> {
+    let id = parse_uuid("id", &request.into_inner().id)?;
+    let media = state.session.media().await?;
+    media.text_pages(id).await.map_err(media_error)
 }
 
 /// Request of `media_store_thumbnail`: page 1 of a PDF as PNG.

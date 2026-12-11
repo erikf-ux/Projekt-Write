@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-media-text-store"
+description = "Enables the media_text_store command without any pre-configured scope."
+commands.allow = ["media_text_store"]
+
+[[permission]]
+identifier = "deny-media-text-store"
+description = "Denies the media_text_store command without any pre-configured scope."
+commands.deny = ["media_text_store"]

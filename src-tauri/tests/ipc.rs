@@ -3353,3 +3353,56 @@ fn storage_locations_are_shown_and_opened_by_name() {
     );
     app.shut_down();
 }
+
+#[test]
+fn media_text_commands_check_their_input_and_need_a_library() {
+    let app = app();
+    let id = "3f2c1d0e-9a8b-4c7d-8e6f-5a4b3c2d1e0f";
+    for (command, request) in [
+        ("media_text_pending", json!({ "limit": 10 })),
+        ("media_text_store", json!({ "id": id, "pages": null })),
+        ("media_text_pages", json!({ "id": id })),
+    ] {
+        let error = call(&app, command, request).unwrap_err();
+        assert_error_code(&error, "LIBRARY_NOT_OPEN");
+    }
+
+    let app = app_with_library();
+    let pending = call(&app, "media_text_pending", json!({ "limit": 10 })).unwrap();
+    assert_eq!(pending, json!({ "ids": [], "total": 0 }));
+    let error = call(&app, "media_text_pages", json!({ "id": id })).unwrap_err();
+    assert_error_code(&error, "MEDIA_NOT_FOUND");
+    let error = call(
+        &app,
+        "media_text_store",
+        json!({ "id": id, "pages": ["Text"] }),
+    )
+    .unwrap_err();
+    assert_error_code(&error, "MEDIA_NOT_FOUND");
+
+    let too_many = vec![""; 100_001];
+    let too_large = vec!["x".repeat(1024 * 1024); 9];
+    for (command, request) in [
+        ("media_text_pending", json!({ "limit": 0 })),
+        ("media_text_pending", json!({ "limit": 101 })),
+        ("media_text_pending", json!({})),
+        (
+            "media_text_store",
+            json!({ "id": "kein-uuid", "pages": null }),
+        ),
+        ("media_text_store", json!({ "id": id, "pages": too_many })),
+        ("media_text_store", json!({ "id": id, "pages": too_large })),
+        ("media_text_store", json!({ "id": id, "pages": [7] })),
+        (
+            "media_text_store",
+            json!({ "id": id, "pages": null, "extra": 1 }),
+        ),
+        ("media_text_pages", json!({ "id": "" })),
+    ] {
+        let error = call(&app, command, request.clone()).unwrap_err();
+        assert_eq!(
+            error["code"], "INVALID_INPUT",
+            "{command} {request}: {error}"
+        );
+    }
+}

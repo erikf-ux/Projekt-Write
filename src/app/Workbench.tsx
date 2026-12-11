@@ -74,6 +74,7 @@ import { TagsDialog } from '@/modules/structure/TagsDialog';
 import { useExplorer } from '@/modules/documents/explorerStore';
 import { useBindings, useShortcutLabel } from './bindings';
 import { markReadyForInput } from './readyMark';
+import { startPdfTexts, stopPdfTexts } from '@/modules/media/pdfText';
 import { stopWatchingDatabaseCheck, watchDatabaseCheck } from '@/modules/library/databaseCheck';
 
 /** How often external files are compared with their state on disk. */
@@ -117,6 +118,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
   const libraryKey = library?.displayPath ?? null;
   useEffect(() => {
     if (libraryKey === null) {
+      stopPdfTexts();
       return;
     }
     void (async () => {
@@ -159,11 +161,14 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       markReadyForInput();
       // The check of the whole database runs in the background (Phase 17).
       watchDatabaseCheck();
+      // The text of PDFs for the search, one page at a time (Phase 18).
+      void startPdfTexts();
     })();
   }, [libraryKey, openEmptyDocument]);
 
   // No question about the database check after the workbench is gone.
   useEffect(() => stopWatchingDatabaseCheck, []);
+  useEffect(() => stopPdfTexts, []);
 
   // External files: changes from outside every 2 s and when the window
   // gets the focus (ADR 0015, decision 7); the recent list once.

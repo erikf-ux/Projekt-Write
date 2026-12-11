@@ -179,6 +179,10 @@ pub struct Library {
     check: Arc<std::sync::Mutex<DatabaseCheck>>,
     /// The check running in the background; stopped when the library closes.
     check_task: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Reads the text of Office files (ADR 0038); woken after imports,
+    /// stopped when the library closes.
+    text_wake: Arc<tokio::sync::Notify>,
+    text_task: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     // Declared last: released after everything else.
     _lock: LibraryLock,
 }
@@ -226,6 +230,7 @@ impl Library {
                 let library = Self::assemble(root, manifest, location, database, generators, lock);
                 // A new database: nothing to check.
                 *lock_check(&library.check) = DatabaseCheck::Passed;
+                library.start_text_reader();
                 library
             },
             report,
@@ -334,6 +339,7 @@ impl Library {
                 if let Err(error) = library.search().fill_stale().await {
                     log::warn!("search index not completed: {error}");
                 }
+                library.start_text_reader();
                 if library.journal_mode() == JournalMode::Wal {
                     library.start_background_check(BACKGROUND_CHECK_DELAY);
                 } else {
@@ -417,6 +423,8 @@ impl Library {
             analyses: Arc::default(),
             check: Arc::new(std::sync::Mutex::new(DatabaseCheck::Pending)),
             check_task: std::sync::Mutex::new(None),
+            text_wake: Arc::new(tokio::sync::Notify::new()),
+            text_task: std::sync::Mutex::new(None),
             _lock: lock,
         }
     }
@@ -478,6 +486,7 @@ impl Library {
             self.generators.clone(),
             self.write_lock.clone(),
             self.imports.clone(),
+            self.text_wake.clone(),
         )
     }
 
@@ -601,16 +610,37 @@ impl Library {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
     }
 
+    /// Reads the text of Office files now and after every import.
+    fn start_text_reader(&self) {
+        let media = self.media();
+        let wake = self.text_wake.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                match media.read_office_texts().await {
+                    Ok(0) => {}
+                    Ok(read) => log::info!("text of {read} Office files read"),
+                    Err(error) => log::warn!("text of Office files not read: {error}"),
+                }
+                wake.notified().await;
+            }
+        });
+        *self
+            .text_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
+    }
+
     /// Closes the database, then releases the lock.
     pub async fn close(self) {
         let id = self.manifest.id;
-        if let Some(task) = self
-            .check_task
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take()
-        {
-            task.abort();
+        for slot in [&self.check_task, &self.text_task] {
+            if let Some(task) = slot
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take()
+            {
+                task.abort();
+            }
         }
         // Wait for running writes to finish.
         let _guard = self.write_lock.lock().await;

@@ -14,6 +14,7 @@ pub mod fts;
 pub mod history;
 pub mod language;
 pub mod media;
+pub mod media_text;
 pub mod mesh;
 pub mod search;
 pub mod settings;

@@ -877,6 +877,7 @@
   "search.filter.archive": "Include the archive",
   "search.filter.trash": "Include the trash",
   "search.filter.clear": "Clear filters",
+  "search.pdfText": "Reading the text of PDFs for the search: {count} left",
   "search.rebuild.running": "Rebuilding the search index …",
   "search.rebuild.done": "Search index rebuilt ({indexed} documents).",
   "search.rebuild.unreadable": "Search index rebuilt ({indexed} documents); {unreadable} files could not be read.",

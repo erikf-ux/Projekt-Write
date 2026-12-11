@@ -3,7 +3,8 @@
  *
  * * A document opens in its tab; the find bar searches the first marked
  *   word of the snippet and the first result is selected and scrolled to.
- * * A medium opens in its view.
+ * * A medium opens in its view; a PDF at the first page whose text holds
+ *   the first marked word (Phase 18, ADR 0038), otherwise as it was.
  * * A subnet, and anything in the trash, is shown in the Explorer.
  */
 import { useLocale } from '@/i18n';
@@ -14,6 +15,7 @@ import { getSession } from '@/modules/editor/session';
 import { useUi } from '@/modules/settings/uiStore';
 import { useStructure } from '@/modules/structure/structureStore';
 import { buildIndex, pathTo } from '@/modules/structure/tree';
+import { call } from '@/services/ipc';
 import type { SearchHit } from '@/types/generated/SearchHit';
 
 /** How long to wait for the editor of a document that is opening. */
@@ -23,6 +25,25 @@ const EDITOR_WAIT_MS = 3000;
 export function firstHitText(hit: SearchHit): string | null {
   const part = hit.snippet.find((piece) => piece.hit && piece.text.trim() !== '');
   return part ? part.text.trim() : null;
+}
+
+/** Lower case without accents, so `Muller` in a snippet meets `Müller` on the page. */
+function fold(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+}
+
+/** The first page of a PDF whose text holds the first marked word of the hit. */
+export async function hitPage(hit: SearchHit): Promise<number | null> {
+  const term = firstHitText(hit);
+  if (hit.kind !== 'pdf' || term === null) {
+    return null;
+  }
+  const result = await call('media_text_pages', { id: hit.id });
+  if (!result.ok) {
+    return null;
+  }
+  const wanted = fold(term);
+  return result.value.find((page) => fold(page.text).includes(wanted))?.page ?? null;
 }
 
 function showInExplorer(key: string, path: readonly string[] = []): void {
@@ -73,7 +94,7 @@ export async function openHit(hit: SearchHit): Promise<void> {
     return;
   }
   if (media) {
-    useWorkspace.getState().openMedia(hit.id);
+    useWorkspace.getState().openMedia(hit.id, await hitPage(hit));
     return;
   }
   const opened = await useWorkspace.getState().openDocument(hit.id);
