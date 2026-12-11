@@ -20,6 +20,8 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 17 – Offene Punkte aus dem Code** (Plan `docs/plan-phase-17.md`): freigegeben am 5. Dezember 2026 („Setze mit dem coden fort“). Hinweis bei scheiternder Datenbankprüfung mit „Aus Backup wiederherstellen …“, Galerie, Mesh und Medien in der Sitzung, Menü „Bibliothek“ (ADR 0037). Lokal alle Prüfungen, 24 E2E-Spec-Dateien und Netzwerktest grün. CI-Lauf 135 rot (F-61), **136 grün** (Abschluss Phase 17). Vom Auftraggeber am 10. Dezember 2026 freigegeben. Bericht in `docs/bericht-phase-17.md`.
 
+**Phase 18 – Text in PDFs und Office-Dateien durchsuchen** (Plan `docs/plan-phase-18.md`): vom Auftraggeber gewählt am 11. Dezember 2026, mit der Abweichung von Abschnitt 5 und 17 des Master-Prompts (ADR 0038). Migration 0012 (`media_texts`, `media_text_pages`); Office-Dateien liest Rust im Hintergrund, PDFs die Oberfläche mit PDF.js Seite für Seite; PDF-Treffer öffnen auf der Seite des Worts. Messung mit der Referenzbibliothek (Release, Container): 437 Office-Dateien in 0,7 s nach dem Öffnen gelesen; der Text aller 997 PDFs (20 679 Seiten, 8,4 Mio. Zeichen) vergrößert die Datenbank von 455 auf 508 MB. Bericht in `docs/bericht-phase-18.md`.
+
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
 Entscheidungen: ADR 0021 (Export, Drucken, Backup, Wiederherstellung Stufe 5), ADR 0022 (Mesh), ADR 0023 (Prüfwerk `spellbook`), ADR 0024 (Wörterbücher), ADR 0025 (Sprachprüfung), ADR 0026 (LanguageTool über eine vorhandene Installation), ADR 0027 (Erweiterungen: Register, kein fremder Code, Einstellungen übertragen), ADR 0028 (Lizenz, unsigniert, keine Updates, Windows und Linux), ADR 0029 (Mesh als ein Netz mit Physik), ADR 0030 (Kopf- und Fußzeilen, Druckvorlagen), ADR 0031 (Bildgröße, PDF-Verweise und -Seiten), ADR 0032 (Kontextmenü, Links, Zeilenbreite, Tags).
@@ -278,7 +280,7 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 - Unter macOS schreibt der Webview der E2E-Tests Caches in den Benutzerordner der CI-Maschine (ADR 0003).
 - npm-Audit-Funde in Entwicklungswerkzeugen bei jedem Update von WebdriverIO/ESLint neu bewerten (`docs/dependencies.md`).
 - TypeScript 7 und WebdriverIO 10, sobald `typescript-eslint` und `@wdio/tauri-service` sie unterstützen (ADR 0001). Stand 10. Dezember 2026: TypeScript 7.0.2 und WebdriverIO 10.2.0 sind erschienen; `typescript-eslint` 8.75 verlangt TypeScript unter 6.1, `@wdio/tauri-service` 1.5.1 WebdriverIO 9.
-- Suche: Größe des Index (480 MB bei 81 MB Text der Referenzbibliothek) auf dem Referenzgerät bewerten; gegebenenfalls FTS5 mit gemeinsamer Inhaltstabelle (ADR 0020). Text in PDFs und Office-Dateien durchsuchen (später).
+- Suche: Größe des Index (480 MB bei 81 MB Text der Referenzbibliothek) auf dem Referenzgerät bewerten; gegebenenfalls FTS5 mit gemeinsamer Inhaltstabelle (ADR 0020).
 - Isolation Pattern vor Phase 14 neu bewerten (ADR 0005; vor Phase 8 bewertet, bleibt aus).
 
 ### Entscheidungen des Auftraggebers
