@@ -62,7 +62,10 @@ In der App (E2E, Debug-Build, Container) liest die Oberfläche die PDFs nur in d
 
 ## Offene Fehler
 
-Keine bekannten.
+Keine bekannten. In CI-Lauf 137 fielen auf:
+
+- **F-63:** Die volle Referenzbibliothek war nicht mehr reproduzierbar. Der neue Hintergrundleser nahm Zeiten aus der Uhr des Generators, die mit jedem Aufruf weiterläuft, je nach Zeitplan an anderer Stelle. Der Generator hält den Leser jetzt gleich nach dem Anlegen an.
+- **`cargo audit`:** `serde_json` 1.0.154 hat seit dem 6. Dezember 2026 drei Meldungen (RUSTSEC-2026-0649, -0650, -0659); jetzt 1.0.157. Nicht durch diese Phase verursacht.
 
 ## Gefundene Widersprüche und Abweichungen
 
