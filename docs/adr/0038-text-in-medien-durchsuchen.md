@@ -43,7 +43,7 @@ Rahmen:
 4. **Index:** Der Text eines Mediums steht nach seiner Beschreibung im Feld `body`, in den Tabellen für Wörter und für Wortteile, wie der Text eines Dokuments. Höchstens 1.000.000 Zeichen je Medium kommen in den Index; was darüber liegt, wird abgeschnitten. „Suchindex neu aufbauen“ nimmt den Text mit, ohne die Medien neu zu lesen.
 5. **Ablauf im Hintergrund:**
    - Office-Dateien liest Rust nach dem Öffnen der Bibliothek und nach jedem Import, in Gruppen, mit der Schreibsperre nur fürs Speichern. Schließen bricht ab.
-   - PDFs liest die Oberfläche nach dem Start: erst, wenn die Bibliothek Eingaben annimmt; dann eine PDF nach der anderen, Seite für Seite, mit einer Pause vor jeder Seite für die Eingabe des Moments. Rust nennt die offenen PDFs und prüft beim Speichern Art, Seitenzahl und Länge.
+   - PDFs liest die Oberfläche nach dem Start: erst, wenn die Bibliothek Eingaben annimmt; dann eine PDF nach der anderen, Seite für Seite, mit einer Pause vor jeder Seite für die Eingabe des Moments. Solange getippt, gescrollt oder der Zeiger bewegt wird, wartet die Warteschlange, bis 400 ms ohne Eingabe vergangen sind (Nachtrag nach der Messung: ohne diese Pause wurde das Scrollen der Galerie mit der Referenzbibliothek langsamer, 95 % 33 → 55 ms). Neu importierte PDFs wecken die Warteschlange. Rust nennt die offenen PDFs und prüft beim Speichern Art, Seitenzahl und Länge.
    - Die Suche zeigt, wie viele PDFs noch zu lesen sind.
 6. **Treffer:** Der Ausschnitt eines Medientreffers kommt aus seinem Text. Eine PDF öffnet auf der ersten Seite, deren Text den markierten Begriff enthält; ohne passende Seite auf Seite 1.
 
