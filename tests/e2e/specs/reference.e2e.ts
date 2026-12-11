@@ -537,3 +537,28 @@ describe('Memory after the load tests (Phase 14)', () => {
     await measureMemory('reference library, after Explorer, gallery, search and Mesh');
   });
 });
+
+describe('Text of PDFs in the background (Phase 18)', () => {
+  it('logs how many PDFs the interface has read since the start', async () => {
+    const { pending, seconds } = await browser.execute(async () => {
+      const internals = (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__;
+      const answer = (await internals.invoke('media_text_pending', { request: { limit: 1 } })) as {
+        total: number;
+      };
+      return { pending: answer.total, seconds: performance.now() / 1000 };
+    });
+    const pdfs = await browser.execute(async () => {
+      const internals = (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__;
+      const media = (await internals.invoke('media_list', { request: {} })) as { kind: string }[];
+      return media.filter((medium) => medium.kind === 'pdf').length;
+    });
+    console.log(
+      `Text of PDFs (${process.platform}, reference library): ${String(pdfs - pending)} of ${String(pdfs)} PDFs read ${seconds.toFixed(0)} s after the page loaded, during the load tests`,
+    );
+    expect(pending).toBeLessThan(pdfs);
+  });
+});
