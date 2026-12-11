@@ -333,12 +333,10 @@ fn generated_pdf_pages(bytes: &[u8]) -> Vec<String> {
 }
 
 async fn database_bytes(pool: &sqlx::SqlitePool) -> i64 {
-    sqlx::query_scalar(
-        "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap()
+    sqlx::query_scalar("SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()")
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 fn copy_folder(from: &Path, to: &Path) {
@@ -399,7 +397,10 @@ async fn measure_the_text_of_the_reference_library() {
              WHERE rowid IN (SELECT rowid FROM search_entries WHERE media_id IS NOT NULL)",
             "VACUUM",
         ] {
-            sqlx::query(statement).execute(&mut *connection).await.unwrap();
+            sqlx::query(statement)
+                .execute(&mut *connection)
+                .await
+                .unwrap();
         }
         drop(connection);
         println!(
@@ -481,4 +482,3 @@ async fn measure_the_text_of_the_reference_library() {
     );
     library.close().await;
 }
-
