@@ -589,6 +589,9 @@ pub async fn generate(
     let (library, _) = Library::create(path, generators(seed))
         .await
         .map_err(|e| format!("cannot create the library: {e}"))?;
+    // The library is still empty, so the reader has not taken a time yet;
+    // the app reads the text of the Office files when it opens the library.
+    library.stop_text_reader();
     // Mark the folder, so the script may replace it later (--force).
     let mut manifest = library.manifest().clone();
     manifest.other.insert(

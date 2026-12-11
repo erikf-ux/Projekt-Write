@@ -630,6 +630,22 @@ impl Library {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
     }
 
+    /// Stops reading the text of Office files in the background, for this
+    /// session of the library. The reference generator needs this: the
+    /// reader takes times from the library's clock, and the generator's
+    /// clock hands out a new time with every call, so the generated library
+    /// would depend on when the reader ran.
+    pub fn stop_text_reader(&self) {
+        if let Some(task) = self
+            .text_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            task.abort();
+        }
+    }
+
     /// Closes the database, then releases the lock.
     pub async fn close(self) {
         let id = self.manifest.id;

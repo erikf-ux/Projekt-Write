@@ -32,6 +32,24 @@ async fn the_same_seed_builds_the_same_library() {
         .await
         .unwrap();
 
+    // The generator stops the background reader of Office files: its clock
+    // would hand out times in an order that depends on the reader (Phase 18).
+    let texts: i64 = {
+        let database = project_write_lib::database::Database::open_existing(
+            &first.join("database").join("projectwrite.db"),
+            project_write_lib::database::JournalMode::Rollback,
+        )
+        .await
+        .unwrap();
+        let count = sqlx::query_scalar("SELECT count(*) FROM media_texts")
+            .fetch_one(database.reader())
+            .await
+            .unwrap();
+        database.close().await;
+        count
+    };
+    assert_eq!(texts, 0);
+
     let a = generate::fingerprint(&first).await.unwrap();
     assert_eq!(a, generate::fingerprint(&second).await.unwrap());
     assert_ne!(a, generate::fingerprint(&other_seed).await.unwrap());
