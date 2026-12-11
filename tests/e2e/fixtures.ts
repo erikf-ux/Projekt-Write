@@ -98,12 +98,13 @@ export function zip(entries: Record<string, string>): Buffer {
 const DOCX_MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 
 /** A DOCX (main part only); `macro` makes it a macro-enabled one. */
-export function docx(macro = false): Buffer {
+/** A Word file with one paragraph per entry of `paragraphs`. */
+export function docx(macro = false, paragraphs: readonly string[] = []): Buffer {
   const type = macro ? 'application/vnd.ms-word.document.macroEnabled.main+xml' : DOCX_MAIN;
+  const body = paragraphs.map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('');
   return zip({
     '[Content_Types].xml': `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="${type}"/></Types>`,
-    'word/document.xml':
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>',
+    'word/document.xml': `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`,
   });
 }
 
@@ -138,7 +139,7 @@ function stream(content: string): string {
 }
 
 /** A PDF of `pages` pages with text, a web link on page 1 and a link to the last page. */
-export function pdf(pages: number, words: string): Buffer {
+export function pdf(pages: number, words: string, extra: Readonly<Record<number, string>> = {}): Buffer {
   const objects: string[] = ['<< /Type /Catalog /Pages 2 0 R >>'];
   const kids = Array.from({ length: pages }, (_, index) => `${String(4 + index * 2)} 0 R`).join(' ');
   objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${String(pages)} >>`);
@@ -152,9 +153,11 @@ export function pdf(pages: number, words: string): Buffer {
     objects.push(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${String(pageObject + 1)} 0 R /Resources << /Font << /F1 3 0 R >> >>${annots} >>`,
     );
+    const line = extra[page];
     objects.push(
       stream(
-        `BT /F1 20 Tf 72 700 Td (${words} ${String(page)}) Tj ET BT /F1 12 Tf 72 645 Td (Quelle im Netz) Tj ET BT /F1 12 Tf 72 605 Td (Zur letzten Seite) Tj ET`,
+        `BT /F1 20 Tf 72 700 Td (${words} ${String(page)}) Tj ET BT /F1 12 Tf 72 645 Td (Quelle im Netz) Tj ET BT /F1 12 Tf 72 605 Td (Zur letzten Seite) Tj ET` +
+          (line === undefined ? '' : ` BT /F1 12 Tf 72 560 Td (${line}) Tj ET`),
       ),
     );
   }

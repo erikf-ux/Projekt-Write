@@ -259,6 +259,36 @@ describe('Global search (Phase 9)', () => {
     await runFromPalette('explorer.focus');
   });
 
+  it('finds the text of PDFs and Office files and opens a PDF at its page', async () => {
+    await openSearch();
+    // The text is read in the background after the start (Phase 18).
+    let found: Hit[] = [];
+    await browser.waitUntil(
+      async () => {
+        found = await search('Gletscherschmelze');
+        return found.length > 0;
+      },
+      { timeout: 30_000, interval: 500, timeoutMsg: 'the text of the PDF was not found' },
+    );
+    expect(found.map((hit) => [hit.kind, hit.title])).toEqual([['pdf', 'Studie']]);
+    expect(found[0]?.marked).toContain('Gletscherschmelze');
+    await browser.waitUntil(async () => (await search('Sommerfest')).length > 0, {
+      timeout: 30_000,
+      interval: 500,
+      timeoutMsg: 'the text of the Word file was not found',
+    });
+    expect((await hits()).map((hit) => [hit.kind, hit.title])).toEqual([['attachment', 'Brief']]);
+
+    await search('Gletscherschmelze');
+    await browser.keys('Enter');
+    const pdf = $('[role="tabpanel"]:not([hidden]) [data-testid="pdf-view"]');
+    await pdf.waitForDisplayed({ timeoutMsg: 'the PDF hit did not open' });
+    await browser.waitUntil(async () => (await pdf.getAttribute('data-page')) === '3', {
+      timeoutMsg: 'the PDF did not open at the page with the hit',
+    });
+    await runFromPalette('explorer.focus');
+  });
+
   it('rebuilds the index from the settings', async () => {
     await runFromPalette('search.rebuild');
     await expect($('[data-testid="notice"]')).toHaveText(expect.stringContaining('Suchindex neu aufgebaut'));

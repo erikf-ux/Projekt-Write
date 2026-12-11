@@ -295,3 +295,189 @@ async fn deleting_a_medium_for_good_removes_its_text() {
     assert_eq!(text_state(&library, id).await, None);
     library.close().await;
 }
+
+// --- Measurement with the reference library (run by hand) --------------------------------
+
+#[path = "../examples/reference_library/generate.rs"]
+#[allow(dead_code)]
+mod generate;
+
+/// The text of each page of a PDF of the reference generator: its content
+/// streams are not compressed, every line is `(…) Tj`.
+fn generated_pdf_pages(bytes: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut pages = Vec::new();
+    for stream in text.split("stream\n").skip(1) {
+        let Some((content, _)) = stream.split_once("\nendstream") else {
+            continue;
+        };
+        if !content.contains(" Tj") {
+            continue;
+        }
+        let mut lines = Vec::new();
+        for piece in content.split("Td (").skip(1) {
+            let mut line = String::new();
+            let mut chars = piece.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => line.extend(chars.next()),
+                    ')' => break,
+                    c => line.push(c),
+                }
+            }
+            lines.push(line);
+        }
+        pages.push(lines.join("\n"));
+    }
+    pages
+}
+
+async fn database_bytes(pool: &sqlx::SqlitePool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    fs_err(std::fs::create_dir_all(to));
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_folder(&entry.path(), &target);
+        } else {
+            fs_err(std::fs::copy(entry.path(), &target).map(|_| ()));
+        }
+    }
+}
+
+fn fs_err<T>(result: std::io::Result<T>) -> T {
+    result.unwrap()
+}
+
+/// Phase 18, package D: how long the Office files of the reference library
+/// take, and how much the text adds to the database. Run with
+/// `cargo test --release --test media_text -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore = "measurement with the full reference library (several minutes)"]
+async fn measure_the_text_of_the_reference_library() {
+    let dir = common::temp_dir("pw-media-text-reference-");
+    let path = dir.path().join("reference");
+    let started = std::time::Instant::now();
+    let summary = generate::generate(&path, 1, generate::FULL_DOCUMENTS, |_| {})
+        .await
+        .unwrap();
+    println!(
+        "generated {} documents, {} PDFs, {} attachments in {:.1} s",
+        summary.documents,
+        summary.pdfs,
+        summary.attachments,
+        started.elapsed().as_secs_f64()
+    );
+
+    // Without any text of media: the size the index had before Phase 18.
+    let bare = dir.path().join("bare");
+    copy_folder(&path, &bare);
+    {
+        let database = project_write_lib::database::Database::open_existing(
+            &bare.join("database").join("projectwrite.db"),
+            project_write_lib::database::JournalMode::Rollback,
+        )
+        .await
+        .unwrap();
+        let mut connection = database.writer().acquire().await.unwrap();
+        for statement in [
+            "DELETE FROM media_texts",
+            "UPDATE search_words SET body = (SELECT f.body FROM search_media_fields AS f \
+             JOIN search_entries AS e ON e.media_id = f.id WHERE e.rowid = search_words.rowid) \
+             WHERE rowid IN (SELECT rowid FROM search_entries WHERE media_id IS NOT NULL)",
+            "UPDATE search_parts SET body = (SELECT f.body FROM search_media_fields AS f \
+             JOIN search_entries AS e ON e.media_id = f.id WHERE e.rowid = search_parts.rowid) \
+             WHERE rowid IN (SELECT rowid FROM search_entries WHERE media_id IS NOT NULL)",
+            "VACUUM",
+        ] {
+            sqlx::query(statement).execute(&mut *connection).await.unwrap();
+        }
+        drop(connection);
+        println!(
+            "database without text of media: {:.1} MB",
+            database_bytes(database.reader()).await as f64 / 1e6
+        );
+        database.close().await;
+    }
+
+    // Office files: from opening until every attachment has its text.
+    let started = std::time::Instant::now();
+    let library = Library::open(&bare, OpenOptions::default(), Generators::system())
+        .await
+        .unwrap()
+        .0;
+    let opened = started.elapsed();
+    let attachments = summary.attachments as i64;
+    loop {
+        let read: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM media_texts AS t JOIN media AS m ON m.id = t.media_id \
+             WHERE m.kind = 'attachment'",
+        )
+        .fetch_one(library.database().reader())
+        .await
+        .unwrap();
+        if read >= attachments {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    println!(
+        "{attachments} Office files read {:.2} s after opening (opening {:.2} s)",
+        started.elapsed().as_secs_f64(),
+        opened.as_secs_f64()
+    );
+
+    // PDFs: the text the interface would hand over, stored the same way.
+    let pdfs: Vec<(String,)> =
+        sqlx::query_as("SELECT id FROM media WHERE kind = 'pdf' ORDER BY id")
+            .fetch_all(library.database().reader())
+            .await
+            .unwrap();
+    let started = std::time::Instant::now();
+    let mut pages = 0;
+    for (id,) in &pdfs {
+        let file = bare.join("media").join("pdfs").join(format!("{id}.pdf"));
+        let text = generated_pdf_pages(&std::fs::read(file).unwrap());
+        pages += text.len();
+        library
+            .media()
+            .store_pdf_text(Uuid::try_parse(id).unwrap(), Some(text))
+            .await
+            .unwrap();
+    }
+    println!(
+        "{} PDFs with {pages} pages stored in {:.2} s (Rust side only)",
+        pdfs.len(),
+        started.elapsed().as_secs_f64()
+    );
+    let (characters, rows): (i64, i64) =
+        sqlx::query_as("SELECT sum(length(text)), count(*) FROM media_text_pages")
+            .fetch_one(library.database().reader())
+            .await
+            .unwrap();
+    sqlx::query("VACUUM")
+        .execute(library.database().writer())
+        .await
+        .unwrap();
+    println!(
+        "database with text of media: {:.1} MB ({characters} characters on {rows} pages)",
+        database_bytes(library.database().reader()).await as f64 / 1e6
+    );
+    let started = std::time::Instant::now();
+    let hits = search(&library, "Kapitel").await;
+    println!(
+        "search for Kapitel: {} hits in {:.1} ms",
+        hits.len(),
+        started.elapsed().as_secs_f64() * 1e3
+    );
+    library.close().await;
+}

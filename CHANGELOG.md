@@ -4,6 +4,19 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 18 – Text in PDFs und Office-Dateien durchsuchen
+
+#### Hinzugefügt
+
+- Die globale Suche findet den Text in PDFs (Textebene, ohne Texterkennung) und in Word-, PowerPoint- und Excel-Dateien (`.docx`, `.pptx`, `.xlsx`), mit Ausschnitt und markiertem Wort wie bei Dokumenten (ADR 0038). Weicht bewusst von Abschnitt 5 und 17 des Master-Prompts ab; bestätigt am 11.12.2026.
+- Ein PDF-Treffer öffnet die PDF auf der ersten Seite mit dem gefundenen Wort.
+- Die Seitenleiste „Suche“ zeigt, wie viele PDFs noch gelesen werden.
+
+#### Geändert
+
+- Datenbankschema Version 12 (Migration 0012: Tabellen `media_texts` und `media_text_pages`). Vor der Migration entsteht wie immer ein Backup; ältere App-Stände öffnen die Bibliothek danach nicht mehr.
+- Office-Dateien liest die App im Hintergrund nach dem Öffnen der Bibliothek und nach jedem Import, PDFs nach dem Start und nach dem Import neuer PDFs Seite für Seite mit Pausen, damit Eingaben Vorrang haben. Höchstens 1 000 000 Zeichen je Medium kommen in den Index.
+
 ### Phase 17 – Offene Punkte aus dem Code
 
 #### Hinzugefügt

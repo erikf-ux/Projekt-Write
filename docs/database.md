@@ -49,6 +49,7 @@ Der Modus wird bei **jedem** Öffnen aus dem Speicherort bestimmt. Eine Biblioth
 | 9       | `0009_search.sql`               | Tabelle `search_entries`, FTS5-Tabellen `search_words` und `search_parts`, drei Ansichten, Trigger (ADR 0020)                              | 9     |
 | 10      | `0010_mesh.sql`                 | Tabellen `mesh_nodes`, `mesh_connections`, `mesh_suggestions`, `mesh_layouts`, `mesh_positions` (ADR 0022)                                 | 11    |
 | 11      | `0011_language.sql`             | Tabellen `user_dictionaries`, `user_dictionary_words`, `user_dictionary_targets`, `autocorrect_rejections`, `document_language` (ADR 0025) | 12    |
+| 12      | `0012_media_text.sql`           | Tabellen `media_texts`, `media_text_pages`; `search_media_fields` und die Medien-Trigger des Index mit dem Text (ADR 0038)                 | 18    |
 
 Geplante Migrationen (Nummern vergibt die jeweilige Phase):
 
@@ -87,6 +88,8 @@ Legende: **vorhanden** = per Migration angelegt; **geplant (Phase n)** = Entwurf
 | `user_dictionary_targets`      | Dokumente und Subnetze eines Wörterbuchs         | Migration 0011     |
 | `autocorrect_rejections`       | Abgelehnte Autokorrekturen                       | Migration 0011     |
 | `document_language`            | Sprachprofil je Dokument                         | Migration 0011     |
+| `media_texts`                  | Ob und wie der Text eines Mediums gelesen wurde  | Migration 0012     |
+| `media_text_pages`             | Text eines Mediums je Seite                      | Migration 0012     |
 
 Abgeleitete Verbindungen (Referenz, Tag, Enthalten-in, Abschnitt 15) werden **nicht** gespeichert, sondern aus `document_links`, `document_media`, `document_tags`/`media_tags` und `subnet_memberships` berechnet.
 
@@ -298,6 +301,13 @@ Umgesetzt wie geplant, mit diesen Ergänzungen: `mesh_suggestions` prüft, dass 
 - `document_language`: `document_id` (Primärschlüssel, → `documents`, CASCADE), `languages` (JSON-Liste mit höchstens 5 Tags, die erste ist die Hauptsprache; leer = Standardsprache), `autocorrect` (0/1), `updated_at`. Keine Zeile = Standardwerte.
 
 Abweichungen vom Plan: Wörterbücher sind sprachunabhängig, deshalb fehlt eine Sprachspalte; die Hunspell-Wörterbücher sind Dateien (ADR 0024) und haben keine Zeile. Zuordnungen zu Dokumenten und Subnetzen stehen in einer Tabelle statt in zweien. Die Erkennung je Absatz ist eine Einstellung der App (`languageCheck.detect`), nicht des Dokuments. Abgelehnte Korrekturen gelten für alle Sprachen.
+
+### Text in Medien – Migration 0012 (ADR 0038)
+
+- `media_texts`: `media_id` (Primärschlüssel, → `media`, CASCADE), `state` (`text`, `empty`, `failed`), `reader` (Version des Lesers, > 0; ein neuerer Leser liest neu), `truncated` (0/1, bei 1 000 000 Zeichen abgeschnitten), `read_at`. Keine Zeile = noch nicht gelesen.
+- `media_text_pages`: `media_id` → `media_texts` (CASCADE), `page` (1–100 000; bei PDFs die Seite, bei Präsentationen die Folie, sonst 1), `text` (1–1 000 000 Zeichen); Primärschlüssel `(media_id, page)`. Leere Seiten haben keine Zeile.
+- `search_media_fields.body` ist die Beschreibung, gefolgt vom Text aller Seiten in ihrer Reihenfolge; die Trigger für Anlegen und Ändern eines Mediums schreiben diesen Text mit. Speichert Rust einen Text, aktualisiert es `body` beider FTS-Tabellen in derselben Transaktion.
+- Office-Dateien liest Rust im Hintergrund, PDFs liest die Oberfläche mit PDF.js und übergibt die Seiten (`media_text_store`). Endgültiges Löschen eines Mediums entfernt den Text über `ON DELETE CASCADE`; Papierkorb und Archiv ändern ihn nicht.
 
 ## 5. Papierkorb und Archiv
 

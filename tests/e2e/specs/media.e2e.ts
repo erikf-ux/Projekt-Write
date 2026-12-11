@@ -172,9 +172,10 @@ describe('Media (Phase 8)', () => {
     fs.rmSync(mediaOriginals, { recursive: true, force: true });
     write(originals.ankunft, png(320, 200, [40, 120, 200]));
     write(originals.skript, SCRIPT_SVG);
-    write(originals.studie, pdf(3, 'Studie Seite'));
+    // Text only on page 3: the search opens the PDF there (Phase 18).
+    write(originals.studie, pdf(3, 'Studie Seite', { 3: 'Gletscherschmelze im Sommer' }));
     write(originals.cve, cvePdf());
-    write(originals.brief, docx());
+    write(originals.brief, docx(false, ['Einladung zum Sommerfest am Seeufer']));
     // Refused, each with its reason.
     write(path.join(pickedMedia.folder, 'Makro.docm'), docx(true));
     write(
