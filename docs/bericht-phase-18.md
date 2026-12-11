@@ -30,16 +30,16 @@ Release-Build im Container, 10 000 Dokumente, 5 000 Medien (Rust-Test `measure_t
 
 In der App (E2E, Debug-Build, Container) liest die Oberfläche die PDFs nur in den Pausen zwischen Eingaben. Während der Lasttests der Referenzbibliothek kamen so 59 bis 143 von 1 020 PDFs in rund 90 s zusammen. Ohne Eingaben dauert die ganze Bibliothek geschätzt etwa 10 Minuten; das ist einmalig, danach liest die App nur neue PDFs.
 
-**Einfluss auf die Bedienung:** Die erste Fassung las alle 16 ms eine Seite, auch während der Nutzer scrollte. Das Scrollen der Galerie wurde dadurch langsamer (zweiter Durchgang 95 % 55 ms statt 49 ms in einem Vergleichslauf ohne Warteschlange im selben Container). Seit die Warteschlange bei Eingaben wartet, liegt der Wert mit 51 ms im Rauschen des Containers. Tippen, während PDFs gelesen werden: 95 % 27 ms (Ziel 50 ms).
+**Einfluss auf die Bedienung:** Die erste Fassung las alle 16 ms eine Seite, auch während der Nutzer scrollte. Das Scrollen der Galerie wurde dadurch langsamer (zweiter Durchgang 95 % 55 ms statt 49 ms in einem Vergleichslauf ohne Warteschlange im selben Container). Seit die Warteschlange bei Eingaben wartet, liegt der Wert mit 51 ms im Rauschen des Containers. Tippen, während PDFs gelesen werden: 95 % 27–33 ms in drei Läufen (Ziel 50 ms).
 
 ## Welche Tests wurden durchgeführt?
 
-| Art                  | Anzahl                                   | Ergebnis   |
-| -------------------- | ---------------------------------------- | ---------- |
-| Vitest               | 939 in 66 Dateien                        | bestanden  |
-| Rust                 | alle; rustfmt, Clippy mit und ohne `e2e` | bestanden  |
-| E2E (WebdriverIO)    | 24 Spec-Dateien                          | E2E_RESULT |
-| Netzwerktest (Linux) | ganze E2E-Suite unter `bpftrace`         | NET_RESULT |
+| Art                  | Anzahl                                   | Ergebnis                       |
+| -------------------- | ---------------------------------------- | ------------------------------ |
+| Vitest               | 939 in 66 Dateien                        | bestanden                      |
+| Rust                 | alle; rustfmt, Clippy mit und ohne `e2e` | bestanden                      |
+| E2E (WebdriverIO)    | 24 Spec-Dateien                          | bestanden                      |
+| Netzwerktest (Linux) | ganze E2E-Suite unter `bpftrace`         | bestanden (nur lokale Sockets) |
 
 **Neue Tests:**
 
@@ -76,7 +76,9 @@ Keine bekannten.
 
 ## CI
 
-CI_RESULT
+Kaltstart im Container (E2E, Linux): kleine Bibliothek 0,54 s, mit den Tabs der letzten Sitzung 1,03 s, Referenzbibliothek 1,9–2,3 s (frisch erzeugt, ohne Migration). Galerie der Referenzbibliothek, zweiter Durchgang 95 % 45 ms; Tippen im langen Dokument 95 % 49 ms.
+
+Der CI-Lauf zum Abschluss wird hier nachgetragen.
 
 ## Nächster Schritt
 
