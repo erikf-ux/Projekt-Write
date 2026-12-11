@@ -11,7 +11,7 @@
  *   (the former option `isEvalSupported` is gone); the CSP forbids
  *   'unsafe-eval' as well.
  */
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from 'pdfjs-dist';
+import { getDocument, GlobalWorkerOptions, PDFWorker, type PDFDocumentProxy } from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { mediaUrl } from './mediaUrl';
 
@@ -24,8 +24,13 @@ function assetUrl(path: string): string {
   return new URL(`/pdfjs/${path}`, window.location.href).href;
 }
 
-/** Loads a PDF of the library. */
-export async function loadPdf(mediaId: string): Promise<PDFDocumentProxy> {
+/** A worker that several PDFs share (one after the other, as in the text queue). */
+export function sharedPdfWorker(): PDFWorker {
+  return new PDFWorker();
+}
+
+/** Loads a PDF of the library; without `worker`, PDF.js starts one for it. */
+export async function loadPdf(mediaId: string, worker?: PDFWorker): Promise<PDFDocumentProxy> {
   const response = await fetch(mediaUrl(mediaId));
   if (!response.ok) {
     throw new Error(`medium not served (${String(response.status)})`);
@@ -33,6 +38,7 @@ export async function loadPdf(mediaId: string): Promise<PDFDocumentProxy> {
   const data = new Uint8Array(await response.arrayBuffer());
   const task = getDocument({
     data,
+    ...(worker ? { worker } : {}),
     useWasm: false,
     enableXfa: false,
     useSystemFonts: false,

@@ -14,6 +14,7 @@
  * * At most [`MAX_TEXT_CHARS`] characters per PDF; Rust stops there too.
  * * A new PDF in the library wakes the queue; a library that closes stops it.
  */
+import type { PDFWorker } from 'pdfjs-dist';
 import { create } from 'zustand';
 import { useSearch } from '@/modules/search/searchStore';
 import { call } from '@/services/ipc';
@@ -52,9 +53,13 @@ export interface PdfSource {
 
 export type PdfLoader = (id: string) => Promise<PdfSource>;
 
+/** One PDF.js worker for the whole run, instead of one per PDF. */
+let worker: PDFWorker | null = null;
+
 async function loadWithPdfJs(id: string): Promise<PdfSource> {
-  const { loadPdf } = await import('./pdf');
-  const pdf = await loadPdf(id);
+  const { loadPdf, sharedPdfWorker } = await import('./pdf');
+  worker ??= sharedPdfWorker();
+  const pdf = await loadPdf(id, worker);
   return {
     numPages: pdf.numPages,
     getPage: (number) => pdf.getPage(number),
@@ -256,5 +261,7 @@ export function stopPdfTexts(): void {
     window.removeEventListener(type, noteInput, { capture: true });
   }
   lastInput = Number.NEGATIVE_INFINITY;
+  worker?.destroy();
+  worker = null;
   usePdfText.setState({ remaining: null, running: false });
 }
