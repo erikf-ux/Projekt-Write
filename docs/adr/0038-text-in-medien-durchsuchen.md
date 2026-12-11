@@ -3,6 +3,7 @@
 - Status: angenommen
 - Datum: 10. Dezember 2026
 - Ergänzt: ADR 0019 (Medien), ADR 0020 (Suche)
+- Weicht ab von: Master-Prompt, Abschnitt 5 („Volltextsuche in PDF-Inhalten“ erst nach Version 1.0) und Abschnitt 17 (Office-Dateien: „Project Write liest, konvertiert und startet nichts aus ihr“). Vom Auftraggeber am 11. Dezember 2026 bestätigt.
 
 ## Kontext
 
@@ -15,6 +16,11 @@ Rahmen:
 - `zip` ist schon Abhängigkeit (Prüfung von Office-Dateien beim Import, Pakete, Backups).
 - Ziel aus Abschnitt 6: Tippen 95 % ≤ 50 ms, auch während Arbeit im Hintergrund läuft.
 - Die Referenzbibliothek hat 1.000 PDFs mit 1 bis 40 Seiten und 400 DOCX.
+
+## Abweichung vom Master-Prompt
+
+- **Abschnitt 5** stellt die Volltextsuche in PDF-Inhalten zurück. Der Auftraggeber hat sie nach Phase 17 gewählt. Für PDFs entsteht kein neues Risiko: PDF.js zerlegt jede PDF schon zur Anzeige und für die Vorschaubilder, mit denselben Einstellungen (keine Skripte, kein XFA, kein WebAssembly).
+- **Abschnitt 17** schützt vor unsicheren Office-Dateien: Project Write soll aus ihnen nichts lesen. Neu liest Rust aus ihnen nur Text. Der Leser führt nichts aus und startet kein Programm; er wertet weder DTDs noch externe Verweise, Makros, eingebettete Objekte oder Bilder aus. Er entpackt nur die genannten XML-Teile, jeden höchstens bis 64 MB, und hält sich an die Zeichengrenze des Index. Dateien mit Makros lehnt der Import weiter ab. Konvertierung und Vorschau bleiben ausgeschlossen.
 
 ## Entscheidung
 
