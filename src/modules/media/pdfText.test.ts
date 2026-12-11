@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import { useMedia } from './mediaStore';
 import {
+  INPUT_QUIET_MS,
   MAX_TEXT_CHARS,
   pageText,
   setPdfLoader,
@@ -121,6 +122,19 @@ describe('text of PDFs for the search', () => {
     await running;
     expect(stored).toEqual([]);
     expect(usePdfText.getState()).toEqual({ remaining: null, running: false });
+  });
+
+  it('waits while the user types or scrolls', async () => {
+    pending = ['a'];
+    files = { a: source(['eins']) };
+    const running = startPdfTexts();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }));
+    await new Promise((resolve) => setTimeout(resolve, INPUT_QUIET_MS / 2));
+    document.dispatchEvent(new Event('scroll'));
+    await new Promise((resolve) => setTimeout(resolve, INPUT_QUIET_MS / 2));
+    expect(stored).toEqual([]);
+    await running;
+    expect(stored).toEqual([{ id: 'a', pages: ['eins'] }]);
   });
 
   it('reads a PDF that comes into the library later', async () => {

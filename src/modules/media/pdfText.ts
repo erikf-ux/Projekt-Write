@@ -8,7 +8,9 @@
  * is reported as such and not asked for again.
  *
  * * One page at a time, after a pause that lets the input of the moment run
- *   first (section 6), as for the pages in documents.
+ *   first (section 6), as for the pages in documents. While the user types,
+ *   scrolls or moves the pointer, the queue waits until [`INPUT_QUIET_MS`]
+ *   have passed without input: reading never competes with a gesture.
  * * At most [`MAX_TEXT_CHARS`] characters per PDF; Rust stops there too.
  * * A new PDF in the library wakes the queue; a library that closes stops it.
  */
@@ -25,6 +27,10 @@ const BATCH = 20;
 const MAX_PENDING = 100;
 /** Pause before every page. */
 export const PAGE_PAUSE_MS = 16;
+/** Time without input before the queue reads on. */
+export const INPUT_QUIET_MS = 400;
+/** Input that pauses the queue (scroll in the capture phase, from any element). */
+const INPUT_EVENTS = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'scroll', 'touchstart'] as const;
 
 interface PdfTextState {
   /** PDFs whose text is still to be read; null before the first answer. */
@@ -72,10 +78,28 @@ export function setPdfLoader(next: PdfLoader | null): void {
   loader = next ?? loadWithPdfJs;
 }
 
-function pause(): Promise<void> {
+let lastInput = Number.NEGATIVE_INFINITY;
+
+function noteInput(): void {
+  lastInput = performance.now();
+}
+
+function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, PAGE_PAUSE_MS);
+    setTimeout(resolve, ms);
   });
+}
+
+/** A short pause, longer while the user is busy. */
+async function pause(): Promise<void> {
+  await sleep(PAGE_PAUSE_MS);
+  for (;;) {
+    const quiet = performance.now() - lastInput;
+    if (quiet >= INPUT_QUIET_MS) {
+      return;
+    }
+    await sleep(INPUT_QUIET_MS - quiet);
+  }
 }
 
 /** The text of a page: the pieces in order, a line break where PDF.js marks one. */
@@ -100,6 +124,10 @@ function notServed(error: unknown): boolean {
 type Outcome = { kind: 'text'; pages: string[] } | { kind: 'failed' } | { kind: 'skip' } | { kind: 'stop' };
 
 async function readPdf(id: string, current: number): Promise<Outcome> {
+  await pause();
+  if (current !== generation) {
+    return { kind: 'stop' };
+  }
   let pdf: PdfSource;
   try {
     pdf = await loader(id);
@@ -191,6 +219,9 @@ function pdfCount(): number {
 /** Starts the queue for the open library (after the workbench takes input). */
 export function startPdfTexts(): Promise<void> {
   stopPdfTexts();
+  for (const type of INPUT_EVENTS) {
+    window.addEventListener(type, noteInput, { capture: true, passive: true });
+  }
   let pdfs = pdfCount();
   unsubscribe = useMedia.subscribe(() => {
     const now = pdfCount();
@@ -221,5 +252,9 @@ export function stopPdfTexts(): void {
   wake.again = false;
   unsubscribe?.();
   unsubscribe = null;
+  for (const type of INPUT_EVENTS) {
+    window.removeEventListener(type, noteInput, { capture: true });
+  }
+  lastInput = Number.NEGATIVE_INFINITY;
   usePdfText.setState({ remaining: null, running: false });
 }
