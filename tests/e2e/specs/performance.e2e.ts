@@ -24,13 +24,12 @@ import { END_MARKER, longGermanText } from '../longText';
 import { measured } from '../measurements';
 import { pickedFolders, sandbox } from '../sandbox';
 import { closeSettings, pinMainWindow } from '../session';
+import { measureTyping, percentile, summary, TYPING_LIMIT_MS, TYPING_TARGET_MS } from '../typing';
 
 const TARGET_WORDS = 50_000;
 const OPEN_TARGET_MS = 500;
-const TYPING_TARGET_MS = 50;
 /** Far above the targets: only a hang or a gross regression fails on CI. */
 const OPEN_LIMIT_MS = 10 * OPEN_TARGET_MS;
-const TYPING_LIMIT_MS = 10 * TYPING_TARGET_MS;
 
 /**
  * 200 key presses: German text with umlauts, ß, punctuation and one Enter,
@@ -51,16 +50,6 @@ function documentFile(id: string): string {
 
 async function activeDocumentId(): Promise<string> {
   return (await $('[data-testid="tabs"] [role="tab"][aria-selected="true"]').getAttribute('data-tab')) ?? '';
-}
-
-function percentile(values: number[], share: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.max(0, Math.ceil(share * sorted.length) - 1)] ?? Number.NaN;
-}
-
-function summary(values: number[]): string {
-  const fixed = (value: number) => value.toFixed(1);
-  return `median ${fixed(percentile(values, 0.5))} ms, 95 % ${fixed(percentile(values, 0.95))} ms, max ${fixed(Math.max(...values))} ms`;
 }
 
 /** Closes the tab of a document with its close button. */
@@ -119,92 +108,6 @@ async function measureOpen(id: string): Promise<{ ms: number; view: string }> {
     },
     id,
     END_MARKER,
-  );
-}
-
-/**
- * Types `text` at the end of the middle paragraph (rich text) or line
- * (source view), one key press after the other, and returns the latency of
- * each.
- */
-async function measureTyping(id: string, text: string): Promise<number[]> {
-  return browser.execute(
-    async (documentId: string, keys: string) => {
-      const panel = document.getElementById(`pw-panel-${documentId}`);
-      const editor = [...(panel?.querySelectorAll<HTMLElement>('[data-testid="editor"]') ?? [])].find(
-        (element) => element.getClientRects().length > 0,
-      );
-      if (!editor) {
-        throw new Error('no visible writing surface');
-      }
-      const blocks = [...editor.querySelectorAll(':scope > p, :scope > [data-pw-line]')].filter(
-        (block) => block.textContent.trim() !== '',
-      );
-      const target = blocks[Math.floor(blocks.length / 2)];
-      if (!target) {
-        throw new Error('no paragraph');
-      }
-      const frame = () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => {
-            resolve();
-          });
-        });
-      const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-      /** Resolves once the next frame has been drawn. */
-      const drawn = () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => {
-            const channel = new MessageChannel();
-            channel.port1.onmessage = () => {
-              resolve();
-            };
-            channel.port2.postMessage(null);
-          });
-        });
-      target.scrollIntoView({ block: 'center' });
-      editor.focus();
-      const range = document.createRange();
-      range.selectNodeContents(target);
-      range.collapse(false);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      await frame();
-      await frame();
-
-      // A quick typist: about 9 keys a second, a little longer after a
-      // word, about a second after a sentence (so autosave runs in between).
-      let seed = 7;
-      const next = () => {
-        seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-        return seed / 2_147_483_648;
-      };
-      const latencies: number[] = [];
-      for (const character of keys) {
-        const key = character === '\n' ? 'Enter' : character;
-        const options = { key, bubbles: true, cancelable: true, composed: true };
-        const start = performance.now();
-        const active = document.activeElement ?? editor;
-        // The same calls as the embedded WebDriver's key actions (ADR 0003).
-        if (active.dispatchEvent(new KeyboardEvent('keydown', options))) {
-          // eslint-disable-next-line @typescript-eslint/no-deprecated -- the path the WebDriver types on
-          document.execCommand(key === 'Enter' ? 'insertParagraph' : 'insertText', false, character);
-        }
-        active.dispatchEvent(new KeyboardEvent('keyup', options));
-        await drawn();
-        latencies.push(performance.now() - start);
-        const pause = /[.!?;\n]/.test(character)
-          ? 900 + next() * 300
-          : character === ' '
-            ? 120 + next() * 120
-            : 70 + next() * 70;
-        await sleep(Math.max(0, pause - (performance.now() - start)));
-      }
-      return latencies;
-    },
-    id,
-    text,
   );
 }
 

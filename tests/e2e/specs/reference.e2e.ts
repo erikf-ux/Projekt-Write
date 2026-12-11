@@ -30,10 +30,15 @@
  * Runs in a new app process after reference-prepare.e2e.ts.
  */
 import { $, browser, expect } from '@wdio/globals';
-import { runFromPalette } from '../editing';
+import { appendText, newDocument, runFromPalette } from '../editing';
 import { measured } from '../measurements';
 import { measureMemory, measureStartAndIdleMemory } from '../processes';
 import { pinMainWindow } from '../session';
+import { measureTyping, TYPING_LIMIT_MS, TYPING_TARGET_MS } from '../typing';
+
+/** 100 key presses with one Enter (as in the performance test of the source view). */
+const TYPED_WHILE_READING =
+  ' Nachts las sie den Text noch einmal, Satz für Satz, und strich, was zu laut war.\nDann schlief Anna.';
 
 /** Targets (ADR 0017, decision 17). */
 const REACTION_MS = 100;
@@ -538,7 +543,35 @@ describe('Memory after the load tests (Phase 14)', () => {
   });
 });
 
+/** PDFs whose text the interface has still to read. */
+async function pendingPdfTexts(): Promise<number> {
+  return browser.execute(async () => {
+    const internals = (
+      window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
+    ).__TAURI_INTERNALS__;
+    const answer = (await internals.invoke('media_text_pending', { request: { limit: 1 } })) as {
+      total: number;
+    };
+    return answer.total;
+  });
+}
+
 describe('Text of PDFs in the background (Phase 18)', () => {
+  it('keeps the typing latency within the target while PDFs are read', async () => {
+    const before = await pendingPdfTexts();
+    expect(before).toBeGreaterThan(0);
+    const id = await newDocument();
+    await appendText('Ein erster Satz, an dessen Ende sie weiterschreibt.');
+    await browser.setTimeout({ script: 180_000 });
+    const latencies = await measureTyping(id, TYPED_WHILE_READING);
+    const after = await pendingPdfTexts();
+    console.log(
+      `Typing while PDFs are read (${process.platform}, reference library), ${String(latencies.length)} keys (target 95 % <= ${String(TYPING_TARGET_MS)} ms): ${format(latencies)}; ${String(before - after)} PDFs read meanwhile`,
+    );
+    expect(after).toBeLessThan(before);
+    expect(percentile(latencies, 0.95)).toBeLessThan(TYPING_LIMIT_MS);
+  });
+
   it('logs how many PDFs the interface has read since the start', async () => {
     const { pending, seconds } = await browser.execute(async () => {
       const internals = (
