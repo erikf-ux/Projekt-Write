@@ -65,6 +65,7 @@ In der App (E2E, Debug-Build, Container) liest die Oberfläche die PDFs nur in d
 Keine bekannten. In CI-Lauf 137 fielen auf:
 
 - **F-63:** Die volle Referenzbibliothek war nicht mehr reproduzierbar. Der neue Hintergrundleser nahm Zeiten aus der Uhr des Generators, die mit jedem Aufruf weiterläuft, je nach Zeitplan an anderer Stelle. Der Generator hält den Leser jetzt gleich nach dem Anlegen an.
+- **F-64 (offen, Entscheidung nötig):** In CI-Lauf 139 fragte `msedgewebview2.exe` während der E2E-Suite 4-mal per DNS nach `mobile.events.data.microsoft.com`, dem Ziel der Diagnosedaten von Microsoft Edge und WebView2. Die App selbst verband nur über Loopback. In Lauf 138 mit demselben Runner-Image und demselben App-Code trat es nicht auf, in keinem früheren Lauf. Die Schalter aus Phase 14 (`additionalBrowserArgs`) verhindern es nicht; einen dokumentierten Schalter dagegen konnte ich nicht prüfen (die Microsoft-Dokumentation ist aus dem Container nicht erreichbar).
 - **`cargo audit`:** `serde_json` 1.0.154 hat seit dem 6. Dezember 2026 drei Meldungen (RUSTSEC-2026-0649, -0650, -0659); jetzt 1.0.157. Nicht durch diese Phase verursacht.
 
 ## Gefundene Widersprüche und Abweichungen
@@ -81,11 +82,11 @@ Keine bekannten. In CI-Lauf 137 fielen auf:
 
 Kaltstart im Container (E2E, Linux): kleine Bibliothek 0,54 s, mit den Tabs der letzten Sitzung 1,03 s, Referenzbibliothek 1,9–2,3 s (frisch erzeugt, ohne Migration). Galerie der Referenzbibliothek, zweiter Durchgang 95 % 45 ms; Tippen im langen Dokument 95 % 49 ms.
 
-| Lauf | Ergebnis                                                                                                                                                                           | Inhalt                             |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 137  | rot: `cargo audit` (`serde_json` 1.0.154, drei neue Meldungen) und Linux „Reference library is reproducible“ (F-63); Windows, Installer, Installieren/Deinstallieren grün          | Abschluss Phase 18                 |
-| 138  | rot: `cargo deny` (`serde` 1.0.229 zurückgezogen). Prüfungen, Tests und E2E unter Linux und Windows, Reproduzierbarkeit, Netzwerktest, Installer, Installieren/Deinstallieren grün | F-63 behoben, `serde_json` 1.0.157 |
-| 139  | läuft                                                                                                                                                                              | `serde` 1.0.230                    |
+| Lauf | Ergebnis                                                                                                                                                                                                          | Inhalt                             |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| 137  | rot: `cargo audit` (`serde_json` 1.0.154, drei neue Meldungen) und Linux „Reference library is reproducible“ (F-63); Windows, Installer, Installieren/Deinstallieren grün                                         | Abschluss Phase 18                 |
+| 138  | rot: `cargo deny` (`serde` 1.0.229 zurückgezogen). Prüfungen, Tests und E2E unter Linux und Windows, Reproduzierbarkeit, Netzwerktest, Installer, Installieren/Deinstallieren grün                                | F-63 behoben, `serde_json` 1.0.157 |
+| 139  | rot: nur der Netzwerktest unter Windows (F-64). Alle Prüfungen, Tests und 24 E2E-Spec-Dateien unter Linux und Windows, Audit, Reproduzierbarkeit, Netzwerktest Linux, Installer, Installieren/Deinstallieren grün | `serde` 1.0.230                    |
 
 ## Nächster Schritt
 
