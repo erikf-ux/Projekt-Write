@@ -81,7 +81,11 @@ Keine bekannten. In CI-Lauf 137 fielen auf:
 
 Kaltstart im Container (E2E, Linux): kleine Bibliothek 0,54 s, mit den Tabs der letzten Sitzung 1,03 s, Referenzbibliothek 1,9–2,3 s (frisch erzeugt, ohne Migration). Galerie der Referenzbibliothek, zweiter Durchgang 95 % 45 ms; Tippen im langen Dokument 95 % 49 ms.
 
-Der CI-Lauf zum Abschluss wird hier nachgetragen.
+| Lauf | Ergebnis                                                                                                                                                                           | Inhalt                             |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| 137  | rot: `cargo audit` (`serde_json` 1.0.154, drei neue Meldungen) und Linux „Reference library is reproducible“ (F-63); Windows, Installer, Installieren/Deinstallieren grün          | Abschluss Phase 18                 |
+| 138  | rot: `cargo deny` (`serde` 1.0.229 zurückgezogen). Prüfungen, Tests und E2E unter Linux und Windows, Reproduzierbarkeit, Netzwerktest, Installer, Installieren/Deinstallieren grün | F-63 behoben, `serde_json` 1.0.157 |
+| 139  | läuft                                                                                                                                                                              | `serde` 1.0.230                    |
 
 ## Nächster Schritt
 
