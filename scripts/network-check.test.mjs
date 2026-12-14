@@ -17,6 +17,7 @@ import {
   evaluateWindowsSamples,
   formatIpv6,
   formatLinuxReport,
+  formatWindowsReport,
   isLoopback,
   parseRecording,
 } from './network-check.mjs';
@@ -266,6 +267,52 @@ describe('evaluateWindowsSamples', () => {
     assert.equal(summary.passed, false);
     assert.deepEqual([...summary.remote.keys()], ['msedgewebview2.exe -> 13.107.42.16:443 (Established)']);
     assert.deepEqual([...summary.dns.keys()], ['edge.microsoft.com (msedgewebview2.exe)']);
+  });
+
+  it('tolerates only the WebView2 diagnostic data query (F-64)', () => {
+    const query = (process, name) => JSON.stringify({ type: 'dns', pid: 11, process, name });
+    const text = [
+      sample([]),
+      query('msedgewebview2.exe', 'mobile.events.data.microsoft.com'),
+      query('MSEdgeWebView2.exe', 'Mobile.Events.Data.Microsoft.com.'),
+    ].join('\n');
+    const summary = evaluateWindowsSamples(text);
+    assert.equal(summary.passed, true);
+    assert.equal(summary.dns.size, 0);
+    assert.equal(summary.toleratedDns.size, 2);
+    assert.match(formatWindowsReport(summary), /Tolerated DNS queries/);
+
+    for (const [process, name] of [
+      ['project-write.exe', 'mobile.events.data.microsoft.com'],
+      ['msedgewebview2.exe', 'events.data.microsoft.com'],
+      ['msedgewebview2.exe', 'x.mobile.events.data.microsoft.com'],
+      ['msedgewebview2.exe', 'edge.microsoft.com'],
+    ]) {
+      const other = evaluateWindowsSamples([sample([]), query(process, name)].join('\n'));
+      assert.equal(other.passed, false, `${process} ${name}`);
+    }
+  });
+
+  it('still fails a connection of WebView2 after the tolerated query', () => {
+    const text = [
+      sample([
+        {
+          pid: 11,
+          localAddress: '10.1.0.4',
+          localPort: 50002,
+          remoteAddress: '13.89.179.10',
+          remotePort: 443,
+          state: 'Established',
+        },
+      ]),
+      JSON.stringify({
+        type: 'dns',
+        pid: 11,
+        process: 'msedgewebview2.exe',
+        name: 'mobile.events.data.microsoft.com',
+      }),
+    ].join('\n');
+    assert.equal(evaluateWindowsSamples(text).passed, false);
   });
 
   it('does not pass when no sample saw the app', () => {

@@ -17,6 +17,10 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 - Datenbankschema Version 12 (Migration 0012: Tabellen `media_texts` und `media_text_pages`). Vor der Migration entsteht wie immer ein Backup; ältere App-Stände öffnen die Bibliothek danach nicht mehr.
 - Office-Dateien liest die App im Hintergrund nach dem Öffnen der Bibliothek und nach jedem Import, PDFs nach dem Start und nach dem Import neuer PDFs Seite für Seite mit Pausen, damit Eingaben Vorrang haben. Höchstens 1 000 000 Zeichen je Medium kommen in den Index.
 
+#### Sicherheit
+
+- Der Netzwerktest unter Windows lässt die DNS-Anfrage der WebView2-Laufzeit nach ihrem Diagnosedaten-Host `mobile.events.data.microsoft.com` als einzige bekannte Ausnahme zu (F-64, `docs/sicherheit.md`). Jede andere Anfrage und jede entfernte Verbindung lässt ihn weiter scheitern.
+
 ### Phase 17 – Offene Punkte aus dem Code
 
 #### Hinzugefügt

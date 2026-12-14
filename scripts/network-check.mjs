@@ -22,7 +22,9 @@
  *   `scripts/network-watch-windows.ps1` (TCP connections and UDP endpoints
  *   of the app's process tree, DNS queries of the DNS client log). Samples
  *   miss short connections, so this part only reports; `--strict` makes a
- *   finding fail.
+ *   finding fail. One known exception (F-64, docs/sicherheit.md): DNS
+ *   queries of the WebView2 runtime for its diagnostic data host are
+ *   reported but do not fail. A connection to that host still fails.
  *
  * The functions are exported for scripts/network-check.test.mjs.
  */
@@ -303,6 +305,21 @@ export function formatLinuxReport(summary) {
   return out.join('\n');
 }
 
+/**
+ * DNS queries the Windows test tolerates, by process (F-64). The WebView2
+ * runtime asks for the host of the Edge and WebView2 diagnostic data now and
+ * then (CI run 139); no documented switch turns it off. Only the query is
+ * tolerated: a TCP connection of the app tree to any remote address fails.
+ */
+export const TOLERATED_DNS = [{ process: 'msedgewebview2.exe', name: 'mobile.events.data.microsoft.com' }];
+
+/** True for a DNS query listed in TOLERATED_DNS (names compared without case and trailing dot). */
+export function isToleratedDns(processName, name) {
+  const host = String(name).toLowerCase().replace(/\.$/, '');
+  const process = String(processName).toLowerCase();
+  return TOLERATED_DNS.some((entry) => entry.process === process && entry.name === host);
+}
+
 /** States in which a TCP entry has no remote end. */
 const TCP_WITHOUT_PEER = new Set(['Listen', 'Bound', 'Closed']);
 
@@ -323,13 +340,15 @@ export function evaluateWindowsSamples(text) {
   const loopback = new Map();
   const udp = new Map();
   const dns = new Map();
+  const toleratedDns = new Map();
   for (const line of text.split('\n')) {
     if (line.trim() === '') {
       continue;
     }
     const entry = JSON.parse(line);
     if (entry.type === 'dns') {
-      count(dns, `${String(entry.name)} (${String(entry.process ?? entry.pid)})`);
+      const key = `${String(entry.name)} (${String(entry.process ?? entry.pid)})`;
+      count(isToleratedDns(entry.process ?? '', entry.name) ? toleratedDns : dns, key);
       continue;
     }
     if (entry.type !== 'sample') {
@@ -369,6 +388,7 @@ export function evaluateWindowsSamples(text) {
     loopback,
     udp,
     dns,
+    toleratedDns,
     passed: samplesWithApp > 0 && remote.size === 0 && dns.size === 0,
   };
 }
@@ -393,6 +413,10 @@ export function formatWindowsReport(summary) {
   section('UDP endpoints (local address only; UDP has no connection to show):', summary.udp);
   section('Remote TCP connections:', summary.remote);
   section('DNS queries of the app (DNS client log):', summary.dns);
+  section(
+    'Tolerated DNS queries (WebView2 diagnostic data, F-64; a connection would still fail):',
+    summary.toleratedDns,
+  );
   if (summary.samplesWithApp === 0) {
     out.push('NOT EVALUATED: no sample saw the app.');
   } else if (summary.passed) {
