@@ -82,11 +82,14 @@ Keine bekannten. In CI-Lauf 137 fielen auf:
 
 Kaltstart im Container (E2E, Linux): kleine Bibliothek 0,54 s, mit den Tabs der letzten Sitzung 1,03 s, Referenzbibliothek 1,9–2,3 s (frisch erzeugt, ohne Migration). Galerie der Referenzbibliothek, zweiter Durchgang 95 % 45 ms; Tippen im langen Dokument 95 % 49 ms.
 
-| Lauf | Ergebnis                                                                                                                                                                                                          | Inhalt                             |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| 137  | rot: `cargo audit` (`serde_json` 1.0.154, drei neue Meldungen) und Linux „Reference library is reproducible“ (F-63); Windows, Installer, Installieren/Deinstallieren grün                                         | Abschluss Phase 18                 |
-| 138  | rot: `cargo deny` (`serde` 1.0.229 zurückgezogen). Prüfungen, Tests und E2E unter Linux und Windows, Reproduzierbarkeit, Netzwerktest, Installer, Installieren/Deinstallieren grün                                | F-63 behoben, `serde_json` 1.0.157 |
-| 139  | rot: nur der Netzwerktest unter Windows (F-64). Alle Prüfungen, Tests und 24 E2E-Spec-Dateien unter Linux und Windows, Audit, Reproduzierbarkeit, Netzwerktest Linux, Installer, Installieren/Deinstallieren grün | `serde` 1.0.230                    |
+| Lauf | Ergebnis                                                                                                                                                                                                          | Inhalt                                          |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| 137  | rot: `cargo audit` (`serde_json` 1.0.154, drei neue Meldungen) und Linux „Reference library is reproducible“ (F-63); Windows, Installer, Installieren/Deinstallieren grün                                         | Abschluss Phase 18                              |
+| 138  | rot: `cargo deny` (`serde` 1.0.229 zurückgezogen). Prüfungen, Tests und E2E unter Linux und Windows, Reproduzierbarkeit, Netzwerktest, Installer, Installieren/Deinstallieren grün                                | F-63 behoben, `serde_json` 1.0.157              |
+| 139  | rot: nur der Netzwerktest unter Windows (F-64). Alle Prüfungen, Tests und 24 E2E-Spec-Dateien unter Linux und Windows, Audit, Reproduzierbarkeit, Netzwerktest Linux, Installer, Installieren/Deinstallieren grün | `serde` 1.0.230                                 |
+| 140  | (läuft)                                                                                                                                                                                                           | F-64: bekannte Ausnahme im Windows-Netzwerktest |
+
+Vor Lauf 140 lokal geprüft: `npm run check` (939 Tests), Netzwerktest-Auswertung (18 Tests), rustfmt, Clippy mit und ohne `e2e`, `cargo test`, Lizenzliste unverändert, Netzwerktest Linux bestanden. Die volle E2E-Suite bestand 23 von 24 Spec-Dateien. `reference.e2e.ts` scheiterte einmal am Kaltstart der Referenzbibliothek (27,6 s, davon 26,5 s bis die Seite lud, mit mehreren Neustarts des WebDrivers). Bei der Wiederholung dieser Spec-Dateien lag der Kaltstart bei 1,8 s. Der App-Code ist seit Lauf 139 unverändert, die Ursache war die Umgebung.
 
 ## Nächster Schritt
 
