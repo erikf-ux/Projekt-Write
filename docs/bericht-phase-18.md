@@ -93,6 +93,8 @@ Vor Lauf 140 lokal geprüft: `npm run check` (939 Tests), Netzwerktest-Auswertun
 
 ## Nächster Schritt
 
+Vom Auftraggeber am 15. Dezember 2026 freigegeben.
+
 Freigabe durch den Auftraggeber. Beim nächsten Test unter Windows lohnt ein Blick auf:
 
 - die Suche nach Wörtern, die nur in einer eigenen PDF oder Word-Datei stehen;

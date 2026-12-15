@@ -20,7 +20,7 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 17 – Offene Punkte aus dem Code** (Plan `docs/plan-phase-17.md`): freigegeben am 5. Dezember 2026 („Setze mit dem coden fort“). Hinweis bei scheiternder Datenbankprüfung mit „Aus Backup wiederherstellen …“, Galerie, Mesh und Medien in der Sitzung, Menü „Bibliothek“ (ADR 0037). Lokal alle Prüfungen, 24 E2E-Spec-Dateien und Netzwerktest grün. CI-Lauf 135 rot (F-61), **136 grün** (Abschluss Phase 17). Vom Auftraggeber am 10. Dezember 2026 freigegeben. Bericht in `docs/bericht-phase-17.md`.
 
-**Phase 18 – Text in PDFs und Office-Dateien durchsuchen** (Plan `docs/plan-phase-18.md`): vom Auftraggeber gewählt am 11. Dezember 2026, mit der Abweichung von Abschnitt 5 und 17 des Master-Prompts (ADR 0038). Migration 0012 (`media_texts`, `media_text_pages`); Office-Dateien liest Rust im Hintergrund, PDFs die Oberfläche mit PDF.js Seite für Seite; PDF-Treffer öffnen auf der Seite des Worts. Messung mit der Referenzbibliothek (Release, Container): 437 Office-Dateien in 0,7 s nach dem Öffnen gelesen; der Text aller 997 PDFs (20 679 Seiten, 8,4 Mio. Zeichen) vergrößert die Datenbank von 455 auf 508 MB. Bericht in `docs/bericht-phase-18.md`. CI-Lauf 137 rot (`cargo audit`, F-63), 138 rot (`serde` 1.0.229 zurückgezogen; alle Tests grün), 139 rot nur im Windows-Netzwerktest (F-64: WebView2 fragt nach `mobile.events.data.microsoft.com`). Der Auftraggeber entschied am 14. Dezember 2026, diese eine Anfrage als bekannte Ausnahme zuzulassen (`docs/sicherheit.md`, Abschnitt 5 und Lücke 7). CI-Lauf 140 grün (Windows-Netzwerktest ohne Befund); wartet auf die Freigabe.
+**Phase 18 – Text in PDFs und Office-Dateien durchsuchen** (Plan `docs/plan-phase-18.md`): vom Auftraggeber gewählt am 11. Dezember 2026, mit der Abweichung von Abschnitt 5 und 17 des Master-Prompts (ADR 0038). Migration 0012 (`media_texts`, `media_text_pages`); Office-Dateien liest Rust im Hintergrund, PDFs die Oberfläche mit PDF.js Seite für Seite; PDF-Treffer öffnen auf der Seite des Worts. Messung mit der Referenzbibliothek (Release, Container): 437 Office-Dateien in 0,7 s nach dem Öffnen gelesen; der Text aller 997 PDFs (20 679 Seiten, 8,4 Mio. Zeichen) vergrößert die Datenbank von 455 auf 508 MB. Bericht in `docs/bericht-phase-18.md`. CI-Lauf 137 rot (`cargo audit`, F-63), 138 rot (`serde` 1.0.229 zurückgezogen; alle Tests grün), 139 rot nur im Windows-Netzwerktest (F-64: WebView2 fragt nach `mobile.events.data.microsoft.com`). Der Auftraggeber entschied am 14. Dezember 2026, diese eine Anfrage als bekannte Ausnahme zuzulassen (`docs/sicherheit.md`, Abschnitt 5 und Lücke 7). **CI-Lauf 140 grün** (Windows-Netzwerktest ohne Befund). Vom Auftraggeber am 15. Dezember 2026 freigegeben.
 
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
@@ -296,6 +296,8 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 Entschieden am 18. November 2026 (ADR 0028): D4 Lizenz MIT OR Apache-2.0; D11 vorerst unsigniert; keine Update-Funktion; macOS weiter zurückgestellt.
 
 ## Nächster Schritt
+
+Stand 15. Dezember 2026: Phase 18 ist freigegeben. Die nächste Phase wählt der Auftraggeber; bis dahin ruht die Arbeit.
 
 Phase 16 ist abgeschlossen (CI-Lauf 133 grün). Der Auftraggeber testet den Installer unter Windows (`docs/anleitung-windows.md`).
 
