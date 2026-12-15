@@ -201,7 +201,7 @@ fn ids_and_times_come_from_the_seed() {
 /// Rich text of the generator for the fixture: 60 documents against made-up
 /// media and documents.
 fn rich_text_sample() -> Vec<serde_json::Value> {
-    use generate::rich_text::{Refers, Target, content};
+    use generate::rich_text::{Refers, Sources, Target, content};
     let mut ids = generate::Rng::new(19);
     let mut id = || {
         let mut bytes = [0u8; 16];
@@ -231,9 +231,11 @@ fn rich_text_sample() -> Vec<serde_json::Value> {
                 &mut references,
                 &format!("Entwurf {}", i + 1),
                 words,
-                &images,
-                &pdfs,
-                &documents,
+                &Sources {
+                    images: &images,
+                    pdfs: &pdfs,
+                    documents: &documents,
+                },
                 &mut Refers::default(),
             )
         })

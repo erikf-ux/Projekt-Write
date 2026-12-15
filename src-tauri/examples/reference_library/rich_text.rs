@@ -308,15 +308,20 @@ fn see_also(targets: &[&Target]) -> Value {
     para(inline)
 }
 
+/// What a text can show or link: the media and the earlier documents.
+pub struct Sources<'a> {
+    pub images: &'a [Target],
+    pub pdfs: &'a [Target],
+    pub documents: &'a [Target],
+}
+
 /// The editor document of a `.pwrite` document of about `target` words.
 pub fn content(
     rng: &mut Rng,
     references: &mut Rng,
     title: &str,
     target: usize,
-    images: &[Target],
-    pdfs: &[Target],
-    documents: &[Target],
+    sources: &Sources<'_>,
     refers: &mut Refers,
 ) -> Value {
     let mut words = 0;
@@ -325,7 +330,7 @@ pub fn content(
         "attrs": { "level": 1 },
         "content": [text(title)]
     })];
-    if let Some(picture) = picture(references, images, refers) {
+    if let Some(picture) = picture(references, sources.images, refers) {
         blocks.push(picture);
     }
     if rng.chance(5) {
@@ -334,10 +339,10 @@ pub fn content(
     while words < target {
         blocks.push(block(rng, &mut words));
     }
-    if let Some(reference) = pdf_reference(references, pdfs, refers) {
+    if let Some(reference) = pdf_reference(references, sources.pdfs, refers) {
         blocks.push(reference);
     }
-    let links = pick_links(references, documents);
+    let links = pick_links(references, sources.documents);
     if !links.is_empty() {
         refers.links.extend(links.iter().map(|t| t.id));
         blocks.push(see_also(&links));

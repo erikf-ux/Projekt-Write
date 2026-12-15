@@ -684,9 +684,11 @@ pub async fn generate(
                 &mut references,
                 &title,
                 words,
-                &images,
-                &pdfs,
-                &created,
+                &rich_text::Sources {
+                    images: &images,
+                    pdfs: &pdfs,
+                    documents: &created,
+                },
                 &mut refers,
             );
             // As "Neues Rich-Text-Dokument" and its first save in the app:
@@ -974,7 +976,7 @@ async fn build_connections(
         .map_err(|e| format!("connection {}: {e}", summary.connections))?;
         summary.connections += 1;
         summary.connection_notes += usize::from(note.is_some());
-        if summary.connections % 10_000 == 0 && summary.connections < count {
+        if summary.connections.is_multiple_of(10_000) && summary.connections < count {
             eprintln!("  {} / {count} connections", summary.connections);
         }
     }
