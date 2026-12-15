@@ -1,7 +1,8 @@
 //! Acceptance test of Phase 2 (section 25): "Die Referenzbibliothek entsteht
 //! reproduzierbar." A small library (the full size runs in CI through
 //! `node scripts/reference-library.mjs --check`). Phases 7 and 8 add the
-//! structure and the media.
+//! structure and the media, Phase 19 rich text, internal links and
+//! confirmed connections (ADR 0039).
 
 mod common;
 
@@ -54,7 +55,13 @@ async fn the_same_seed_builds_the_same_library() {
     assert_eq!(a, generate::fingerprint(&second).await.unwrap());
     assert_ne!(a, generate::fingerprint(&other_seed).await.unwrap());
     assert_eq!(summary.documents, DOCUMENTS);
-    assert_eq!(summary.markdown + summary.text, DOCUMENTS);
+    assert_eq!(summary.markdown + summary.text + summary.pwrite, DOCUMENTS);
+    // Phase 19: a fifth rich text, links and connections (ADR 0039).
+    assert!(summary.pwrite > DOCUMENTS / 10 && summary.pwrite < DOCUMENTS * 3 / 10);
+    assert!(summary.document_links > 0);
+    assert_eq!(generate::connection_size(generate::FULL_DOCUMENTS), 30_000);
+    assert_eq!(summary.connections, generate::connection_size(DOCUMENTS));
+    assert!(summary.connection_notes > 0 && summary.connection_notes < summary.connections / 4);
     // Phase 7: subnets and tags in proportion, most documents assigned.
     let (subnets, tags) = generate::structure_size(DOCUMENTS);
     assert_eq!((summary.subnets, summary.tags), (subnets, tags));
@@ -114,8 +121,37 @@ async fn the_same_seed_builds_the_same_library() {
         .await
         .unwrap();
     assert_eq!(uses, summary.media_uses as i64);
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM document_links")
+        .fetch_one(library.database().reader())
+        .await
+        .unwrap();
+    assert_eq!(links, summary.document_links as i64);
+    let connections = library.mesh().connections().await.unwrap();
+    assert_eq!(connections.len(), summary.connections);
+    assert_eq!(
+        connections.iter().filter(|c| c.note.is_some()).count(),
+        summary.connection_notes
+    );
     let documents = library.documents();
     assert_eq!(documents.count().await.unwrap(), DOCUMENTS as u64);
+    // Rich text is an ordinary `.pwrite` file of the current version, with
+    // the media it shows in its envelope.
+    let mut with_media = 0;
+    for meta in documents.list().await.unwrap() {
+        if meta.format != project_write_lib::services::documents::DocumentFormat::Pwrite {
+            continue;
+        }
+        let (_, content) = documents.read(meta.id).await.unwrap();
+        let project_write_lib::services::pwrite::Parsed::Current(file) =
+            project_write_lib::services::pwrite::parse(&content).unwrap()
+        else {
+            panic!("{} is not of the current version", meta.title);
+        };
+        assert_eq!(file.title, meta.title);
+        project_write_lib::services::pwrite::check_content(&file.content).unwrap();
+        with_media += usize::from(!file.media.is_empty());
+    }
+    assert!(with_media > 0);
     let structure = library.structure();
     let rows = structure.subnets().await.unwrap();
     assert_eq!(rows.len(), subnets);
@@ -160,4 +196,144 @@ fn ids_and_times_come_from_the_seed() {
     let times: Vec<_> = (0..5).map(|_| a.now()).collect();
     assert!(times.windows(2).all(|w| w[0] < w[1]));
     assert_eq!(times, (0..5).map(|_| b.now()).collect::<Vec<_>>());
+}
+
+/// Rich text of the generator for the fixture: 60 documents against made-up
+/// media and documents.
+fn rich_text_sample() -> Vec<serde_json::Value> {
+    use generate::rich_text::{Refers, Target, content};
+    let mut ids = generate::Rng::new(19);
+    let mut id = || {
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&ids.next().to_le_bytes());
+        bytes[8..].copy_from_slice(&ids.next().to_le_bytes());
+        uuid::Builder::from_random_bytes(bytes).into_uuid()
+    };
+    let targets = |n: usize, word: &str, pages: usize, id: &mut dyn FnMut() -> uuid::Uuid| {
+        (0..n)
+            .map(|i| Target {
+                id: id(),
+                title: format!("{word} {}", i + 1),
+                pages: if pages == 0 { 0 } else { 1 + i % pages },
+            })
+            .collect::<Vec<_>>()
+    };
+    let images = targets(20, "Foto", 0, &mut id);
+    let pdfs = targets(10, "Studie", 5, &mut id);
+    let documents = targets(15, "Notizen", 0, &mut id);
+    let mut rng = generate::Rng::new(2026);
+    let mut references = generate::Rng::new(2026 ^ 0x3EF5);
+    (0..60)
+        .map(|i| {
+            let words = rng.range(40, 200);
+            content(
+                &mut rng,
+                &mut references,
+                &format!("Entwurf {}", i + 1),
+                words,
+                &images,
+                &pdfs,
+                &documents,
+                &mut Refers::default(),
+            )
+        })
+        .collect()
+}
+
+fn types_in(
+    value: &serde_json::Value,
+    nodes: &mut std::collections::BTreeSet<String>,
+    marks: &mut std::collections::BTreeSet<String>,
+) {
+    if let Some(kind) = value.get("type").and_then(serde_json::Value::as_str) {
+        nodes.insert(kind.to_owned());
+    }
+    for mark in value
+        .get("marks")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(kind) = mark.get("type").and_then(serde_json::Value::as_str) {
+            marks.insert(kind.to_owned());
+        }
+    }
+    for child in value
+        .get("content")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        types_in(child, nodes, marks);
+    }
+}
+
+/// The rich text of the generator, pinned in `tests/fixtures/reference-pwrite.json`;
+/// `src/modules/editor/referencePwrite.test.ts` checks it against the
+/// editor's schema (ADR 0039, decision 5). `PW_UPDATE_FIXTURES=1` writes it.
+#[test]
+fn rich_text_matches_its_fixture_and_uses_the_whole_format() {
+    let sample = rich_text_sample();
+    let mut nodes = std::collections::BTreeSet::new();
+    let mut marks = std::collections::BTreeSet::new();
+    for content in &sample {
+        project_write_lib::services::pwrite::check_content(content).unwrap();
+        types_in(content, &mut nodes, &mut marks);
+    }
+    let expected_nodes = [
+        "blockquote",
+        "bulletList",
+        "codeBlock",
+        "doc",
+        "hardBreak",
+        "heading",
+        "horizontalRule",
+        "image",
+        "listItem",
+        "orderedList",
+        "paragraph",
+        "pdfReference",
+        "table",
+        "tableCell",
+        "tableHeader",
+        "tableRow",
+        "taskItem",
+        "taskList",
+        "text",
+    ];
+    assert_eq!(
+        nodes.iter().map(String::as_str).collect::<Vec<_>>(),
+        expected_nodes
+    );
+    let expected_marks = [
+        "bold",
+        "code",
+        "italic",
+        "lang",
+        "link",
+        "strike",
+        "underline",
+    ];
+    assert_eq!(
+        marks.iter().map(String::as_str).collect::<Vec<_>>(),
+        expected_marks
+    );
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("tests")
+        .join("fixtures")
+        .join("reference-pwrite.json");
+    let text = serde_json::to_string_pretty(&sample).unwrap() + "\n";
+    if std::env::var_os("PW_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &text).unwrap();
+    }
+    let stored = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    assert!(
+        stored == text,
+        "{} differs from the generator; run the test with PW_UPDATE_FIXTURES=1",
+        path.display()
+    );
 }

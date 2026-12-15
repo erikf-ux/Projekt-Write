@@ -152,8 +152,12 @@ fn main() -> ExitCode {
             println!("folder:      {}", target.display());
             println!("seed:        {}", options.seed);
             println!(
-                "documents:   {} ({} Markdown, {} text)",
-                summary.documents, summary.markdown, summary.text
+                "documents:   {} ({} Markdown, {} text, {} rich text), {} internal links",
+                summary.documents,
+                summary.markdown,
+                summary.text,
+                summary.pwrite,
+                summary.document_links
             );
             println!("content:     {} bytes", summary.bytes);
             println!(
@@ -176,6 +180,10 @@ fn main() -> ExitCode {
             println!(
                 "media place: {} memberships, {} tags, {} media not assigned",
                 summary.media_memberships, summary.media_tags, summary.media_unassigned
+            );
+            println!(
+                "connections: {} confirmed, {} with a note",
+                summary.connections, summary.connection_notes
             );
             println!("time:        {:.1} s", started.elapsed().as_secs_f64());
             println!("fingerprint: {fingerprint}");

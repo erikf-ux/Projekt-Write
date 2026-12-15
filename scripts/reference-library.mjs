@@ -18,8 +18,9 @@
  *
  * 10,000 documents by default (one with 50,000 words), with Phase 7 500
  * subnets and 1,000 tags, with Phase 8 5,000 media (pictures, PDFs, DOCX)
- * imported through the real import; smaller sizes keep the proportions.
- * Confirmed connections follow with Phase 11.
+ * imported through the real import, with Phase 19 a fifth of the documents
+ * as rich text (.pwrite), internal links and 30,000 confirmed connections
+ * (ADR 0039); smaller sizes keep the proportions.
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

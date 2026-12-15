@@ -12,7 +12,9 @@
 //! (prepare and commit, ADR 0019): pictures in all five formats, PDFs with
 //! 1 to 40 pages and DOCX attachments; about one Markdown document in eight shows
 //! an image or refers to a PDF page, and about three in four media sit in
-//! subnets, some with tags. Confirmed connections join with Phase 11.
+//! subnets, some with tags. Phase 19 (ADR 0039) adds `.pwrite` documents
+//! (a fifth), internal links between documents and 30,000 confirmed
+//! connections in the Mesh, each through the app's own code path.
 //!
 //! Shared by `examples/reference_library/main.rs` and
 //! `tests/reference_library.rs`.
@@ -39,14 +41,18 @@ pub const FULL_SUBNETS: usize = 500;
 pub const FULL_TAGS: usize = 1_000;
 /// Media of the full reference library (section 6).
 pub const FULL_MEDIA: usize = 5_000;
+/// Confirmed connections of the full reference library (section 6).
+pub const FULL_CONNECTIONS: usize = 30_000;
 /// Changes whenever the same seed and size give a different library, so a
 /// cached copy from an older generator is built again (E2E cache).
-pub const GENERATOR_VERSION: u32 = 2;
+pub const GENERATOR_VERSION: u32 = 3;
 /// Deepest level of the generated subnet tree.
 const MAX_DEPTH: usize = 4;
 
 #[path = "media_files.rs"]
 mod media_files;
+#[path = "rich_text.rs"]
+pub mod rich_text;
 
 const MEDIA_WORDS: &[&str] = &[
     "Foto",
@@ -122,6 +128,12 @@ pub fn structure_size(documents: usize) -> (usize, usize) {
 /// Media for a library of `documents` (the full size has 5,000).
 pub fn media_size(documents: usize) -> usize {
     (documents * FULL_MEDIA / FULL_DOCUMENTS).max(5)
+}
+
+/// Confirmed connections for a library of `documents` (the full size has
+/// 30,000, three per document).
+pub fn connection_size(documents: usize) -> usize {
+    documents * FULL_CONNECTIONS / FULL_DOCUMENTS
 }
 
 /// Small deterministic pseudo-random generator (SplitMix64).
@@ -412,7 +424,7 @@ const QUALIFIERS: &[&str] = &[
     "(alt)",
 ];
 
-fn sentence(rng: &mut Rng) -> String {
+pub(crate) fn sentence(rng: &mut Rng) -> String {
     let words = rng.range(5, 19);
     let mut text = String::new();
     for i in 0..words {
@@ -439,7 +451,7 @@ fn sentence(rng: &mut Rng) -> String {
     text
 }
 
-fn paragraph(rng: &mut Rng, words: &mut usize) -> String {
+pub(crate) fn paragraph(rng: &mut Rng, words: &mut usize) -> String {
     let mut text = String::new();
     for i in 0..rng.range(2, 8) {
         let s = sentence(rng);
@@ -561,6 +573,13 @@ pub struct Summary {
     pub documents: usize,
     pub markdown: usize,
     pub text: usize,
+    /// `.pwrite` documents (Phase 19).
+    pub pwrite: usize,
+    /// Rows of `document_links`: internal links between documents.
+    pub document_links: usize,
+    /// Confirmed connections in the Mesh, and how many carry a note.
+    pub connections: usize,
+    pub connection_notes: usize,
     pub bytes: u64,
     pub subnets: usize,
     pub tags: usize,
@@ -613,6 +632,10 @@ pub async fn generate(
         documents: 0,
         markdown: 0,
         text: 0,
+        pwrite: 0,
+        document_links: 0,
+        connections: 0,
+        connection_notes: 0,
         bytes: 0,
         subnets: 0,
         tags: 0,
@@ -631,36 +654,91 @@ pub async fn generate(
     };
     // Media first: documents refer to them, and a reference needs its row.
     let media = build_media(&library, seed, media_size(documents), &mut summary).await?;
-    let images: Vec<&Medium> = media
+    let target = |m: &Medium| rich_text::Target {
+        id: m.id,
+        title: m.title.clone(),
+        pages: m.pages,
+    };
+    let images: Vec<rich_text::Target> = media
         .iter()
         .filter(|m| m.kind == MediaKind::Image)
+        .map(target)
         .collect();
-    let pdfs: Vec<&Medium> = media.iter().filter(|m| m.kind == MediaKind::Pdf).collect();
+    let pdfs: Vec<rich_text::Target> = media
+        .iter()
+        .filter(|m| m.kind == MediaKind::Pdf)
+        .map(target)
+        .collect();
     let mut references = Rng::new(seed ^ 0x3EF5);
-    let mut created = Vec::with_capacity(documents);
+    let mut created: Vec<rich_text::Target> = Vec::with_capacity(documents);
     for index in 0..documents {
         let title = title(&mut rng, index);
         let words = target_words(&mut rng, index);
-        let (format, content) = if rng.chance(55) {
-            summary.markdown += 1;
-            let mut text = markdown(&mut rng, &title, words);
-            summary.media_uses += refer_to_media(&mut references, &mut text, &images, &pdfs);
-            (DocumentFormat::Md, text)
+        // The document with 50,000 words stays Markdown (ADR 0039, decision 2).
+        let roll = if index == 0 { 50 } else { rng.range(0, 100) };
+        let mut refers = rich_text::Refers::default();
+        let meta = if roll < 20 {
+            summary.pwrite += 1;
+            let content = rich_text::content(
+                &mut rng,
+                &mut references,
+                &title,
+                words,
+                &images,
+                &pdfs,
+                &created,
+                &mut refers,
+            );
+            // As "Neues Rich-Text-Dokument" and its first save in the app:
+            // the save writes the media into the envelope (ADR 0039, decision 3).
+            let meta = repository
+                .create_pwrite(
+                    &title,
+                    "",
+                    project_write_lib::services::pwrite::empty_content(),
+                )
+                .await
+                .map_err(|e| format!("document {index}: {e}"))?;
+            repository
+                .save_pwrite(meta.id, content)
+                .await
+                .map_err(|e| format!("document {index}: {e}"))?;
+            repository
+                .get(meta.id)
+                .await
+                .map_err(|e| format!("document {index}: {e}"))?
+                .ok_or_else(|| format!("document {index}: missing after saving"))?
         } else {
-            summary.text += 1;
-            (DocumentFormat::Txt, plain_text(&mut rng, words))
+            let (format, content) = if roll < 65 {
+                summary.markdown += 1;
+                let mut text = markdown(&mut rng, &title, words);
+                refer_to_media(&mut references, &mut text, &images, &pdfs, &mut refers);
+                link_documents(&mut references, &mut text, &created, &mut refers);
+                (DocumentFormat::Md, text)
+            } else {
+                summary.text += 1;
+                (DocumentFormat::Txt, plain_text(&mut rng, words))
+            };
+            repository
+                .create(&title, format, content.as_bytes())
+                .await
+                .map_err(|e| format!("document {index}: {e}"))?
         };
-        summary.bytes += content.len() as u64;
-        let meta = repository
-            .create(&title, format, content.as_bytes())
-            .await
-            .map_err(|e| format!("document {index}: {e}"))?;
-        created.push(meta.id);
+        summary.bytes += meta.size_bytes;
+        summary.media_uses += refers.media.len();
+        summary.document_links += refers.links.len();
+        created.push(rich_text::Target {
+            id: meta.id,
+            title: meta.title.clone(),
+            pages: 0,
+        });
         summary.documents += 1;
         progress(index + 1);
     }
+    let created: Vec<Uuid> = created.into_iter().map(|t| t.id).collect();
     let (subnets, tags) = build_structure(&library, seed, &created, &mut summary).await?;
     place_media(&library, seed, &media, &subnets, &tags, &mut summary).await?;
+    build_connections(&library, seed, &created, &media, &subnets, &mut summary).await?;
     library.close().await;
     Ok(summary)
 }
@@ -779,11 +857,16 @@ async fn build_media(
 }
 
 /// About one Markdown document in eight shows an image, about one in ten
-/// refers to a PDF page. Returns the new `document_media` rows.
-fn refer_to_media(rng: &mut Rng, text: &mut String, images: &[&Medium], pdfs: &[&Medium]) -> usize {
-    let mut uses = BTreeSet::new();
+/// refers to a PDF page; the uses go into `refers`.
+fn refer_to_media(
+    rng: &mut Rng,
+    text: &mut String,
+    images: &[rich_text::Target],
+    pdfs: &[rich_text::Target],
+    refers: &mut rich_text::Refers,
+) {
     if !images.is_empty() && rng.chance(12) {
-        let image = images[rng.range(0, images.len())];
+        let image = &images[rng.range(0, images.len())];
         let caption = if rng.chance(50) {
             format!(" \"{}\"", image.title)
         } else {
@@ -794,19 +877,112 @@ fn refer_to_media(rng: &mut Rng, text: &mut String, images: &[&Medium], pdfs: &[
             image.title,
             image.id.hyphenated()
         ));
-        uses.insert((image.id, 0));
+        refers.media.insert((image.id, 0));
     }
     if !pdfs.is_empty() && rng.chance(10) {
-        let pdf = pdfs[rng.range(0, pdfs.len())];
+        let pdf = &pdfs[rng.range(0, pdfs.len())];
         let page = rng.range(1, pdf.pages + 1);
         text.push_str(&format!(
             "\nSiehe [{}, Seite {page}](pwmedia://{}#page={page}).\n",
             pdf.title,
             pdf.id.hyphenated()
         ));
-        uses.insert((pdf.id, page));
+        refers.media.insert((pdf.id, page));
     }
-    uses.len()
+}
+
+/// Internal links of a Markdown document to earlier documents (Phase 5),
+/// as often as in rich text (ADR 0039, decision 6).
+fn link_documents(
+    rng: &mut Rng,
+    text: &mut String,
+    documents: &[rich_text::Target],
+    refers: &mut rich_text::Refers,
+) {
+    let links = rich_text::pick_links(rng, documents);
+    if links.is_empty() {
+        return;
+    }
+    let list: Vec<String> = links
+        .iter()
+        .map(|t| format!("[{}](pwrite://{})", t.title, t.id.hyphenated()))
+        .collect();
+    text.push_str(&format!("\nSiehe auch {}.\n", list.join(", ")));
+    refers.links.extend(links.iter().map(|t| t.id));
+}
+
+/// The confirmed connections (ADR 0039, decision 7), drawn through
+/// `Mesh::connect` like a connection the user draws. Mostly document to
+/// document, then document to medium, medium to medium and rarely a
+/// subnet; half of the second ends lie near the first in the order of
+/// creation, so groups form. One in ten carries a note.
+async fn build_connections(
+    library: &Library,
+    seed: u64,
+    documents: &[Uuid],
+    media: &[Medium],
+    subnets: &[Uuid],
+    summary: &mut Summary,
+) -> Result<(), String> {
+    let count = connection_size(documents.len());
+    let mesh = library.mesh();
+    let mut rng = Rng::new(seed ^ 0xC0EC7);
+    let media: Vec<Uuid> = media.iter().map(|m| m.id).collect();
+    /// An index near `index` in `0..len` (or anywhere, half of the time).
+    fn near(rng: &mut Rng, index: usize, len: usize) -> usize {
+        if rng.chance(50) {
+            let offset = rng.range(1, 41) % len;
+            if rng.chance(50) {
+                (index + offset) % len
+            } else {
+                (index + len - offset) % len
+            }
+        } else {
+            rng.range(0, len)
+        }
+    }
+    let mut seen = BTreeSet::new();
+    let started = std::time::Instant::now();
+    while summary.connections < count {
+        let roll = rng.range(0, 100);
+        let (a, b) = if roll < 65 || media.is_empty() {
+            let a = rng.range(0, documents.len());
+            (documents[a], documents[near(&mut rng, a, documents.len())])
+        } else if roll < 85 {
+            let a = rng.range(0, documents.len());
+            let scaled = a * media.len() / documents.len();
+            (documents[a], media[near(&mut rng, scaled, media.len())])
+        } else if roll < 95 {
+            let a = rng.range(0, media.len());
+            (media[a], media[near(&mut rng, a, media.len())])
+        } else if subnets.is_empty() {
+            continue;
+        } else {
+            let subnet = subnets[rng.range(0, subnets.len())];
+            (subnet, documents[rng.range(0, documents.len())])
+        };
+        let note = rng.chance(10).then(|| sentence(&mut rng));
+        if a == b || !seen.insert(if a < b { (a, b) } else { (b, a) }) {
+            continue;
+        }
+        mesh.connect(
+            &a.hyphenated().to_string(),
+            &b.hyphenated().to_string(),
+            note.as_deref(),
+        )
+        .await
+        .map_err(|e| format!("connection {}: {e}", summary.connections))?;
+        summary.connections += 1;
+        summary.connection_notes += usize::from(note.is_some());
+        if summary.connections % 10_000 == 0 && summary.connections < count {
+            eprintln!("  {} / {count} connections", summary.connections);
+        }
+    }
+    eprintln!(
+        "  {count} / {count} connections ({:.1} s)",
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
 }
 
 /// Subnets and tags for media (Phase 8): about three in four media in one
@@ -979,6 +1155,9 @@ type MediaFileFingerprint = (
     Option<String>,
 );
 
+/// A confirmed connection: id, ends, kind, note, created.
+type ConnectionFingerprint = (String, String, String, String, Option<String>, String);
+
 /// SHA-256 over everything that defines the library's content: every file
 /// except `library.lock` (process id) and the database files (compared
 /// through their rows instead), plus all rows and the schema version.
@@ -1094,6 +1273,25 @@ pub async fn fingerprint(path: &Path) -> Result<String, String> {
     .map_err(|e| e.to_string())?;
     for row in &media_tags {
         hasher.update(format!("medium tag {row:?}\n"));
+    }
+    // Phase 19: internal links and confirmed connections.
+    let links: Vec<(String, String)> = sqlx::query_as(
+        "SELECT source_id, target_id FROM document_links ORDER BY source_id, target_id",
+    )
+    .fetch_all(database.reader())
+    .await
+    .map_err(|e| e.to_string())?;
+    for row in &links {
+        hasher.update(format!("link {row:?}\n"));
+    }
+    let connections: Vec<ConnectionFingerprint> = sqlx::query_as(
+        "SELECT id, node_a, node_b, kind, note, created_at FROM mesh_connections ORDER BY id",
+    )
+    .fetch_all(database.reader())
+    .await
+    .map_err(|e| e.to_string())?;
+    for row in &connections {
+        hasher.update(format!("connection {row:?}\n"));
     }
     database.close().await;
     Ok(sha256_hex(&hasher.finalize()))

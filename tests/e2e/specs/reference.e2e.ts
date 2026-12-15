@@ -27,6 +27,9 @@
  * Phase 14 measures the cold start and the idle memory there first
  * (section 6, processes.ts).
  *
+ * Phase 19 (ADR 0039) adds 30,000 confirmed connections to the Mesh and
+ * opens a rich-text document of the library and types in it.
+ *
  * Runs in a new app process after reference-prepare.e2e.ts.
  */
 import { $, browser, expect } from '@wdio/globals';
@@ -594,5 +597,72 @@ describe('Text of PDFs in the background (Phase 18)', () => {
       `Text of PDFs (${process.platform}, reference library): ${String(pdfs - pending)} of ${String(pdfs)} PDFs read ${seconds.toFixed(0)} s after the page loaded, during the load tests`,
     );
     expect(pending).toBeLessThan(pdfs);
+  });
+});
+
+/** A few sentences typed into a rich-text document of the reference library. */
+const TYPED_IN_RICH_TEXT = ' Am Rand stand eine Notiz zur Quelle, die sie noch prüfen wollte.';
+
+describe('Rich text of the reference library (Phase 19)', () => {
+  it('opens a large .pwrite document from the search and types in it', async () => {
+    const candidates = (await browser.execute(async () => {
+      const internals = (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__;
+      return internals.invoke('documents_list', { request: {} });
+    })) as { id: string; title: string; format: string; sizeBytes: number }[];
+    const richText = candidates.filter((document) => document.format === 'pwrite');
+    // ADR 0039: a fifth of the documents is rich text.
+    expect(richText.length).toBeGreaterThan(candidates.length / 10);
+    // A numbered title (unique) finds the document as the first hit.
+    const target = richText
+      .filter((document) => /^\S+ \d+$/.test(document.title))
+      .sort((a, b) => b.sizeBytes - a.sizeBytes)[0];
+    if (!target) {
+      throw new Error('no rich-text document with a numbered title');
+    }
+
+    await browser.keys(['Control', 'Shift', 'f']);
+    const field = $('[data-testid="search-field"]');
+    await field.waitForDisplayed();
+    await field.setValue(target.title);
+    const hit = $(`[data-testid="search-results"] [data-hit="${target.id}"]`);
+    await hit.waitForDisplayed({ timeout: 10_000 });
+    const opening = await browser.execute(() => performance.now());
+    await hit.click();
+    const editor = $(`#pw-panel-${target.id} [data-testid="editor"]`);
+    await editor.waitForDisplayed({ timeout: 20_000 });
+    await browser.waitUntil(
+      async () =>
+        browser.execute(
+          (id: string) =>
+            (document.querySelector(`#pw-panel-${id} [data-testid="editor"]`)?.childElementCount ?? 0) > 3,
+          target.id,
+        ),
+      { timeout: 20_000, timeoutMsg: 'the rich text did not appear' },
+    );
+    const shown = await browser.execute(
+      (id: string, started: number) => {
+        const surface = document.querySelector(`#pw-panel-${id} [data-testid="editor"]`);
+        return {
+          ms: performance.now() - started,
+          heading: surface?.querySelector('h1')?.textContent ?? '',
+          blocks: surface?.childElementCount ?? 0,
+          editable: surface?.getAttribute('contenteditable') === 'true',
+        };
+      },
+      target.id,
+      opening,
+    );
+    // Content the editor refuses would open as one empty paragraph.
+    expect(shown.heading).toBe(target.title);
+    expect(shown.editable).toBe(true);
+
+    await browser.setTimeout({ script: 180_000 });
+    const latencies = await measureTyping(target.id, TYPED_IN_RICH_TEXT);
+    console.log(
+      `Rich text of the reference library (${process.platform}): ${String(richText.length)} of ${String(candidates.length)} documents; "${target.title}" (${String(Math.round(target.sizeBytes / 1024))} KB, ${String(shown.blocks)} blocks) shown ${shown.ms.toFixed(0)} ms after the click; typing ${String(latencies.length)} keys (target 95 % <= ${String(TYPING_TARGET_MS)} ms): ${format(latencies)}`,
+    );
+    expect(percentile(latencies, 0.95)).toBeLessThan(TYPING_LIMIT_MS);
   });
 });

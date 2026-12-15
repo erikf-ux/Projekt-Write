@@ -21,7 +21,7 @@ import { pinMainWindow, waitUntilAppEnded } from '../session';
 const REFERENCE_DOCUMENTS = 10_000;
 const REFERENCE_MEDIA = 5_000;
 /** `GENERATOR_VERSION` in src-tauri/examples/reference_library/generate.rs. */
-const REFERENCE_GENERATOR = 2;
+const REFERENCE_GENERATOR = 3;
 const library = path.join(referenceCache, `reference-library-${String(REFERENCE_DOCUMENTS)}`);
 
 /** Whether `library` holds a reference library of this size and seed (with media since Phase 8). */
