@@ -4,6 +4,16 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 19 – Referenzbibliothek ergänzen
+
+#### Geändert
+
+- Die Referenzbibliothek (Generator-Version 3) enthält jetzt Rich-Text-Dokumente (`.pwrite`), interne Links, 30 000 bestätigte Verbindungen und eine Versionshistorie (ADR 0039).
+
+#### Behoben
+
+- Das Öffnen einer Bibliothek mit vielen Dokumenten mit Versionen dauerte länger, weil die Aufbewahrungsregeln für jedes Dokument einzeln angewandt wurden (F-65). Jetzt geschieht das in einem Durchgang.
+
 ### Phase 18 – Text in PDFs und Office-Dateien durchsuchen
 
 #### Hinzugefügt

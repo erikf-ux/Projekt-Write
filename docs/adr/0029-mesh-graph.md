@@ -134,7 +134,7 @@ Gemessen in `reference.e2e.ts` mit der Referenzbibliothek. Die App zeichnet das 
 
 **Umgebung:** Container mit 4 Kernen, WebKitGTK unter Xvfb ohne GPU, Debug-Build. Eine CI-Messung und eine Messung auf dem Referenzgerät stehen aus.
 
-**Die Bibliothek:** 15.500 Knoten (10.000 Dokumente, 5.000 Medien, 500 Subnetze). Daraus ergeben sich 24.176 Linien: 1.193 Verweise und die Zugehörigkeiten. Die Referenzbibliothek enthält noch keine 30.000 bestätigten Verbindungen (Abschnitt 6, Generator Version 2); sie bleiben für den Generator offen.
+**Die Bibliothek:** 15.500 Knoten (10.000 Dokumente, 5.000 Medien, 500 Subnetze). Daraus ergeben sich 24.176 Linien: 1.193 Verweise und die Zugehörigkeiten. Die Referenzbibliothek enthält noch keine 30.000 bestätigten Verbindungen (Abschnitt 6, Generator Version 2); sie bleiben für den Generator offen. Seit Phase 19 (Generator Version 3, ADR 0039) enthält sie sie; das Netz hat dann 56.210 Linien, und die Bildzeiten bleiben im Ziel (`docs/bericht-phase-19.md`).
 
 | Stand                                                                                    | Ganzes Netz: Zoom / Zusammenziehen / Verschieben (95 %) | Nah: Zoom / Verschieben (95 %)              | Volles Bild |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------- | ----------- |

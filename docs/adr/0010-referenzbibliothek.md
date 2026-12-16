@@ -19,3 +19,7 @@ Abschnitt 6: „Ein Skript in `scripts/` erzeugt sie reproduzierbar mit 10.000 D
 
 - Gemessen (Linux-Container, Debug-Build): 10.000 Dokumente, 81 MB Text, 31,5 s.
 - Jede Änderung am Generator ändert den Fingerabdruck; verglichen wird deshalb innerhalb eines Laufs, nicht gegen einen festgeschriebenen Wert.
+
+## Nachtrag (Phase 19)
+
+Die offen benannte Abweichung ist geschlossen: Generator-Version 3 erzeugt auch `.pwrite`-Dokumente, interne Links, 30.000 bestätigte Verbindungen und eine Versionshistorie (ADR 0039).
