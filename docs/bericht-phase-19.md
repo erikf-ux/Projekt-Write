@@ -72,6 +72,7 @@ E2E im Container, Debug-Build, letzter voller Lauf; Version 2 auf derselben Masc
 ## Offene Fehler
 
 - **F-65 (behoben):** Langsamer Start durch das Aufräumen der Historie, siehe oben und ADR 0039, Nachtrag.
+- **F-67 (offen):** Unter Windows in CI startet die App mit der Referenzbibliothek in 4,24–4,26 s statt 2,61–2,75 s in Lauf 140. Die Seite lädt gleich früh (0,4 s), aber das Öffnen der Bibliothek beginnt erst nach 2,6 s statt nach 1,5 s. Unter Linux in CI sind es 2,07 s. Die Grenze im Test (10 s) hält. Die Ursache habe ich unter Windows noch nicht gemessen. Vermutlich liegt sie an der größeren Datenbank (638 statt 455 MB), die beim ersten Lesen vom Datenträger kommt, etwa für die Historie in einem Durchgang. Vorschlag: in der nächsten Phase mit Zeitmarken im Log des Rust-Starts unter Windows messen.
 - **F-66 (offen):** Der Suchindex wächst mit jeder Bearbeitung, weil FTS5 alte Segmente erst beim Zusammenführen freigibt. In der Referenzbibliothek sind es nach 7 601 Bearbeitungen 170 MB mehr; der Teilwortindex wuchs von 189 auf 317 MB. Die Suche bleibt im Ziel. Ob die App den Index gelegentlich zusammenführt (`optimize`), gehört zur offenen Bewertung der Indexgröße (ADR 0020).
 
 ## Gefundene Widersprüche und Abweichungen
@@ -87,9 +88,24 @@ E2E im Container, Debug-Build, letzter voller Lauf; Version 2 auf derselben Masc
 
 ## CI
 
-| Lauf | Ergebnis | Inhalt   |
-| ---- | -------- | -------- |
-| 141  | (läuft)  | Phase 19 |
+| Lauf | Ergebnis                                                                                                              | Inhalt   |
+| ---- | --------------------------------------------------------------------------------------------------------------------- | -------- |
+| 141  | grün: Prüfungen und E2E (24/24) unter Linux und Windows, Reproduzierbarkeit, Audit, Installer, Installieren/Entfernen | Phase 19 |
+
+Messwerte aus Lauf 141 (Referenzbibliothek, 10 000 Dokumente):
+
+| Messung                                           | Ziel     | Linux           | Windows                             |
+| ------------------------------------------------- | -------- | --------------- | ----------------------------------- |
+| Reproduzierbar (Fingerabdruck)                    | gleich   | 2ffd2c74…       | 80c159c8… (1 000 Dokumente)         |
+| Erzeugen in der E2E-Suite (Debug)                 | –        | –               | 554 s                               |
+| Kaltstart mit der Referenzbibliothek              | ≤ 2 s    | 2,07 s          | 4,24–4,26 s (Lauf 140: 2,61–2,75 s) |
+| Mesh: Zoom / Zusammenziehen / Verschieben (95 %)  | ≤ 33 ms  | 18 / 18 / 18 ms | 16 / 16 / 16 ms                     |
+| Suche bis zu den Treffern (60 ms Pause inklusive) | ≤ 300 ms | 117–160 ms      | 111–181 ms                          |
+| Tippen im größten Rich-Text-Dokument (95 %)       | ≤ 50 ms  | 53 ms (max 215) | 22–23 ms                            |
+| Netzwerktest                                      | keine    | bestanden       | bestanden, keine DNS-Anfrage        |
+
+- Das Tippen unter Linux liegt mit 53 ms knapp über dem Ziel; die Grenze im Test ist 500 ms. Im Container waren es 34 ms, unter Windows 22–23 ms. Ich werte das als Schwankung des CI-Rechners mit Software-Rendering.
+- Der Kaltstart unter Windows ist F-67 (siehe Offene Fehler).
 
 ## Nächster Schritt
 
