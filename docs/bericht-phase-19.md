@@ -51,17 +51,17 @@ E2E im Container, Debug-Build, letzter voller Lauf; Version 2 auf derselben Masc
 
 ## Welche Tests wurden durchgeführt?
 
-| Test                                                                                                                                   | Ergebnis                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `npm run check` (Prettier, ESLint, Typen, Vitest)                                                                                      | 1 001 Tests in 67 Dateien bestanden          |
-| rustfmt, Clippy mit und ohne `e2e`, `cargo test`                                                                                       | 693 Rust-Tests bestanden                     |
-| Neu: `retention_of_all_documents_matches_the_rules_per_document`                                                                       | bestanden                                    |
-| Neu: `rich_text_matches_its_fixture_and_uses_the_whole_format`; Generator-Test mit Links, Verbindungen, Historie und `.pwrite`-Dateien | bestanden                                    |
-| Neu: Vitest „Rich text of the reference library“ (60 Dokumente gegen das Schema des Editors, dazu ein Gegenbeispiel)                   | bestanden                                    |
-| Neu: E2E „Rich text of the reference library (Phase 19)“                                                                               | bestanden                                    |
-| Volle E2E-Suite mit Netzwerktest (Linux)                                                                                               | 24 von 24 Spec-Dateien, keine Netzverbindung |
-| Lizenzliste                                                                                                                            | unverändert                                  |
-| Referenzbibliothek reproduzierbar, volle Größe (`--check`)                                                                             | siehe Abschnitt CI                           |
+| Test                                                                                                                                   | Ergebnis                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `npm run check` (Prettier, ESLint, Typen, Vitest)                                                                                      | 1 001 Tests in 67 Dateien bestanden                            |
+| rustfmt, Clippy mit und ohne `e2e`, `cargo test`                                                                                       | 693 Rust-Tests bestanden                                       |
+| Neu: `retention_of_all_documents_matches_the_rules_per_document`                                                                       | bestanden                                                      |
+| Neu: `rich_text_matches_its_fixture_and_uses_the_whole_format`; Generator-Test mit Links, Verbindungen, Historie und `.pwrite`-Dateien | bestanden                                                      |
+| Neu: Vitest „Rich text of the reference library“ (60 Dokumente gegen das Schema des Editors, dazu ein Gegenbeispiel)                   | bestanden                                                      |
+| Neu: E2E „Rich text of the reference library (Phase 19)“                                                                               | bestanden                                                      |
+| Volle E2E-Suite mit Netzwerktest (Linux)                                                                                               | 24 von 24 Spec-Dateien, keine Netzverbindung                   |
+| Lizenzliste                                                                                                                            | unverändert                                                    |
+| Referenzbibliothek reproduzierbar, volle Größe (`--check`, Debug-Build)                                                                | bestanden, beide Läufe mit Fingerabdruck `2ffd2c74…`, je 347 s |
 
 ## Was konnte nicht getestet werden und warum?
 
