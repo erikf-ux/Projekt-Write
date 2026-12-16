@@ -1,4 +1,4 @@
-# ADR 0039 – Referenzbibliothek: Verbindungen, Rich Text und Links
+# ADR 0039 – Referenzbibliothek: Verbindungen, Rich Text, Links und Historie
 
 - Status: angenommen
 - Datum: 15. Dezember 2026
@@ -33,3 +33,22 @@ Abschnitt 6 beschreibt die Referenzbibliothek mit „10.000 Dokumenten, 5.000 Me
 - Das Mesh der Referenzbibliothek zeichnet mehr als doppelt so viele Linien. Die Messung in `reference.e2e.ts` gilt unverändert; ihre Grenzen werden nicht angepasst.
 - Die Bibliothek wird etwas größer, und ihr Erzeugen dauert länger (gemessen in `docs/bericht-phase-19.md`).
 - Rich-Text-Dokumente der Referenzbibliothek gehen durch Suche, Explorer und Mesh wie die übrigen Dokumente. Ein E2E-Test öffnet eines und tippt darin.
+
+## Nachtrag vom 16. Dezember 2026: Historie und F-65
+
+**Befund F-65.** Mit Generator-Version 3 dauerte der Kaltstart der Referenzbibliothek im Container 3,8–4,1 s statt 2,3–2,6 s, gemessen gegen eine Bibliothek der Version 2 auf derselben Maschine.
+
+- **Ursache:** Jedes Rich-Text-Dokument bekommt beim ersten Speichern eine automatische Version, wie in der App. Beim Öffnen wandte die App die Aufbewahrungsregeln (ADR 0016) für jedes Dokument mit Versionen einzeln an: drei Abfragen der Einstellungen und eine Liste je Dokument, vor dem Laden des Fensters.
+- **Kosten:** Bei 2.018 Dokumenten kostete das 0,7 s im Release-Build und 1,2–1,6 s im Debug-Build. Eine echte Bibliothek, in der fast jedes Dokument bearbeitet wurde, hätte bei jedem Start mehrere Sekunden verloren.
+
+Vom Auftraggeber am 16. Dezember 2026 entschieden: beheben und die Referenzbibliothek um eine realistische Historie ergänzen.
+
+10. **Aufbewahrung in einem Durchgang.** `apply_retention_all` liest die Einstellungen einmal und alle Versionen der Dokumente mit mehr als einer Version in einer Abfrage. Es wendet dieselbe Regel (`versions_to_remove`) je Dokument an und löscht in einer Transaktion. Ein Dokument mit nur einer Version wird nicht gelesen: Seine Version ist die neueste und bleibt immer. Ein Rust-Test vergleicht das Ergebnis mit der Regel je Dokument.
+11. **Historie im Generator.** Etwa die Hälfte der Dokumente wird später noch einmal bearbeitet, manche zwei- oder dreimal, jede Runde nach allen anderen. Jedes Speichern geht über den Weg der App, der eine Version anlegt, wenn eine fällig ist. Etwa jedes zwanzigste bearbeitete Dokument bekommt eine benannte Version. Der Fingerabdruck enthält die Historie (Inhalt über die Prüfsumme).
+
+**Folgen:**
+
+- **Bibliothek:** 7.601 Bearbeitungen, 8.264 Versionen (296 benannt) in 6.014 Dokumenten. Das Erzeugen dauert im Release-Build 235 s statt 229 s.
+- **Aufräumen beim Öffnen:** 55–60 ms statt 0,7 s (Release) und 1,2–1,6 s (Debug), obwohl es viermal so viele Versionen sind.
+- **Uhr des Generators:** Sie läuft beim Erzeugen bis ins Jahr 2032, weil jeder Zeitstempel bis zu einer Stunde weiterzählt. Die Regeln wirken schon beim Speichern; beim Öffnen bleibt deshalb nichts zu entfernen. Gemessen wird damit der gewöhnliche Start, nicht das Aufräumen nach langer Pause. Das prüft der Rust-Test.
+- **Suchindex (F-66, offen):** Jede Bearbeitung schreibt den Text neu in den Suchindex. FTS5 behält die alten Segmente, bis es sie zusammenführt. Die Datenbank wächst dadurch von 477 auf 638 MB; davon entfallen 170 MB auf den Suchindex und 31 MB auf die Historie. Ob die App den Index gelegentlich zusammenführen soll (`optimize`), gehört zur offenen Bewertung der Indexgröße (ADR 0020).

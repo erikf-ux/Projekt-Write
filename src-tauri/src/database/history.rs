@@ -128,21 +128,37 @@ pub async fn set_name(pool: &SqlitePool, id: &str, name: &str) -> Result<u64, sq
     )
 }
 
+/// Removes versions, all in one transaction (after a long pause the
+/// retention rules can remove thousands at once).
 pub async fn delete(pool: &SqlitePool, ids: &[String]) -> Result<u64, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let mut transaction = pool.begin().await?;
     let mut removed = 0;
     for id in ids {
         removed += sqlx::query("DELETE FROM document_history WHERE id = ?1")
             .bind(id)
-            .execute(pool)
+            .execute(&mut *transaction)
             .await?
             .rows_affected();
     }
+    transaction.commit().await?;
     Ok(removed)
 }
 
-/// Documents that have versions.
-pub async fn documents_with_versions(pool: &SqlitePool) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT DISTINCT document_id FROM document_history ORDER BY document_id")
-        .fetch_all(pool)
-        .await
+/// What the retention rules look at, for every document with more than one
+/// version (a single version is the newest and always stays): document,
+/// version, kind, created; sorted by document.
+pub async fn retention_candidates(
+    pool: &SqlitePool,
+) -> Result<Vec<(String, String, String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT document_id, id, kind, created_at FROM document_history \
+         WHERE document_id IN \
+             (SELECT document_id FROM document_history GROUP BY document_id HAVING count(*) > 1) \
+         ORDER BY document_id",
+    )
+    .fetch_all(pool)
+    .await
 }

@@ -62,6 +62,11 @@ async fn the_same_seed_builds_the_same_library() {
     assert_eq!(generate::connection_size(generate::FULL_DOCUMENTS), 30_000);
     assert_eq!(summary.connections, generate::connection_size(DOCUMENTS));
     assert!(summary.connection_notes > 0 && summary.connection_notes < summary.connections / 4);
+    // F-65: about half of the documents edited later, with versions.
+    assert!(summary.edits > DOCUMENTS / 3);
+    assert!(summary.documents_with_versions > DOCUMENTS / 3);
+    assert!(summary.versions >= summary.documents_with_versions);
+    assert!(summary.named_versions > 0);
     // Phase 7: subnets and tags in proportion, most documents assigned.
     let (subnets, tags) = generate::structure_size(DOCUMENTS);
     assert_eq!((summary.subnets, summary.tags), (subnets, tags));

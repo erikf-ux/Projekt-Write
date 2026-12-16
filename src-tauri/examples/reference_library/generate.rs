@@ -14,7 +14,9 @@
 //! an image or refers to a PDF page, and about three in four media sit in
 //! subnets, some with tags. Phase 19 (ADR 0039) adds `.pwrite` documents
 //! (a fifth), internal links between documents and 30,000 confirmed
-//! connections in the Mesh, each through the app's own code path.
+//! connections in the Mesh, each through the app's own code path. About
+//! half of the documents are edited again later, so they have versions in
+//! their history, a few of them named ones (F-65).
 //!
 //! Shared by `examples/reference_library/main.rs` and
 //! `tests/reference_library.rs`.
@@ -580,6 +582,11 @@ pub struct Summary {
     /// Confirmed connections in the Mesh, and how many carry a note.
     pub connections: usize,
     pub connection_notes: usize,
+    /// Edits after the first save, and the history they leave (F-65).
+    pub edits: usize,
+    pub versions: usize,
+    pub named_versions: usize,
+    pub documents_with_versions: usize,
     pub bytes: u64,
     pub subnets: usize,
     pub tags: usize,
@@ -636,6 +643,10 @@ pub async fn generate(
         document_links: 0,
         connections: 0,
         connection_notes: 0,
+        edits: 0,
+        versions: 0,
+        named_versions: 0,
+        documents_with_versions: 0,
         bytes: 0,
         subnets: 0,
         tags: 0,
@@ -741,6 +752,7 @@ pub async fn generate(
     let (subnets, tags) = build_structure(&library, seed, &created, &mut summary).await?;
     place_media(&library, seed, &media, &subnets, &tags, &mut summary).await?;
     build_connections(&library, seed, &created, &media, &subnets, &mut summary).await?;
+    build_history(&library, seed, &created, &mut summary).await?;
     library.close().await;
     Ok(summary)
 }
@@ -911,6 +923,118 @@ fn link_documents(
         .collect();
     text.push_str(&format!("\nSiehe auch {}.\n", list.join(", ")));
     refers.links.extend(links.iter().map(|t| t.id));
+}
+
+/// Names of named versions, as a writer would give them.
+const VERSION_NAMES: &[&str] = &[
+    "Erste Fassung",
+    "Vor der Überarbeitung",
+    "Abgabe",
+    "Nach der Besprechung",
+    "Endfassung",
+];
+
+/// Later edits (ADR 0039, addendum F-65): about half of the documents are
+/// edited once more, some of them twice or three times, each round after
+/// all the others, as days of work on a library would. Every save goes
+/// through the app's own path, which keeps a version when one is due; one
+/// edited document in twenty also gets a named version.
+async fn build_history(
+    library: &Library,
+    seed: u64,
+    documents: &[Uuid],
+    summary: &mut Summary,
+) -> Result<(), String> {
+    let repository = library.documents();
+    let mut rng = Rng::new(seed ^ 0x4157);
+    let rounds: Vec<usize> = documents
+        .iter()
+        .map(|_| {
+            if rng.chance(50) {
+                0
+            } else {
+                match rng.range(0, 10) {
+                    0..6 => 1,
+                    6..9 => 2,
+                    _ => 3,
+                }
+            }
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    for round in 1..=3 {
+        for (index, id) in documents.iter().enumerate() {
+            if rounds[index] < round {
+                continue;
+            }
+            let (meta, content) = repository
+                .read(*id)
+                .await
+                .map_err(|e| format!("edit of document {index}: {e}"))?;
+            let addition = sentence(&mut rng);
+            if meta.format == DocumentFormat::Pwrite {
+                let project_write_lib::services::pwrite::Parsed::Current(file) =
+                    project_write_lib::services::pwrite::parse(&content)
+                        .map_err(|e| format!("edit of document {index}: {e}"))?
+                else {
+                    return Err(format!("edit of document {index}: not the current version"));
+                };
+                let mut body = file.content;
+                if let Some(blocks) = body.get_mut("content").and_then(|c| c.as_array_mut()) {
+                    blocks.push(serde_json::json!({
+                        "type": "paragraph",
+                        "content": [{ "type": "text", "text": addition }]
+                    }));
+                }
+                repository
+                    .save_pwrite(*id, body)
+                    .await
+                    .map_err(|e| format!("edit of document {index}: {e}"))?;
+            } else {
+                let mut text = String::from_utf8(content)
+                    .map_err(|e| format!("edit of document {index}: {e}"))?;
+                if !text.ends_with('\n') {
+                    text.push('\n');
+                }
+                text.push('\n');
+                text.push_str(&addition);
+                text.push('\n');
+                repository
+                    .save(*id, text.as_bytes())
+                    .await
+                    .map_err(|e| format!("edit of document {index}: {e}"))?;
+            }
+            summary.edits += 1;
+            if round == rounds[index] && rng.chance(5) {
+                let name = rng.pick(VERSION_NAMES);
+                repository
+                    .record_version(
+                        *id,
+                        project_write_lib::services::history::VersionKind::Named,
+                        Some(name),
+                    )
+                    .await
+                    .map_err(|e| format!("named version of document {index}: {e}"))?;
+            }
+        }
+    }
+    let (versions, named, documents_with_versions): (i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*), coalesce(sum(kind = 'named'), 0), count(DISTINCT document_id) \
+         FROM document_history",
+    )
+    .fetch_one(library.database().reader())
+    .await
+    .map_err(|e| e.to_string())?;
+    summary.versions = usize::try_from(versions).unwrap_or(0);
+    summary.named_versions = usize::try_from(named).unwrap_or(0);
+    summary.documents_with_versions = usize::try_from(documents_with_versions).unwrap_or(0);
+    eprintln!(
+        "  {} edits, {} versions ({:.1} s)",
+        summary.edits,
+        summary.versions,
+        started.elapsed().as_secs_f64()
+    );
+    Ok(())
 }
 
 /// The confirmed connections (ADR 0039, decision 7), drawn through
@@ -1157,6 +1281,18 @@ type MediaFileFingerprint = (
     Option<String>,
 );
 
+/// A version: id, document, kind, name, format, size, SHA-256, created.
+type VersionFingerprint = (
+    String,
+    String,
+    String,
+    Option<String>,
+    String,
+    i64,
+    String,
+    String,
+);
+
 /// A confirmed connection: id, ends, kind, note, created.
 type ConnectionFingerprint = (String, String, String, String, Option<String>, String);
 
@@ -1294,6 +1430,17 @@ pub async fn fingerprint(path: &Path) -> Result<String, String> {
     .map_err(|e| e.to_string())?;
     for row in &connections {
         hasher.update(format!("connection {row:?}\n"));
+    }
+    // F-65: the history (its content through the checksum).
+    let versions: Vec<VersionFingerprint> = sqlx::query_as(
+        "SELECT id, document_id, kind, name, format, size_bytes, content_sha256, created_at \
+         FROM document_history ORDER BY id",
+    )
+    .fetch_all(database.reader())
+    .await
+    .map_err(|e| e.to_string())?;
+    for row in &versions {
+        hasher.update(format!("version {row:?}\n"));
     }
     database.close().await;
     Ok(sha256_hex(&hasher.finalize()))

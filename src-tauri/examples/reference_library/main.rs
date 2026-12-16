@@ -185,6 +185,13 @@ fn main() -> ExitCode {
                 "connections: {} confirmed, {} with a note",
                 summary.connections, summary.connection_notes
             );
+            println!(
+                "history:     {} edits, {} versions ({} named) of {} documents",
+                summary.edits,
+                summary.versions,
+                summary.named_versions,
+                summary.documents_with_versions
+            );
             println!("time:        {:.1} s", started.elapsed().as_secs_f64());
             println!("fingerprint: {fingerprint}");
             ExitCode::SUCCESS

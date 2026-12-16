@@ -318,15 +318,39 @@ impl History {
         Ok(usize::try_from(rows::delete(self.database.writer(), &remove).await?).unwrap_or(0))
     }
 
-    /// Applies the retention rules to every document (after opening).
+    /// Applies the retention rules to every document (after opening): one
+    /// query for the versions, the settings read once, one transaction for
+    /// what goes (F-65; a library with thousands of documents with
+    /// versions opened in seconds before).
     pub async fn apply_retention_all(&self) -> Result<usize, HistoryError> {
-        let mut removed = 0;
-        for document in rows::documents_with_versions(self.database.reader()).await? {
-            if let Ok(id) = Uuid::try_parse(&document) {
-                removed += self.apply_retention(id).await?;
+        let candidates = rows::retention_candidates(self.database.reader()).await?;
+        if candidates.is_empty() {
+            return Ok(0);
+        }
+        let policy = self.policy().await;
+        let now = self.generators.now();
+        let mut remove = Vec::new();
+        let mut versions: Vec<RetainedVersion> = Vec::new();
+        let mut current: Option<String> = None;
+        for (document, id, kind, created_at) in candidates {
+            if current.as_deref() != Some(document.as_str()) {
+                remove.extend(versions_to_remove(&versions, now, policy));
+                versions.clear();
+                current = Some(document);
+            }
+            if let Some(created_at) = Timestamp::parse_iso(&created_at) {
+                versions.push(RetainedVersion {
+                    created_at,
+                    named: kind == VersionKind::Named.as_str(),
+                    id,
+                });
             }
         }
-        Ok(removed)
+        remove.extend(versions_to_remove(&versions, now, policy));
+        if remove.is_empty() {
+            return Ok(0);
+        }
+        Ok(usize::try_from(rows::delete(self.database.writer(), &remove).await?).unwrap_or(0))
     }
 
     /// The rules from the library settings.

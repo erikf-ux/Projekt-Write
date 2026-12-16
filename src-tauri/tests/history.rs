@@ -6,7 +6,7 @@ mod common;
 
 use std::sync::Arc;
 
-use project_write_lib::clock::{Generators, ManualClock, RandomIds, Timestamp};
+use project_write_lib::clock::{Clock, Generators, ManualClock, RandomIds, Timestamp};
 use project_write_lib::services::documents::DocumentFormat;
 use project_write_lib::services::history::VersionKind;
 use project_write_lib::services::library::Library;
@@ -261,5 +261,102 @@ async fn removing_a_document_for_good_removes_its_versions() {
     assert_eq!(docs.history().list(meta.id).await.unwrap().len(), 1);
     docs.purge(meta.id).await.unwrap();
     assert!(docs.history().list(meta.id).await.unwrap().is_empty());
+    f.library.close().await;
+}
+
+/// F-65: the retention of all documents after opening (one query, one
+/// transaction) removes exactly what the rules remove for each document.
+#[tokio::test]
+async fn retention_of_all_documents_matches_the_rules_per_document() {
+    use project_write_lib::services::history::{RetainedVersion, versions_to_remove};
+    let f = fixture().await;
+    let docs = f.library.documents();
+    let history = docs.history();
+    let mut ids = Vec::new();
+    for index in 0..3 {
+        let meta = docs
+            .create(&format!("Heft {index}"), DocumentFormat::Txt, b"")
+            .await
+            .unwrap();
+        ids.push(meta.id);
+    }
+    // 20 days: every document is edited on its own rhythm; the first only
+    // once, so its single version is the newest and always stays.
+    for day in 0..20 {
+        for (index, id) in ids.iter().enumerate() {
+            if index == 0 && day > 0 {
+                continue;
+            }
+            for session in 0..index + 1 {
+                docs.save(*id, format!("{index}: Tag {day}, {session}").as_bytes())
+                    .await
+                    .unwrap();
+                f.clock.advance(11 * MINUTE);
+            }
+        }
+        f.clock.advance(DAY);
+    }
+    docs.record_version(ids[2], VersionKind::Named, Some("Merken"))
+        .await
+        .unwrap();
+    // Stricter rules and a long pause before the next opening.
+    f.library
+        .settings()
+        .set::<HistoryKeepAllHours>(&1)
+        .await
+        .unwrap();
+    f.clock.advance(10 * DAY);
+    let policy = history.policy().await;
+    let now = f.clock.now();
+    let mut expected = Vec::new();
+    for id in &ids {
+        let versions = history.list(*id).await.unwrap();
+        let retained: Vec<RetainedVersion> = versions
+            .iter()
+            .map(|v| RetainedVersion {
+                id: v.id.clone(),
+                created_at: Timestamp::parse_iso(&v.created_at).unwrap(),
+                named: v.kind == VersionKind::Named,
+            })
+            .collect();
+        let remove = versions_to_remove(&retained, now, policy);
+        let mut kept: Vec<String> = versions
+            .iter()
+            .map(|v| v.id.clone())
+            .filter(|id| !remove.contains(id))
+            .collect();
+        kept.sort();
+        expected.push((remove.len(), kept));
+    }
+    let total: usize = expected.iter().map(|(n, _)| n).sum();
+    assert!(
+        total > 0,
+        "the rules remove nothing; the test proves nothing"
+    );
+
+    let removed = history.apply_retention_all().await.unwrap();
+    assert_eq!(removed, total);
+    for (id, (_, kept)) in ids.iter().zip(&expected) {
+        let mut now_kept: Vec<String> = history
+            .list(*id)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|v| v.id)
+            .collect();
+        now_kept.sort();
+        assert_eq!(&now_kept, kept);
+    }
+    assert_eq!(history.list(ids[0]).await.unwrap().len(), 1);
+    assert!(
+        history
+            .list(ids[2])
+            .await
+            .unwrap()
+            .iter()
+            .any(|v| v.name.as_deref() == Some("Merken"))
+    );
+    // Nothing left to remove.
+    assert_eq!(history.apply_retention_all().await.unwrap(), 0);
     f.library.close().await;
 }
