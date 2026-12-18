@@ -22,7 +22,7 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 18 – Text in PDFs und Office-Dateien durchsuchen** (Plan `docs/plan-phase-18.md`): vom Auftraggeber gewählt am 11. Dezember 2026, mit der Abweichung von Abschnitt 5 und 17 des Master-Prompts (ADR 0038). Migration 0012 (`media_texts`, `media_text_pages`); Office-Dateien liest Rust im Hintergrund, PDFs die Oberfläche mit PDF.js Seite für Seite; PDF-Treffer öffnen auf der Seite des Worts. Messung mit der Referenzbibliothek (Release, Container): 437 Office-Dateien in 0,7 s nach dem Öffnen gelesen; der Text aller 997 PDFs (20 679 Seiten, 8,4 Mio. Zeichen) vergrößert die Datenbank von 455 auf 508 MB. Bericht in `docs/bericht-phase-18.md`. CI-Lauf 137 rot (`cargo audit`, F-63), 138 rot (`serde` 1.0.229 zurückgezogen; alle Tests grün), 139 rot nur im Windows-Netzwerktest (F-64: WebView2 fragt nach `mobile.events.data.microsoft.com`). Der Auftraggeber entschied am 14. Dezember 2026, diese eine Anfrage als bekannte Ausnahme zuzulassen (`docs/sicherheit.md`, Abschnitt 5 und Lücke 7). **CI-Lauf 140 grün** (Windows-Netzwerktest ohne Befund). Vom Auftraggeber am 15. Dezember 2026 freigegeben.
 
-**Phase 19 – Referenzbibliothek ergänzen** (Plan `docs/plan-phase-19.md`): vom Auftraggeber gewählt am 15. Dezember 2026. Generator-Version 3 (ADR 0039): ein Fünftel der Dokumente als `.pwrite` mit allen Knoten und Marks des Formats, 1 803 interne Links, 30 000 bestätigte Verbindungen (Abschnitt 6), eine Historie mit 8 264 Versionen in 6 014 Dokumenten. Die Messung zeigte F-65 (langsamer Start durch das Aufräumen der Historie); vom Auftraggeber am 16. Dezember 2026 zur Behebung freigegeben, jetzt 55–60 ms statt 0,7–1,6 s. Mesh mit 56 210 Linien im Ziel (95 % ≤ 20 ms). F-66 (Suchindex wächst mit Bearbeitungen) und F-67 (Kaltstart unter Windows 4,2 statt 2,7 s) offen. CI-Lauf 141 grün. Bericht in `docs/bericht-phase-19.md`.
+**Phase 19 – Referenzbibliothek ergänzen** (Plan `docs/plan-phase-19.md`): vom Auftraggeber gewählt am 15. Dezember 2026. Generator-Version 3 (ADR 0039): ein Fünftel der Dokumente als `.pwrite` mit allen Knoten und Marks des Formats, 1 803 interne Links, 30 000 bestätigte Verbindungen (Abschnitt 6), eine Historie mit 8 264 Versionen in 6 014 Dokumenten. Die Messung zeigte F-65 (langsamer Start durch das Aufräumen der Historie); vom Auftraggeber am 16. Dezember 2026 zur Behebung freigegeben, jetzt 55–60 ms statt 0,7–1,6 s. Mesh mit 56 210 Linien im Ziel (95 % ≤ 20 ms). F-66 (Suchindex wächst mit Bearbeitungen) und F-67 (Kaltstart unter Windows 4,2 statt 2,7 s) offen. **CI-Lauf 141 grün.** Bericht in `docs/bericht-phase-19.md`. Vom Auftraggeber am 18. Dezember 2026 freigegeben.
 
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
@@ -301,7 +301,7 @@ Entschieden am 18. November 2026 (ADR 0028): D4 Lizenz MIT OR Apache-2.0; D11 vo
 
 ## Nächster Schritt
 
-Stand 16. Dezember 2026: Phase 19 ist umgesetzt und wartet auf die Freigabe.
+Stand 18. Dezember 2026: Phase 19 ist freigegeben. Die nächste Phase wählt der Auftraggeber; bis dahin ruht die Arbeit.
 
 Phase 16 ist abgeschlossen (CI-Lauf 133 grün). Der Auftraggeber testet den Installer unter Windows (`docs/anleitung-windows.md`).
 

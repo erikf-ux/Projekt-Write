@@ -110,3 +110,5 @@ Messwerte aus Lauf 141 (Referenzbibliothek, 10 000 Dokumente):
 ## Nächster Schritt
 
 Freigabe durch den Auftraggeber.
+
+Vom Auftraggeber am 18. Dezember 2026 freigegeben.
