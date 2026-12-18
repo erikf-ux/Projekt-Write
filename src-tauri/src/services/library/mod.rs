@@ -24,6 +24,7 @@ pub mod lock;
 pub mod maintenance;
 pub mod manifest;
 pub mod relocate;
+pub mod timing;
 
 use std::fs;
 use std::io;
@@ -243,6 +244,7 @@ impl Library {
         options: OpenOptions,
         generators: Generators,
     ) -> Result<(Self, OpenReport), LibraryError> {
+        let mut times = timing::StepTimes::start();
         require_unicode(path)?;
         let root = SafeRoot::new(path).map_err(|error| match error {
             PathError::Root { source } if source.kind() == io::ErrorKind::NotFound => {
@@ -260,6 +262,7 @@ impl Library {
         let lock = LibraryLock::acquire(&root.resolve(LOCK_FILE)?, generators.now())?;
         let import_journals = media::read_import_journals(&root);
         let cleared_tmp_entries = maintenance::clear_tmp(&root)?;
+        times.step("folder");
 
         let location = location::classify(root.path());
         let database_path = root.resolve(DATABASE_FILE)?;
@@ -275,6 +278,7 @@ impl Library {
                     error.into()
                 }
             })?;
+        times.step("database");
         match Self::prepare_database(
             &root,
             &database,
@@ -285,6 +289,7 @@ impl Library {
         .await
         {
             Ok((schema_version_before, schema_version, migration_backup)) => {
+                times.step("check and migration");
                 if let Err(error) = media::recover_imports(&root, &database, &import_journals).await
                 {
                     database.close().await;
@@ -305,6 +310,7 @@ impl Library {
                     Ok(_) => {}
                     Err(error) => log::warn!("media folders not compared: {error}"),
                 }
+                times.step("media");
                 let documents = match maintenance::scan_documents(&root, &database).await {
                     Ok(scan) => scan,
                     Err(error) => {
@@ -320,11 +326,7 @@ impl Library {
                         documents.missing_files.len()
                     );
                 }
-                log::info!(
-                    "library {} opened ({:?}, schema {schema_version})",
-                    manifest.id,
-                    location.journal_mode()
-                );
+                times.step("documents");
                 let report = OpenReport {
                     schema_version_before,
                     schema_version,
@@ -339,6 +341,13 @@ impl Library {
                 if let Err(error) = library.search().fill_stale().await {
                     log::warn!("search index not completed: {error}");
                 }
+                times.step("search index");
+                log::info!(
+                    "library {} opened ({:?}, schema {schema_version}) in {}",
+                    library.manifest.id,
+                    library.journal_mode(),
+                    times.summary()
+                );
                 library.start_text_reader();
                 if library.journal_mode() == JournalMode::Wal {
                     library.start_background_check(BACKGROUND_CHECK_DELAY);

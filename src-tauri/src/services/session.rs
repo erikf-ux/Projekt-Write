@@ -292,7 +292,12 @@ impl LibrarySession {
         .await;
         *slot = match result {
             Ok((library, report)) => {
+                let started = std::time::Instant::now();
                 library.housekeeping().await;
+                log::info!(
+                    "library housekeeping at start in {} ms",
+                    started.elapsed().as_millis()
+                );
                 self.start_automatic_backup(&library);
                 Slot::Open {
                     notes: OpenNotes::from_report(&report),
