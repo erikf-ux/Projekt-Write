@@ -18,6 +18,9 @@
 //!    compare the document and media folders with the database (report
 //!    only).
 //! 9. Fill in the bodies the search index lacks (ADR 0020).
+//!
+//! Each step's duration goes to the log (F-67, ADR 0040). In the background
+//! the whole database is checked (WAL) and the search index merged.
 
 pub mod layout;
 pub mod lock;
@@ -184,6 +187,9 @@ pub struct Library {
     /// stopped when the library closes.
     text_wake: Arc<tokio::sync::Notify>,
     text_task: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Merges the search index in the background (ADR 0040); stopped when
+    /// the library closes.
+    merge_task: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     // Declared last: released after everything else.
     _lock: LibraryLock,
 }
@@ -232,6 +238,7 @@ impl Library {
                 // A new database: nothing to check.
                 *lock_check(&library.check) = DatabaseCheck::Passed;
                 library.start_text_reader();
+                library.start_index_merge(INDEX_MERGE_DELAY, INDEX_MERGE_INTERVAL);
                 library
             },
             report,
@@ -349,6 +356,7 @@ impl Library {
                     times.summary()
                 );
                 library.start_text_reader();
+                library.start_index_merge(INDEX_MERGE_DELAY, INDEX_MERGE_INTERVAL);
                 if library.journal_mode() == JournalMode::Wal {
                     library.start_background_check(BACKGROUND_CHECK_DELAY);
                 } else {
@@ -434,6 +442,7 @@ impl Library {
             check_task: std::sync::Mutex::new(None),
             text_wake: Arc::new(tokio::sync::Notify::new()),
             text_task: std::sync::Mutex::new(None),
+            merge_task: std::sync::Mutex::new(None),
             _lock: lock,
         }
     }
@@ -619,6 +628,33 @@ impl Library {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
     }
 
+    /// Merges the search index `delay` after opening and then every
+    /// `interval` (F-66, ADR 0040). A merge that finds nothing to do costs
+    /// one short step.
+    fn start_index_merge(&self, delay: std::time::Duration, interval: std::time::Duration) {
+        let search = self.search();
+        let task = tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            loop {
+                let started = std::time::Instant::now();
+                match search.merge().await {
+                    Ok(report) if report.steps > 0 => log::info!(
+                        "search index merged in {} steps, {} ms",
+                        report.steps,
+                        started.elapsed().as_millis()
+                    ),
+                    Ok(_) => {}
+                    Err(error) => log::warn!("search index not merged: {error}"),
+                }
+                tokio::time::sleep(interval).await;
+            }
+        });
+        *self
+            .merge_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
+    }
+
     /// Reads the text of Office files now and after every import.
     fn start_text_reader(&self) {
         let media = self.media();
@@ -658,7 +694,7 @@ impl Library {
     /// Closes the database, then releases the lock.
     pub async fn close(self) {
         let id = self.manifest.id;
-        for slot in [&self.check_task, &self.text_task] {
+        for slot in [&self.check_task, &self.text_task, &self.merge_task] {
             if let Some(task) = slot
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -673,6 +709,11 @@ impl Library {
         log::info!("library {id} closed");
     }
 }
+
+/// After opening, the search index is first merged after this delay (after
+/// the check of the whole database), then at this interval (ADR 0040).
+pub const INDEX_MERGE_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
+pub const INDEX_MERGE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Seconds after opening until the whole database is checked: the interface
 /// loads first.

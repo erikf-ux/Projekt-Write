@@ -192,6 +192,11 @@ fn main() -> ExitCode {
                 summary.named_versions,
                 summary.documents_with_versions
             );
+            println!(
+                "search:      index {:.1} MB after the edits, {:.1} MB merged",
+                summary.index_bytes_edited as f64 / 1e6,
+                summary.index_bytes as f64 / 1e6
+            );
             println!("time:        {:.1} s", started.elapsed().as_secs_f64());
             println!("fingerprint: {fingerprint}");
             ExitCode::SUCCESS

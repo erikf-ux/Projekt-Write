@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { browser } from '@wdio/globals';
 import { measured } from './measurements';
-import { application, sandbox } from './sandbox';
+import { appDirs, application, sandbox } from './sandbox';
 
 export interface AppProcess {
   pid: number;
@@ -257,6 +257,25 @@ const IDLE_MEMORY_LIMIT_MB = 3 * IDLE_MEMORY_TARGET_MB;
 export const IDLE_AFTER_START_MS = 10_000;
 
 /**
+ * The step times of the last library opening and of the housekeeping after
+ * it, from the app log (F-67, ADR 0040); `undefined` when the log has none.
+ */
+export function openingStepsFromLog(): string | undefined {
+  let log: string;
+  try {
+    log = fs.readFileSync(path.join(appDirs, 'logs', 'project-write.log'), 'utf8');
+  } catch {
+    return undefined;
+  }
+  const opened = [...log.matchAll(/library \S+ opened \([^)]*\) in (\d+ ms \([^)]*\))/g)].at(-1)?.[1];
+  if (opened === undefined) {
+    return undefined;
+  }
+  const housekeeping = [...log.matchAll(/library housekeeping at start in (\d+) ms/g)].at(-1)?.[1];
+  return housekeeping === undefined ? opened : `${opened}; housekeeping ${housekeeping} ms`;
+}
+
+/**
  * Measures the start of the app process the test service just started
  * and, after a pause without input, the memory of its process tree; logs
  * both with the other measurements (measurements.ts). `label` names the
@@ -267,6 +286,10 @@ export async function measureStartAndIdleMemory(label: string, options = { memor
   measured(
     `Cold start to input (${process.platform}, ${label}): ${start.ms.toFixed(0)} ms (target ≤ ${String(COLD_START_TARGET_MS)} ms; page loading from ${start.page.toFixed(0)} ms, library opening from ${start.library.toFixed(0)} ms)`,
   );
+  const steps = openingStepsFromLog();
+  if (steps !== undefined) {
+    measured(`Opening the library in Rust (${process.platform}, ${label}): ${steps}`);
+  }
   if (!(start.ms > 0 && start.ms < COLD_START_LIMIT_MS)) {
     throw new Error(`cold start ${start.ms.toFixed(0)} ms is outside 0 to ${String(COLD_START_LIMIT_MS)} ms`);
   }

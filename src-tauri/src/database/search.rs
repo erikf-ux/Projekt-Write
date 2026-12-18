@@ -118,6 +118,67 @@ pub async fn rebuild(connection: &mut SqliteConnection) -> Result<(), sqlx::Erro
     Ok(())
 }
 
+/// The two FTS5 tables of the index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FtsTable {
+    Words,
+    Parts,
+}
+
+impl FtsTable {
+    pub const ALL: [FtsTable; 2] = [FtsTable::Words, FtsTable::Parts];
+
+    fn merge_statement(self) -> &'static str {
+        match self {
+            FtsTable::Words => "INSERT INTO search_words (search_words, rank) VALUES ('merge', ?1)",
+            FtsTable::Parts => "INSERT INTO search_parts (search_parts, rank) VALUES ('merge', ?1)",
+        }
+    }
+
+    fn size_statement(self) -> &'static str {
+        match self {
+            FtsTable::Words => "SELECT coalesce(sum(length(block)), 0) FROM search_words_data",
+            FtsTable::Parts => "SELECT coalesce(sum(length(block)), 0) FROM search_parts_data",
+        }
+    }
+}
+
+/// One step of merging the segments of `table` (FTS5 `merge` with a
+/// negative page count, ADR 0040): writes about `pages` pages and merges
+/// segments of every level until one is left. Returns whether the step did
+/// any work: FTS5 changes fewer than two rows when there is nothing left to
+/// merge. Both statements run on `connection`, so no other write can fall
+/// in between.
+pub async fn merge_step(
+    connection: &mut SqliteConnection,
+    table: FtsTable,
+    pages: u32,
+) -> Result<bool, sqlx::Error> {
+    let before: i64 = sqlx::query_scalar("SELECT total_changes()")
+        .fetch_one(&mut *connection)
+        .await?;
+    sqlx::query(table.merge_statement())
+        .bind(-i64::from(pages))
+        .execute(&mut *connection)
+        .await?;
+    let after: i64 = sqlx::query_scalar("SELECT total_changes()")
+        .fetch_one(&mut *connection)
+        .await?;
+    Ok(after - before >= 2)
+}
+
+/// Bytes the segments of both FTS5 tables take (without free pages).
+pub async fn index_bytes(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
+    let mut total = 0;
+    for table in FtsTable::ALL {
+        let bytes: i64 = sqlx::query_scalar(table.size_statement())
+            .fetch_one(pool)
+            .await?;
+        total += bytes;
+    }
+    Ok(total)
+}
+
 /// Filters of a search, as bind values (`None` = no filter).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Filters {

@@ -67,6 +67,9 @@ async fn the_same_seed_builds_the_same_library() {
     assert!(summary.documents_with_versions > DOCUMENTS / 3);
     assert!(summary.versions >= summary.documents_with_versions);
     assert!(summary.named_versions > 0);
+    // F-66: the edits grew the search index; merging at the end gave the
+    // space back (ADR 0040).
+    assert!(summary.index_bytes > 0 && summary.index_bytes < summary.index_bytes_edited);
     // Phase 7: subnets and tags in proportion, most documents assigned.
     let (subnets, tags) = generate::structure_size(DOCUMENTS);
     assert_eq!((summary.subnets, summary.tags), (subnets, tags));

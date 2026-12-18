@@ -150,6 +150,22 @@ pub struct FillReport {
     pub unreadable: usize,
 }
 
+/// Pages one step of merging the index writes at most (ADR 0040): in the
+/// reference library about 21 ms a step.
+pub const MERGE_PAGES: u32 = 500;
+
+/// Upper bound of steps in one merge, against a step that keeps reporting
+/// work: far above the 116 steps the reference library needs after 7,601
+/// edits.
+const MERGE_STEP_LIMIT: usize = 100_000;
+
+/// Outcome of merging the index.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MergeReport {
+    /// Steps that did work (0: the index was merged already).
+    pub steps: usize,
+}
+
 /// The search index of one library.
 #[derive(Clone)]
 pub struct SearchIndex {
@@ -231,6 +247,32 @@ impl SearchIndex {
         rows::rebuild(&mut transaction).await?;
         transaction.commit().await?;
         self.fill_stale_locked().await
+    }
+
+    /// Merges the segments of both FTS5 tables step by step until nothing
+    /// is left to merge (F-66, ADR 0040). Each step holds the write lock on
+    /// its own, so saving takes turns with it.
+    pub async fn merge(&self) -> Result<MergeReport, SearchError> {
+        let mut report = MergeReport::default();
+        for table in rows::FtsTable::ALL {
+            loop {
+                let worked = {
+                    let _guard = self.write_lock.lock().await;
+                    let mut connection = self.database.writer().acquire().await?;
+                    rows::merge_step(&mut connection, table, MERGE_PAGES).await?
+                };
+                if !worked {
+                    break;
+                }
+                report.steps += 1;
+                if report.steps >= MERGE_STEP_LIMIT {
+                    log::warn!("search index: merging stopped after {} steps", report.steps);
+                    return Ok(report);
+                }
+                tokio::task::yield_now().await;
+            }
+        }
+        Ok(report)
     }
 
     /// Searches: hits of words first, then hits of parts of words.

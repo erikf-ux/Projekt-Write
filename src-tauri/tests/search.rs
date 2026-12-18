@@ -772,3 +772,63 @@ async fn a_damaged_search_index_is_found_and_rebuilt() {
     library.close().await;
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
+
+/// F-66 (ADR 0040): every edit leaves deleted entries in the index until
+/// its segments are merged; merging gives the space back, and the index
+/// answers as before.
+#[tokio::test]
+async fn merging_gives_back_the_space_of_edits() {
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    let documents = library.documents();
+    let text = |round: usize, n: usize| {
+        let words: Vec<String> = (0..400).map(|w| format!("wort{n}x{w}")).collect();
+        format!("Fassung runde{round} von Dokument {n}: {}", words.join(" "))
+    };
+    let mut notes = Vec::new();
+    for n in 0..20 {
+        notes.push(
+            document(
+                &library,
+                &format!("Notiz {n}"),
+                DocumentFormat::Md,
+                &text(0, n),
+            )
+            .await,
+        );
+    }
+    let merged = library.search().merge().await.unwrap();
+    assert!(merged.steps > 0, "20 documents make several segments");
+    let pool = library.database().reader();
+    let before = rows::index_bytes(pool).await.unwrap();
+    for round in 1..=10 {
+        for (n, note) in notes.iter().enumerate() {
+            documents
+                .save(note.id, text(round, n).as_bytes())
+                .await
+                .unwrap();
+        }
+    }
+    let edited = rows::index_bytes(pool).await.unwrap();
+    assert!(edited > before * 2, "200 edits: {before} -> {edited} bytes");
+
+    let report = library.search().merge().await.unwrap();
+    assert!(report.steps > 0);
+    let after = rows::index_bytes(pool).await.unwrap();
+    assert!(
+        after < before + before / 10,
+        "merged: {before} -> {after} bytes (edited {edited})"
+    );
+    // Nothing left: the next merge does no work.
+    assert_eq!(library.search().merge().await.unwrap().steps, 0);
+
+    // The index answers as before: the last version is found, earlier ones are not.
+    assert_eq!(
+        ids(&search(&library, "wort7x399").await),
+        [notes[7].id.to_string()]
+    );
+    assert_eq!(search(&library, "runde10").await.len(), 20);
+    assert!(search(&library, "runde9").await.is_empty());
+    assert_consistent(&library).await;
+    library.close().await;
+}

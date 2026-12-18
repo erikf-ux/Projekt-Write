@@ -27,6 +27,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use project_write_lib::clock::{Clock, Generators, IdSource, Timestamp};
+use project_write_lib::database::search as search_rows;
 use project_write_lib::services::documents::{DocumentFormat, sha256_hex};
 use project_write_lib::services::library::Library;
 use project_write_lib::services::media::{Decision, SubnetPlacement};
@@ -47,7 +48,7 @@ pub const FULL_MEDIA: usize = 5_000;
 pub const FULL_CONNECTIONS: usize = 30_000;
 /// Changes whenever the same seed and size give a different library, so a
 /// cached copy from an older generator is built again (E2E cache).
-pub const GENERATOR_VERSION: u32 = 3;
+pub const GENERATOR_VERSION: u32 = 4;
 /// Deepest level of the generated subnet tree.
 const MAX_DEPTH: usize = 4;
 
@@ -587,6 +588,10 @@ pub struct Summary {
     pub versions: usize,
     pub named_versions: usize,
     pub documents_with_versions: usize,
+    /// Bytes of the search index before and after merging it at the end,
+    /// as the app does in the background (F-66, ADR 0040).
+    pub index_bytes_edited: u64,
+    pub index_bytes: u64,
     pub bytes: u64,
     pub subnets: usize,
     pub tags: usize,
@@ -647,6 +652,8 @@ pub async fn generate(
         versions: 0,
         named_versions: 0,
         documents_with_versions: 0,
+        index_bytes_edited: 0,
+        index_bytes: 0,
         bytes: 0,
         subnets: 0,
         tags: 0,
@@ -753,6 +760,7 @@ pub async fn generate(
     place_media(&library, seed, &media, &subnets, &tags, &mut summary).await?;
     build_connections(&library, seed, &created, &media, &subnets, &mut summary).await?;
     build_history(&library, seed, &created, &mut summary).await?;
+    merge_index(&library, &mut summary).await?;
     library.close().await;
     Ok(summary)
 }
@@ -939,6 +947,25 @@ const VERSION_NAMES: &[&str] = &[
 /// all the others, as days of work on a library would. Every save goes
 /// through the app's own path, which keeps a version when one is due; one
 /// edited document in twenty also gets a named version.
+/// Merges the search index, as the app does in the background over the
+/// sessions the edits stand for (ADR 0040, decision 4).
+async fn merge_index(library: &Library, summary: &mut Summary) -> Result<(), String> {
+    let pool = library.database().writer();
+    let size = |result: Result<i64, sqlx::Error>| {
+        result
+            .map(|bytes| u64::try_from(bytes).unwrap_or(0))
+            .map_err(|e| format!("search index size: {e}"))
+    };
+    summary.index_bytes_edited = size(search_rows::index_bytes(pool).await)?;
+    library
+        .search()
+        .merge()
+        .await
+        .map_err(|e| format!("search index not merged: {e}"))?;
+    summary.index_bytes = size(search_rows::index_bytes(pool).await)?;
+    Ok(())
+}
+
 async fn build_history(
     library: &Library,
     seed: u64,
