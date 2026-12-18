@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 20 – Start und Suchindex
+
+#### Behoben
+
+- Der Suchindex wuchs mit jeder Bearbeitung, weil gelöschte Einträge erst beim Zusammenführen frei werden (F-66). Die App führt ihn jetzt im Hintergrund in kurzen Schritten zusammen; Speichern bleibt so schnell wie vorher (ADR 0040).
+
+#### Geändert
+
+- Das Protokoll nennt beim Öffnen einer Bibliothek die Dauer jedes Schritts (F-67).
+- Die Referenzbibliothek (Generator-Version 4) hat einen zusammengeführten Suchindex.
+
 ### Phase 19 – Referenzbibliothek ergänzen
 
 #### Geändert

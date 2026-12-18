@@ -68,3 +68,8 @@ Abschnitt 19 legt die beiden FTS5-Tabellen fest (`search_words` mit `unicode61 r
 - Speicherbedarf mit der Referenzbibliothek (81 MB Text): Datenbank 480 MB, davon Teilwortindex 187 MB, Wortindex 62 MB und zweimal rund 90 MB gespeicherter Text. Öffnen 0,64 s; langsamste von 16 Suchen in Rust 65 ms, in der App vom Tippen bis zu den Treffern auf dem Bildschirm 122–180 ms einschließlich der Pause von 60 ms (Container, Debug-Build mit optimiertem SQLite).
 - Markdown erscheint im Ausschnitt als Quelltext (`**fett**`). Ein Ausschnitt ohne Markdown-Zeichen wäre eine spätere Verbesserung.
 - Eine deutsche Wortstammsuche (Abschnitt 19: später) und eine lokale semantische Suche bleiben offen.
+
+## Nachtrag (18. Dezember 2026, ADR 0040)
+
+- Der Index wächst mit jeder Bearbeitung, bis FTS5 seine Segmente zusammenführt (F-66). Die App führt ihn jetzt im Hintergrund in kurzen Schritten zusammen: 30 s nach dem Öffnen, danach alle 10 Minuten (ADR 0040).
+- Die Prüfung beim Start (Punkt 14) bleibt unverändert, auch für die Schattentabellen von FTS5.
