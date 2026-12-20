@@ -28,18 +28,16 @@ pub async fn foreign_keys_enabled(pool: &SqlitePool) -> Result<bool, sqlx::Error
 }
 
 /// `PRAGMA quick_check` of every table that holds rows, one table at a time
-/// (with its indexes), without the FTS5 tables themselves. Since SQLite 3.44
-/// a check of the whole database also re-tokenises the full text of every
-/// FTS5 table (ADR 0020, decision 14); their shadow tables, which hold the
-/// pages, are checked here like any other table. Pages on the freelist are
-/// only covered by the check of the whole database.
+/// (with its indexes), without the FTS5 tables and their shadow tables.
+/// Since SQLite 3.44 a check of the whole database also re-tokenises the
+/// full text of every FTS5 table (ADR 0020, decision 14). The shadow tables
+/// hold only data derived from the other tables and the files; checking
+/// them cost two thirds of this check (F-67: 1.0–1.2 s on Windows with the
+/// reference library). The check of the whole database in the background
+/// covers them, and rebuilds the search index if it fails (ADR 0040,
+/// decision 5). Pages on the freelist are only covered by that check too.
 pub async fn quick_check_tables(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
-    let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT name FROM sqlite_schema \
-         WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name",
-    )
-    .fetch_all(pool)
-    .await?;
+    let tables = tables_checked_at_start(pool).await?;
     for table in tables {
         let rows: Vec<String> = sqlx::query_scalar("SELECT * FROM pragma_quick_check(?1)")
             .bind(&table)
@@ -51,6 +49,17 @@ pub async fn quick_check_tables(pool: &SqlitePool) -> Result<bool, sqlx::Error> 
         }
     }
     Ok(true)
+}
+
+/// The tables `quick_check_tables` checks: ordinary tables, without FTS5
+/// tables, their shadow tables and the schema table.
+pub async fn tables_checked_at_start(pool: &SqlitePool) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT name FROM pragma_table_list \
+         WHERE schema = 'main' AND type = 'table' AND name <> 'sqlite_schema' ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await
 }
 
 /// `PRAGMA quick_check` (section 18: run at start). `true` means `ok`.

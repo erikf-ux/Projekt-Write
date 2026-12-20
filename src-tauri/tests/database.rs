@@ -95,6 +95,49 @@ async fn migration_runs_on_empty_database_and_second_run_changes_nothing() {
     db.close().await;
 }
 
+/// F-67 (ADR 0040, decision 5): the check at start covers every table that
+/// holds rows of its own, but not the FTS5 tables and their shadow tables;
+/// a damaged ordinary table still fails it.
+#[tokio::test]
+async fn the_start_check_leaves_out_only_the_search_tables() {
+    let dir = temp_dir();
+    let db = open(&dir, JournalMode::Wal).await;
+    db.migrate().await.unwrap();
+    let checked = diagnostics::tables_checked_at_start(db.reader())
+        .await
+        .unwrap();
+    let all: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_schema \
+         WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name",
+    )
+    .fetch_all(db.reader())
+    .await
+    .unwrap();
+    let left_out: Vec<&String> = all.iter().filter(|name| !checked.contains(name)).collect();
+    for name in &left_out {
+        assert!(
+            name.starts_with("search_words_") || name.starts_with("search_parts_"),
+            "{name} is not checked at start"
+        );
+    }
+    assert_eq!(
+        left_out.len(),
+        10,
+        "five shadow tables per FTS5 table: {left_out:?}"
+    );
+    for table in [
+        "documents",
+        "media",
+        "search_entries",
+        "document_history",
+        "mesh_connections",
+    ] {
+        assert!(checked.iter().any(|name| name == table), "{table} missing");
+    }
+    assert!(diagnostics::quick_check_tables(db.writer()).await.unwrap());
+    db.close().await;
+}
+
 #[tokio::test]
 async fn tables_are_strict() {
     let dir = temp_dir();

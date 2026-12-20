@@ -72,4 +72,4 @@ Abschnitt 19 legt die beiden FTS5-Tabellen fest (`search_words` mit `unicode61 r
 ## Nachtrag (18. Dezember 2026, ADR 0040)
 
 - Der Index wächst mit jeder Bearbeitung, bis FTS5 seine Segmente zusammenführt (F-66). Die App führt ihn jetzt im Hintergrund in kurzen Schritten zusammen: 30 s nach dem Öffnen, danach alle 10 Minuten (ADR 0040).
-- Die Prüfung beim Start (Punkt 14) bleibt unverändert, auch für die Schattentabellen von FTS5.
+- Punkt 14 geändert (vom Auftraggeber am 20. Dezember 2026 gewählt): Im WAL-Modus prüft die App beim Start jede gewöhnliche Tabelle einzeln, aber nicht mehr die Schattentabellen von FTS5. Diese deckt die Prüfung der ganzen Datenbank im Hintergrund ab (ADR 0040, Entscheidung 5).

@@ -10,7 +10,8 @@
 //! 5. Classify the location: WAL locally, rollback journal in sync folders
 //!    and on network drives.
 //! 6. Open the database, `PRAGMA quick_check`: in WAL mode table by table
-//!    (the whole database follows in the background, ADR 0020), with a
+//!    without the search tables (the whole database follows in the
+//!    background, ADR 0020 and 0040), with a
 //!    rollback journal of the whole database.
 //! 7. Refuse a newer schema; before pending migrations copy the database to
 //!    `backups/pre-migration/` and check the copy; then migrate.
@@ -379,9 +380,10 @@ impl Library {
         journal: JournalMode,
         manifest: &LibraryManifest,
     ) -> Result<(i64, i64, Option<String>), LibraryError> {
-        // WAL: every table now, the whole database in the background (ADR
-        // 0020, decision 14). Rollback journal: a long read there holds
-        // back every write, so the whole check runs now.
+        // WAL: every table but the search tables now, the whole database in
+        // the background (ADR 0020, decision 14; ADR 0040, decision 5).
+        // Rollback journal: a long read there holds back every write, so the
+        // whole check runs now.
         let check = match journal {
             JournalMode::Wal => diagnostics::quick_check_tables(database.writer()).await,
             JournalMode::Rollback => diagnostics::quick_check(database.writer()).await,
