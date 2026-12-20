@@ -13,6 +13,7 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 #### Geändert
 
 - Das Protokoll nennt beim Öffnen einer Bibliothek die Dauer jedes Schritts (F-67).
+- Die Prüfung beim Start lässt die Suchtabellen aus; die Prüfung im Hintergrund deckt sie ab. Unter Windows startet die App mit einer großen Bibliothek dadurch deutlich schneller (F-67, ADR 0040).
 - Die Referenzbibliothek (Generator-Version 4) hat einen zusammengeführten Suchindex.
 
 ### Phase 19 – Referenzbibliothek ergänzen

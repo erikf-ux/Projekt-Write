@@ -33,20 +33,20 @@ Referenzbibliothek (volle Größe): Suchindex nach den Bearbeitungen 417 MB, zus
 
 Öffnen der Referenzbibliothek in Rust, aus dem Protokoll:
 
-| Wo                     | Phase 19 (Lauf 142)                          | Phase 20                     |
-| ---------------------- | -------------------------------------------- | ---------------------------- |
-| Container (E2E, Debug) | 584 ms, davon Prüfung 462 ms                 | 327 ms, davon Prüfung 185 ms |
-| Container (Release)    | 580 ms, davon Prüfung 470 ms                 | 360 ms, davon Prüfung 260 ms |
-| CI Linux               | 695 ms, davon Prüfung 465 ms                 | (Lauf 143)                   |
-| CI Windows             | 1 284–1 428 ms, davon Prüfung 1 036–1 197 ms | (Lauf 143)                   |
+| Wo                     | Phase 19 (Lauf 142)                          | Phase 20                             |
+| ---------------------- | -------------------------------------------- | ------------------------------------ |
+| Container (E2E, Debug) | 584 ms, davon Prüfung 462 ms                 | 327 ms, davon Prüfung 185 ms         |
+| Container (Release)    | 580 ms, davon Prüfung 470 ms                 | 360 ms, davon Prüfung 260 ms         |
+| CI Linux               | 695 ms, davon Prüfung 465 ms                 | 422 ms, davon Prüfung 257 ms         |
+| CI Windows             | 1 284–1 428 ms, davon Prüfung 1 036–1 197 ms | 461–472 ms, davon Prüfung 319–328 ms |
 
 Kaltstart bis zur Eingabe mit der Referenzbibliothek (Ziel ≤ 2 s, Grenze im Test 10 s):
 
-| Wo              | Lauf 140 (Phase 18) | Lauf 141 (Phase 19) | Lauf 142    | Phase 20   |
-| --------------- | ------------------- | ------------------- | ----------- | ---------- |
-| Container (E2E) | –                   | 2,28 s              | 2,26 s      | 1,82 s     |
-| CI Linux        | –                   | 2,07 s              | 3,50 s      | (Lauf 143) |
-| CI Windows      | 2,61–2,75 s         | 4,24–4,26 s         | 3,76–3,97 s | (Lauf 143) |
+| Wo              | Lauf 140 (Phase 18) | Lauf 141 (Phase 19) | Lauf 142    | Phase 20    |
+| --------------- | ------------------- | ------------------- | ----------- | ----------- |
+| Container (E2E) | –                   | 2,28 s              | 2,26 s      | 1,82 s      |
+| CI Linux        | –                   | 2,07 s              | 3,50 s      | 3,00 s      |
+| CI Windows      | 2,61–2,75 s         | 4,24–4,26 s         | 3,76–3,97 s | 2,40–2,54 s |
 
 ## Welche Tests wurden durchgeführt?
 
@@ -70,12 +70,21 @@ Kaltstart bis zur Eingabe mit der Referenzbibliothek (Ziel ≤ 2 s, Grenze im Te
 ## Offene Fehler
 
 - **F-66 (behoben):** siehe oben.
-- **F-67:** (nach Lauf 143)
+- **F-67 (behoben):** Unter Windows in CI startet die App mit der Referenzbibliothek jetzt in 2,40–2,54 s, schneller als vor Phase 19 (2,61–2,75 s). Das Öffnen in Rust dauert 0,46–0,47 s statt 1,28–1,43 s. Das Ziel von 2 s verfehlt der CI-Rechner weiter, wie schon vor Phase 19; die Grenze im Test ist 10 s, das Ziel gilt für das Referenzgerät.
+- **F-68 (offen, Beobachtung):** Unter Linux in CI dauerte der Kaltstart mit der Referenzbibliothek in den Läufen 142 und 143 3,0–3,5 s, in Lauf 141 2,07 s. Rust braucht davon nur 0,42 s (Lauf 143). Der Rest entfällt auf die Oberfläche: vom Beginn des Öffnens bis zur Eingabe 1,7 s statt 1,0 s in Lauf 141. Im Container sind es 1,82 s insgesamt; dort lässt sich das nicht nachstellen. Phase 20 ändert an der Oberfläche nichts. Ich beobachte den Wert in den nächsten Läufen.
 
 ## Gefundene Widersprüche und Abweichungen
 
 1. **ADR 0020, Punkt 14:** Die Suchtabellen fallen aus der Prüfung beim Start. Der Auftraggeber hat das am 20. Dezember 2026 gewählt.
 2. **Tippen im großen Rich-Text-Dokument:** Im Container lag der Wert für 95 % der Tasten bei 55–56 ms, knapp über dem Ziel von 50 ms (Grenze 500 ms), wie in CI-Lauf 141 unter Linux (53 ms). Das Zusammenführen im Hintergrund lief laut Protokoll 30 s nach dem Öffnen und war Minuten vor dem Tipptest fertig. Ich werte das als Schwankung des Containers mit Software-Rendering.
+
+Weitere Werte aus Lauf 143:
+
+| Messung                                          | Ziel    | Linux           | Windows           |
+| ------------------------------------------------ | ------- | --------------- | ----------------- |
+| Mesh: Zoom / Zusammenziehen / Verschieben (95 %) | ≤ 33 ms | 19 / 19 / 19 ms | 16 / 16 / 16 ms   |
+| Tippen im größten Rich-Text-Dokument (95 %)      | ≤ 50 ms | 39 ms           | 17–19 ms          |
+| Reproduzierbar (Fingerabdruck)                   | gleich  | f6df99e9…       | 73a8b6ea… (1 000) |
 
 ## Entscheidungen (ADR)
 
@@ -84,10 +93,10 @@ Kaltstart bis zur Eingabe mit der Referenzbibliothek (Ziel ≤ 2 s, Grenze im Te
 
 ## CI
 
-| Lauf | Ergebnis                                                                                                              | Inhalt                                                         |
-| ---- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 142  | grün: Prüfungen und E2E (24/24) unter Linux und Windows, Reproduzierbarkeit, Audit, Installer, Installieren/Entfernen | Zeitmarken, Zusammenführen im Hintergrund, Generator Version 4 |
-| 143  | (läuft)                                                                                                               | Prüfung beim Start ohne Suchtabellen                           |
+| Lauf | Ergebnis                                                                                                                                        | Inhalt                                                         |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 142  | grün: Prüfungen und E2E (24/24) unter Linux und Windows, Reproduzierbarkeit, Audit, Installer, Installieren/Entfernen                           | Zeitmarken, Zusammenführen im Hintergrund, Generator Version 4 |
+| 143  | grün: Prüfungen und E2E (24/24) unter Linux und Windows, Reproduzierbarkeit, Audit, Installer, Installieren/Entfernen; Netzwerktest ohne Befund | Prüfung beim Start ohne Suchtabellen                           |
 
 ## Nächster Schritt
 
