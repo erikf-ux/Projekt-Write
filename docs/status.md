@@ -24,7 +24,7 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 19 – Referenzbibliothek ergänzen** (Plan `docs/plan-phase-19.md`): vom Auftraggeber gewählt am 15. Dezember 2026. Generator-Version 3 (ADR 0039): ein Fünftel der Dokumente als `.pwrite` mit allen Knoten und Marks des Formats, 1 803 interne Links, 30 000 bestätigte Verbindungen (Abschnitt 6), eine Historie mit 8 264 Versionen in 6 014 Dokumenten. Die Messung zeigte F-65 (langsamer Start durch das Aufräumen der Historie); vom Auftraggeber am 16. Dezember 2026 zur Behebung freigegeben, jetzt 55–60 ms statt 0,7–1,6 s. Mesh mit 56 210 Linien im Ziel (95 % ≤ 20 ms). F-66 (Suchindex wächst mit Bearbeitungen) und F-67 (Kaltstart unter Windows 4,2 statt 2,7 s) offen. **CI-Lauf 141 grün.** Bericht in `docs/bericht-phase-19.md`. Vom Auftraggeber am 18. Dezember 2026 freigegeben.
 
-**Phase 20 – Start und Suchindex** (Plan `docs/plan-phase-20.md`): vom Auftraggeber gewählt am 18. Dezember 2026. Das Protokoll nennt beim Öffnen einer Bibliothek die Dauer jedes Schritts, der E2E-Test gibt sie aus (F-67). CI-Lauf 142 zeigte unter Windows 1,04–1,20 s für die Prüfung je Tabelle; der Auftraggeber entschied am 20. Dezember 2026, die Suchtabellen aus der Prüfung beim Start zu nehmen (ADR 0040, Entscheidung 5). Linux im Container: Öffnen 327 statt 584 ms, Kaltstart 1,82 s. **CI-Lauf 143 grün**: Windows-Kaltstart 2,40–2,54 s (vorher 4,2 s), Öffnen in Rust 0,47 statt 1,3–1,4 s. F-68 (Kaltstart unter Linux in CI 3,0–3,5 s, Oberfläche) offen. Die App führt den Suchindex im Hintergrund in Schritten zusammen (F-66, ADR 0040): in der Referenzbibliothek 417 statt 239 MB. Generator-Version 4.
+**Phase 20 – Start und Suchindex** (Plan `docs/plan-phase-20.md`): vom Auftraggeber gewählt am 18. Dezember 2026. Das Protokoll nennt beim Öffnen einer Bibliothek die Dauer jedes Schritts, der E2E-Test gibt sie aus (F-67). CI-Lauf 142 zeigte unter Windows 1,04–1,20 s für die Prüfung je Tabelle; der Auftraggeber entschied am 20. Dezember 2026, die Suchtabellen aus der Prüfung beim Start zu nehmen (ADR 0040, Entscheidung 5). Linux im Container: Öffnen 327 statt 584 ms, Kaltstart 1,82 s. **CI-Lauf 143 grün**: Windows-Kaltstart 2,40–2,54 s (vorher 4,2 s), Öffnen in Rust 0,47 statt 1,3–1,4 s. F-68 (Kaltstart unter Linux in CI 3,0–3,5 s, Oberfläche) offen. Vom Auftraggeber am 21. Dezember 2026 freigegeben. Die App führt den Suchindex im Hintergrund in Schritten zusammen (F-66, ADR 0040): in der Referenzbibliothek 417 statt 239 MB. Generator-Version 4.
 
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
@@ -304,7 +304,7 @@ Entschieden am 18. November 2026 (ADR 0028): D4 Lizenz MIT OR Apache-2.0; D11 vo
 
 ## Nächster Schritt
 
-Stand 20. Dezember 2026: Phase 20 ist umgesetzt und wartet auf die Freigabe.
+Stand 21. Dezember 2026: Phase 20 ist freigegeben. Die nächste Phase wählt der Auftraggeber; bis dahin ruht die Arbeit.
 
 Phase 16 ist abgeschlossen (CI-Lauf 133 grün). Der Auftraggeber testet den Installer unter Windows (`docs/anleitung-windows.md`).
 
