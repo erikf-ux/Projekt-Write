@@ -42,7 +42,7 @@ Lokal, Debug, Linux, Referenzbibliothek, je drei Läufe:
 | Hintergrund, Listen nacheinander  | 1 880 ms       | Dokumente 809–1 143, Struktur 810–1 479, Medien 810–1 682 ms |
 | Hintergrund, Listen nebeneinander | 1 480–1 554 ms | Dokumente 685–1 211, Struktur 686–1 344, Medien 686–1 050 ms |
 
-Die Windows-Zahlen kommen aus dem CI-Lauf der Phase und stehen im Bericht.
+In CI unter Windows (Referenzbibliothek): Lauf 145 3,17 s, Lauf 146 2,39 s (Entscheidungen 1 bis 5), Lauf 147 1,69–1,70 s (mit den Entscheidungen 6 bis 10). Unter Linux 1,70 s, 1,73 s und 1,78 s. Einzelheiten im Bericht der Phase.
 
 ## Nachtrag nach CI-Lauf 146
 
@@ -54,7 +54,7 @@ Unter Windows sank der Kaltstart auf 2,39 s. Die neue Zeile „Start in detail�
 
 - Nach dem Öffnen brauchten die Listen für den Baum unter Windows bis zu 0,9 s. Dokumente und Struktur waren je rund 2,8 MB JSON. Rust schreibt sie, die Seite liest sie, und beides auf dem Hauptthread der Seite hält die jeweils andere Antwort auf.
 
-**Entscheidung 6:** Die Einrichtung startet das Öffnen jetzt vor dem Fenster. Reihenfolge: Protokoll, Zustand ohne Bibliothek, Reservierung, `app.manage`, Öffnen im Hintergrund, dann Fenster und Menü. Das Öffnen läuft so parallel zum Anlegen des Fensters. Befehle der Seite können ohnehin erst nach der Einrichtung kommen. Das Fenster legt Rust seit ADR 0032 selbst an; dass es zuerst kam, hatte keinen eigenen Grund. Eine neue Protokollzeile „main window created“ zeigt in der Messung, wann das Fenster steht.
+**Entscheidung 6:** Die Einrichtung startet das Öffnen jetzt vor dem Fenster. Reihenfolge: Protokoll, Zustand ohne Bibliothek, Reservierung, `app.manage`, Öffnen im Hintergrund, dann Fenster und Menü. Das Öffnen läuft so parallel zum Anlegen des Fensters. Befehle der Seite können ohnehin erst nach der Einrichtung kommen. Das Fenster legt Rust seit ADR 0032 selbst an; dass es zuerst kam, hatte keinen eigenen Grund. Eine neue Protokollzeile „main window created“ zeigt in der Messung, wann das Fenster steht. Lauf 147 bestätigt die Annahme: Unter Windows steht das Fenster 0,53 s nach Beginn der Einrichtung, unter Linux nach 0,1 s. Das Öffnen beginnt jetzt nach 25 ms statt nach rund 0,5 s. Es dauert parallel zum Start von WebView2 etwas länger (0,89–0,95 statt 0,65 s), ist aber trotzdem 0,3 s früher fertig.
 
 **Entscheidung 7: Die Struktur nennt Subnetze und Tags beim Start über ihre Stelle.** `structure_state` liefert je Element die Stellen in den Listen `subnets` und `tags` derselben Antwort statt der Kennungen (`ElementPlacements`). Die Reihenfolge bleibt: zuerst das primäre Subnetz. In der Referenzbibliothek wird die Antwort damit von 2,8 auf 0,8 MB kleiner. Die ändernden Befehle der Struktur antworten weiter mit Kennungen; sie betreffen wenige Elemente.
 

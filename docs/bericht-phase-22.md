@@ -1,0 +1,118 @@
+# Bericht Phase 22 – Start unter Windows
+
+Stand: 22. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
+
+- **Anlass:** Nach der Freigabe von Phase 21 hat der Auftraggeber „Windows-Start“ gewählt. Der Kaltstart mit der Referenzbibliothek dauerte unter Windows in CI-Lauf 145 3,17 s, Ziel sind höchstens 2 s (F-68). Plan in `docs/plan-phase-22.md`, Entscheidungen in ADR 0042.
+- **Während der Phase gemeldet:** F-71 (Wischen bewegt die ganze Seite) und F-72 (Autokorrektur bei kurzen Wörtern wie `baum`). Beide behoben, F-72 mit ADR 0043.
+- **Arbeitsweise:** ohne parallele Agenten.
+- **Keine neue Abhängigkeit, keine Migration.**
+
+## Ergebnis in Kürze
+
+- Unter Windows startet die App in CI mit der Referenzbibliothek jetzt in **1,69–1,70 s** (Lauf 145: 3,17 s, Lauf 146: 2,39 s). Unter Linux in **1,78 s** (Lauf 146: 1,73 s).
+- Damit ist das Ziel von höchstens 2 s in CI unter beiden Systemen erreicht. Maßgeblich bleibt laut Masterprompt das Referenzgerät mit dem fertigen Build; CI zeigt den Trend.
+- Die größten Schritte: Die Bibliothek öffnet im Hintergrund, statt den Hauptthread zu blockieren. Die Listen des Starts lesen nebeneinander. Ihre Antworten sind zusammen 3,3 statt 7,4 MB groß.
+- Die Autokorrektur korrigiert jetzt `baum` zu `Baum`, `haus` zu `Haus` und `uhr` zu `Uhr` (F-72). Beim Wischen bewegt sich nur noch der Bereich unter dem Finger (F-71).
+- Unterwegs gefunden und behoben: zwei Fehler der E2E-Tests aus CI-Lauf 146 (F-73, F-74).
+
+## Was wurde implementiert?
+
+| Teil                                   | Inhalt                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Öffnen im Hintergrund (ADR 0042, 1–4)  | Die Einrichtung von Tauri öffnet die Bibliothek nicht mehr selbst auf dem Hauptthread. Sie reserviert den Zugriff und öffnet in einer eigenen Aufgabe. Befehle, die die Bibliothek brauchen, warten darauf. Unter Windows konnte die Seite vorher ihre Skripte erst nach dem Öffnen laden, denn WebView2 bedient beides über denselben Thread. |
+| Lesen nebeneinander (ADR 0042, 3)      | Der Zugriff auf die Bibliothek ist eine Lese-Schreib-Sperre. Die Listen des Starts lesen gleichzeitig, ändernde Befehle bleiben exklusiv.                                                                                                                                                                                                      |
+| Öffnen vor dem Fenster (ADR 0042, 6)   | Das Öffnen beginnt, bevor Rust das Fenster anlegt, und läuft parallel dazu. Eine neue Protokollzeile misst, wann das Fenster steht.                                                                                                                                                                                                            |
+| Kleinere Antworten (ADR 0042, 7 und 8) | `documents_list` und `media_list` kommen Feld für Feld statt als ein Objekt je Eintrag. `structure_state` nennt Subnetze und Tags je Element über ihre Stelle in den Listen derselben Antwort. Die Oberfläche baut daraus dieselben Objekte wie bisher.                                                                                        |
+| Aufräumen in zwei Teilen (ADR 0042, 9) | Der Papierkorb wird vor den Listen geleert, denn sie zeigen ihn. Die Aufbewahrungsregeln der Versionen laufen danach neben den Listen. Ändernde Befehle warten auf beides.                                                                                                                                                                     |
+| Listen früher abfragen (ADR 0042, 10)  | Die Oberfläche fragt die drei Listen ab, sobald Rust die Bibliothek als offen meldet, und nicht erst nach dem ersten Zeichnen der Werkbank. Die Werkbank übernimmt die Antworten einmal, nur für dieselbe Bibliothek und höchstens 10 s lang.                                                                                                  |
+| Ladeanzeige (ADR 0042, 4)              | Bis Oberflächenzustand und Stand der Bibliothek da sind, steht „Project Write wird gestartet“. Sonst blitzte kurz der Startbildschirm auf.                                                                                                                                                                                                     |
+| Zeitmarken (ADR 0042, 5)               | Neue Zeile „Start in detail“ im E2E-Test: Einrichtung, Fenster und Öffnen aus dem Protokoll der App, Laden von `index.html` und Skripten, Start des Skripts, Beginn und Ende der fünf Befehle des Starts.                                                                                                                                      |
+| Autokorrektur (F-72, ADR 0043)         | Fehlt einem Wort nur der große Anfangsbuchstabe und ist die großgeschriebene Form richtig, gilt der Fall als eindeutig. Mindestlänge dafür 3 Zeichen, sonst weiter 4. `ei` bleibt unverändert, ebenso Wörter, die kleingeschrieben richtig sind (`laufen`, `weg`).                                                                             |
+| Wischen (F-71)                         | Die Seite selbst scrollt nicht mehr (`overflow: hidden` an `html` und `body`), und kein Bereich gibt das Wischen an den nächsten weiter (`overscroll-behavior: none`). Der Startbildschirm scrollt für sich.                                                                                                                                   |
+| Testfehler (F-73, F-74)                | F-73: Die Such-Spec konnte die Treffer einer früheren Suche lesen; die Marke „Treffer angezeigt“ nennt jetzt ihren Suchtext. F-74: Die Speichermessung unter Windows zählte über wiederverwendete Prozess-IDs fremde Prozesse mit (141 Prozesse, 2 131 MB); als Kind zählt nur ein Prozess, der nach seinem Elternprozess startete.            |
+
+## Messung
+
+Etappen des Kaltstarts mit der Referenzbibliothek in CI, Zeitpunkte ab Prozessstart:
+
+| Lauf, System | Kaltstart       | Fenster steht | Bibliothek offen | Listen des Starts | Baum        |
+| ------------ | --------------- | ------------- | ---------------- | ----------------- | ----------- |
+| 145, Windows | 3,17 s          | –             | –                | –                 | 2,84–3,11 s |
+| 146, Windows | 2,39 s          | vor 462 ms¹   | 1 284 ms         | 1 347–2 240 ms    | 2,34 s      |
+| 147, Windows | **1,69–1,70 s** | 552–567 ms    | 952–1 009 ms     | 959–1 558 ms      | 1,64–1,65 s |
+| 146, Linux   | 1,73 s          | vor 132 ms¹   | 707 ms           | 776–1 535 ms      | 1,60 s      |
+| 147, Linux   | 1,78 s          | 159 ms        | 675 ms           | 682–1 539 ms      | 1,64 s      |
+
+¹ In Lauf 146 kam die erste Protokollzeile erst nach dem Fenster, und erst danach begann das Öffnen der Bibliothek.
+
+- **Fenster:** WebView2 braucht unter Windows rund 0,53 s, bis das Fenster steht, WebKitGTK unter Linux rund 0,1 s. Das Öffnen beginnt jetzt schon nach 25 ms. Parallel zum Start von WebView2 dauert es etwas länger (0,89–0,95 statt 0,65 s), ist aber 0,3 s früher fertig.
+- **Listen unter Windows:** Dokumente 517 statt 790 ms, Struktur 597 statt 892 ms, Medien 391 statt 584 ms. Sie beginnen im selben Moment, in dem die Bibliothek offen ist.
+- **Listen unter Linux:** nicht schneller (Dokumente 738 statt 672 ms, Struktur 857 statt 759 ms). Der CI-Rechner war in Lauf 147 insgesamt langsamer: Das Öffnen in Rust dauerte 591 statt 453 ms, die Galerie 42 statt 31 ms. Dazu läuft die Versionsbereinigung jetzt neben den Listen und dauerte 226 statt 87 ms (Windows 244–253 statt 119 ms). Siehe „Offene Fehler“.
+- **Speicher im Leerlauf unter Windows** (Referenzbibliothek): 213–222 MB in 7 Prozessen, Ziel 500 MB. In Lauf 146 hatte die Messung fremde Prozesse mitgezählt (F-74).
+- **Übrige Werte in Lauf 147:** Explorer nach Neuladen 610–698 ms (Windows), 621–654 ms (Linux). Galerie, zweiter Durchgang (95 %): Windows 17–19 ms, Linux 42 ms. Tippen während PDFs gelesen werden (95 %): Windows 11 ms, Linux 29 ms. Alle Ziele des Netzes erreicht.
+
+Größe der Antworten beim Start, Referenzbibliothek (Debug-Build, Serialisieren in Rust):
+
+| Antwort           | vorher           | nachher          |
+| ----------------- | ---------------- | ---------------- |
+| `documents_list`  | 2,7 MB, 73–79 ms | 1,5 MB, 41–47 ms |
+| `structure_state` | 2,8 MB, 62–66 ms | 0,8 MB, 34–47 ms |
+| `media_list`      | 1,9 MB, 49 ms    | 1,0 MB, 22 ms    |
+
+Aufräumen beim Start, lokal: 76–89 ms, davon 9–15 ms für den Papierkorb vor den Listen; der Rest läuft neben ihnen.
+
+Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselben Stands um bis zu 0,2 s. Gemessen: 1,48–1,55 s mit dem Stand von Lauf 146, 1,31–1,54 s nachher. Die einzelnen Schritte sind dort nicht sauber zu trennen; maßgeblich sind die CI-Zahlen unter Windows.
+
+## Welche Tests wurden durchgeführt?
+
+- `npm run check`: Typprüfung, ESLint, Prettier, 1 011 Vitest-Tests. Neu unter anderem: Spalten von Dokumenten und Medien hin und zurück, Stellen der Struktur, frühe Listen (einmal, nur dieselbe Bibliothek, höchstens 10 s), die Marke der Suche mit ihrem Suchtext (schlägt ohne die Korrektur fehl), Autokorrektur mit 3 Zeichen.
+- Rust: rustfmt, Clippy mit und ohne `--features e2e`, 708 Tests. Neu unter anderem:
+  - `requests_wait_for_the_library_that_opens_in_the_background`: Anfragen warten auf das Öffnen; ein abgelaufener Papierkorb-Eintrag ist schon weg, wenn die erste Anfrage die Bibliothek bekommt.
+  - `reads_of_the_library_run_side_by_side_and_changes_wait_for_them`.
+  - `placements_name_subnets_and_tags_by_position_in_their_order`, `media_columns_keep_each_medium_at_the_same_index`.
+  - `a_word_that_only_lacks_its_capital_is_corrected` und ein Korpustest: 691 kleingeschriebene Substantive werden korrigiert, kein Wort falsch.
+- Lizenzliste neu erzeugt: unverändert.
+- E2E lokal (Linux) mit frisch erzeugter Referenzbibliothek: 24 Specs mit Netzwerkaufzeichnung, keine Verbindung nach außen. Kaltstart mit der Referenzbibliothek 1,35 s. Dazu einzelne Wiederholungen der Referenz-Spec für die Messungen oben.
+- CI-Lauf 147: alle acht Jobs grün, 24 Specs unter Linux und Windows, beide Netzwerktests sauber.
+
+## Was konnte nicht getestet werden und warum?
+
+- macOS: weiterhin zurückgestellt.
+- Das Ziel gilt laut Masterprompt auf dem Referenzgerät mit dem fertigen Build. CI misst einen Debug-Build auf geteilten Rechnern und zeigt nur den Trend. Ein Referenzgerät habe ich nicht.
+- Den Gewinn der frühen Listen (Entscheidung 10) sehe ich im Container nicht: Die Lücke ist dort 65–80 ms, das Rauschen größer.
+
+## Offene Fehler
+
+- **Versionsbereinigung neben den Listen (Entscheidung 9):** Sie teilt sich jetzt die Rechenzeit mit den Listen und dauert dadurch gut doppelt so lange. Unter Windows wurden die Listen trotzdem schneller, unter Linux in Lauf 147 nicht. Ob das am langsameren CI-Rechner lag, zeigt erst ein weiterer Lauf. Möglicher nächster Schritt: die Bereinigung erst einige Sekunden nach dem Start laufen lassen. Das ist eine kleine Änderung, braucht aber einen CI-Lauf zur Prüfung.
+- **Fenster unter Windows in einzelnen Läufen langsam:** Je einmal in Lauf 146 und 147 brauchte WebView2 beim ersten Start der Testreihe 2,8 s statt 0,5 s für das Fenster (Kaltstart mit der kleinen Bibliothek 3,19 bzw. 3,20 s). Der Code der App läuft dabei nicht; vermutlich der erste Start von WebView2 auf dem frischen CI-Rechner. In Lauf 146 hatte ich das noch für einen langsamen Prozessstart gehalten; die neue Fenster-Zeile zeigt, wo die Zeit liegt.
+- **Tippen im großen Rich-Text-Dokument unter Linux:** 95 % bei 76 ms in Lauf 147 (Lauf 146: 37 ms, Ziel 50 ms; geprüft wird nur die CI-Grenze). Im Container schwankt derselbe Wert bei unverändertem Code zwischen 44 und 92 ms. Am Editor hat sich seit Lauf 146 nichts geändert (die Autokorrektur aus F-72 war dort schon enthalten), und alle Linux-Werte von Lauf 147 waren langsamer. Ich beobachte das im nächsten Lauf.
+- **Galerie und Tag-Filter lokal:** Im Container lag der zweite Galerie-Durchgang in mehreren Läufen bei 51–56 ms (Grenze 50 ms), der Tag-Filter des Explorers einmal bei 220 ms (Grenze 200 ms). In CI lagen beide deutlich darunter. Ich halte das wie in Phase 21 für die Last im Container.
+
+## Gefundene Widersprüche und Abweichungen
+
+- **F-72 ändert die Regeln der Autokorrektur aus dem Masterprompt** (Bedingungen 3 und 4: eindeutiger Vorschlag, mindestens 4 Zeichen). Ein fehlender großer Anfangsbuchstabe gilt jetzt als eindeutig, und dafür reichen 3 Zeichen. Das ist der Wunsch des Auftraggebers; ADR 0043 hält es fest.
+- **Falsche Annahme korrigiert:** Im Commit `7096f8b` steht, das Anlegen des WebView2-Fensters habe unter Windows allein 0,4 s gedauert. Das hatte Lauf 146 nicht gezeigt: Die 462 ms bis zur ersten Protokollzeile enthalten auch den Start des Prozesses und von Tauri. ADR 0042 und der Plan sagen das jetzt richtig, und eine neue Protokollzeile misst das Fenster. Lauf 147 hat die Zeit inzwischen gemessen: 0,53 s. Die Annahme stimmte also ungefähr, belegt war sie beim Commit aber nicht.
+- **Lokale Referenzbibliothek:** Die App schreibt die Texte gelesener PDFs in die zwischengespeicherte Referenzbibliothek. Nach rund zehn lokalen Läufen sind alle 1 020 PDFs gelesen, und der PDF-Test schlägt fehl. Vor dem abschließenden Lauf habe ich sie neu erzeugt.
+
+## Entscheidungen (ADR)
+
+- **ADR 0042:** Bibliothek beim Start im Hintergrund öffnen; Lesen nebeneinander; Öffnen vor dem Fenster; kleinere Antworten; Aufräumen in zwei Teilen; Listen früher abfragen.
+- **ADR 0043:** Autokorrektur bei fehlendem großem Anfangsbuchstaben.
+
+## CI
+
+| Lauf | Commit    | Ergebnis                                                                                                                                        |
+| ---- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 146  | `6b0ecd8` | sechs Jobs grün; beide Testjobs rot: Such-Spec unter Linux (F-73), Speichermessung unter Windows (F-74). Kaltstart Windows 2,39 s, Linux 1,73 s |
+| 147  | `8b258c7` | alle acht Jobs grün; Kaltstart Windows 1,69–1,70 s, Linux 1,78 s; Speicher im Leerlauf unter Windows 213–222 MB (F-74 behoben)                  |
+
+## Nächster Schritt
+
+Phase 22 ist fertig. Ich warte auf die Freigabe.
+
+Für Phase 23 liegen zwei Wünsche vor, die beide einer Regel des Masterprompts widersprechen. Ich frage deshalb vorher nach:
+
+- **KI-Agenten (Claude, ChatGPT, Gemini):** Der Masterprompt erlaubt Netzverbindungen nur für Updateprüfung und Zusatzpakete; Cloud-KI soll optional sein und je Aktion eine Zustimmung brauchen. Dazu kommen API-Schlüssel.
+- **Code schreiben wie in VS Code:** Eine zweite Editor-Bibliothek ist laut Masterprompt nur erlaubt, wenn der Leistungstest sonst scheitert.
+
+Die Wege dafür stehen in `docs/status.md` unter „Nächster Schritt“. Keiner der beiden Wünsche ist umgesetzt.
