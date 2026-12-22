@@ -48,7 +48,7 @@ pub const FULL_MEDIA: usize = 5_000;
 pub const FULL_CONNECTIONS: usize = 30_000;
 /// Changes whenever the same seed and size give a different library, so a
 /// cached copy from an older generator is built again (E2E cache).
-pub const GENERATOR_VERSION: u32 = 4;
+pub const GENERATOR_VERSION: u32 = 5;
 /// Deepest level of the generated subnet tree.
 const MAX_DEPTH: usize = 4;
 
@@ -623,6 +623,7 @@ pub async fn generate(
     // The library is still empty, so the reader has not taken a time yet;
     // the app reads the text of the Office files when it opens the library.
     library.stop_text_reader();
+    library.stop_index_merge();
     // Mark the folder, so the script may replace it later (--force).
     let mut manifest = library.manifest().clone();
     manifest.other.insert(
@@ -948,7 +949,9 @@ const VERSION_NAMES: &[&str] = &[
 /// through the app's own path, which keeps a version when one is due; one
 /// edited document in twenty also gets a named version.
 /// Merges the search index, as the app does in the background over the
-/// sessions the edits stand for (ADR 0040, decision 4).
+/// sessions the edits stand for (ADR 0040, decision 4), and records the
+/// size afterwards like the app, so the first opening does not merge again
+/// (ADR 0041).
 async fn merge_index(library: &Library, summary: &mut Summary) -> Result<(), String> {
     let pool = library.database().writer();
     let size = |result: Result<i64, sqlx::Error>| {
@@ -958,8 +961,7 @@ async fn merge_index(library: &Library, summary: &mut Summary) -> Result<(), Str
     };
     summary.index_bytes_edited = size(search_rows::index_bytes(pool).await)?;
     library
-        .search()
-        .merge()
+        .merge_search_index()
         .await
         .map_err(|e| format!("search index not merged: {e}"))?;
     summary.index_bytes = size(search_rows::index_bytes(pool).await)?;
@@ -1354,11 +1356,13 @@ pub async fn fingerprint(path: &Path) -> Result<String, String> {
     for row in &documents {
         hasher.update(format!("document {row:?}\n"));
     }
-    let settings: Vec<(String, String, String)> =
-        sqlx::query_as("SELECT key, value, updated_at FROM application_settings ORDER BY key")
-            .fetch_all(database.reader())
-            .await
-            .map_err(|e| e.to_string())?;
+    let settings: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT key, value, updated_at FROM application_settings \
+             WHERE key <> 'search.usedBytesAfterMerge' ORDER BY key",
+    )
+    .fetch_all(database.reader())
+    .await
+    .map_err(|e| e.to_string())?;
     for row in &settings {
         hasher.update(format!("setting {row:?}\n"));
     }

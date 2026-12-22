@@ -832,3 +832,74 @@ async fn merging_gives_back_the_space_of_edits() {
     assert_consistent(&library).await;
     library.close().await;
 }
+
+/// ADR 0041: the background merge waits until the database has grown by a
+/// tenth (at least 8 MiB) since the last merge; a few edits do not rewrite
+/// the whole index.
+#[tokio::test]
+async fn the_background_merge_waits_for_growth() {
+    use project_write_lib::services::library::merge_due;
+    use project_write_lib::services::settings::library::SearchUsedBytesAfterMerge;
+
+    const MIB: u64 = 1024 * 1024;
+    assert!(merge_due(None, 0));
+    assert!(!merge_due(Some(10 * MIB), 18 * MIB));
+    assert!(merge_due(Some(10 * MIB), 18 * MIB + 1));
+    assert!(!merge_due(Some(500 * MIB), 550 * MIB));
+    assert!(merge_due(Some(500 * MIB), 551 * MIB));
+
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    let mut notes = Vec::new();
+    for n in 0..10 {
+        let text = format!("Notiz {n} über Leuchttürme und Windmühlen");
+        notes.push(document(&library, &format!("Notiz {n}"), DocumentFormat::Md, &text).await);
+    }
+    // Never merged: due once, and the size is recorded.
+    assert!(
+        library
+            .merge_search_index_when_due()
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let settings = library.settings();
+    let recorded = settings.get::<SearchUsedBytesAfterMerge>().await.unwrap();
+    assert!(recorded.is_some_and(|bytes| bytes > 0));
+
+    // A few edits: not due.
+    for (n, note) in notes.iter().enumerate() {
+        let text = format!("Notiz {n}, zweite Fassung über Leuchttürme");
+        library
+            .documents()
+            .save(note.id, text.as_bytes())
+            .await
+            .unwrap();
+    }
+    assert!(
+        library
+            .merge_search_index_when_due()
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        settings.get::<SearchUsedBytesAfterMerge>().await.unwrap(),
+        recorded
+    );
+
+    // No recorded size (a library from before Phase 21): merged again. The
+    // thresholds themselves are checked with `merge_due` above.
+    settings.reset::<SearchUsedBytesAfterMerge>().await.unwrap();
+    assert!(
+        library
+            .merge_search_index_when_due()
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let after = settings.get::<SearchUsedBytesAfterMerge>().await.unwrap();
+    assert!(after.is_some_and(|bytes| bytes > 0));
+    assert_eq!(ids(&search(&library, "Fassung").await).len(), 10);
+    library.close().await;
+}

@@ -36,13 +36,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::clock::Generators;
+use crate::database::search as search_rows;
 use crate::database::{Database, DatabaseError, JournalMode, diagnostics};
 use crate::filesystem::location::{self, StorageLocation};
 use crate::security::paths::{self, PathError, SafeRoot};
 use crate::services::documents::DocumentRepository;
 use crate::services::media::{self, MediaLibrary};
-use crate::services::search::SearchIndex;
-use crate::services::settings::library::{LibrarySettings, TrashRetentionDays};
+use crate::services::search::{MergeReport, SearchIndex};
+use crate::services::settings::library::{
+    LibrarySettings, SearchUsedBytesAfterMerge, TrashRetentionDays,
+};
 use crate::services::structure::{Journal, Structure};
 
 use layout::{
@@ -630,23 +633,19 @@ impl Library {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
     }
 
-    /// Merges the search index `delay` after opening and then every
-    /// `interval` (F-66, ADR 0040). A merge that finds nothing to do costs
-    /// one short step.
+    /// Checks every `interval`, the first time `delay` after opening,
+    /// whether the database has grown enough since the search index was
+    /// last merged, and merges it then (F-66, ADR 0040 and 0041). The check
+    /// reads two numbers from the database header.
     fn start_index_merge(&self, delay: std::time::Duration, interval: std::time::Duration) {
         let search = self.search();
+        let settings = self.settings();
+        let database = self.database.clone();
         let task = tokio::spawn(async move {
             tokio::time::sleep(delay).await;
             loop {
-                let started = std::time::Instant::now();
-                match search.merge().await {
-                    Ok(report) if report.steps > 0 => log::info!(
-                        "search index merged in {} steps, {} ms",
-                        report.steps,
-                        started.elapsed().as_millis()
-                    ),
-                    Ok(_) => {}
-                    Err(error) => log::warn!("search index not merged: {error}"),
+                if let Err(error) = merge_index(&search, &settings, &database, false).await {
+                    log::warn!("search index not merged: {error}");
                 }
                 tokio::time::sleep(interval).await;
             }
@@ -655,6 +654,34 @@ impl Library {
             .merge_task
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
+    }
+
+    /// Stops merging the search index in the background, for this session
+    /// of the library. The reference generator needs this: a merge in the
+    /// middle of generating would make the result depend on timing.
+    pub fn stop_index_merge(&self) {
+        if let Some(task) = self
+            .merge_task
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            task.abort();
+        }
+    }
+
+    /// Merges the search index if the database has grown enough since the
+    /// last merge, as the background task does (ADR 0041). `None`: not due.
+    pub async fn merge_search_index_when_due(&self) -> Result<Option<MergeReport>, String> {
+        merge_index(&self.search(), &self.settings(), &self.database, false).await
+    }
+
+    /// Merges the search index now, whatever its growth, and records the
+    /// size of the database afterwards as the point the next merge
+    /// measures growth from (ADR 0041).
+    pub async fn merge_search_index(&self) -> Result<MergeReport, String> {
+        let report = merge_index(&self.search(), &self.settings(), &self.database, true).await?;
+        Ok(report.unwrap_or_default())
     }
 
     /// Reads the text of Office files now and after every import.
@@ -710,6 +737,67 @@ impl Library {
         self.database.close().await;
         log::info!("library {id} closed");
     }
+}
+
+/// Growth of the used database since the last merge that starts the next
+/// one: a tenth, at least 8 MiB (ADR 0041). Edits of the reference library
+/// grow it by about 23 KB each, so a merge follows every few thousand edits
+/// instead of after each one.
+const MERGE_GROWTH_DIVISOR: u64 = 10;
+const MERGE_GROWTH_MIN_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Whether `used` bytes are enough growth over `baseline` for a merge.
+pub fn merge_due(baseline: Option<u64>, used: u64) -> bool {
+    match baseline {
+        // Never merged (or before Phase 21): once, to learn the size.
+        None => true,
+        Some(baseline) => {
+            let growth = (baseline / MERGE_GROWTH_DIVISOR).max(MERGE_GROWTH_MIN_BYTES);
+            used > baseline.saturating_add(growth)
+        }
+    }
+}
+
+/// Merges the search index when `force` is set or it is due, and records
+/// the used size of the database afterwards. `None`: not due.
+async fn merge_index(
+    search: &SearchIndex,
+    settings: &LibrarySettings,
+    database: &Database,
+    force: bool,
+) -> Result<Option<MergeReport>, String> {
+    let used = |result: Result<i64, sqlx::Error>| {
+        result
+            .map(|bytes| u64::try_from(bytes).unwrap_or(0))
+            .map_err(|error| error.to_string())
+    };
+    if !force {
+        let baseline = settings
+            .get::<SearchUsedBytesAfterMerge>()
+            .await
+            .map_err(|error| error.to_string())?;
+        if !merge_due(
+            baseline,
+            used(search_rows::used_bytes(database.reader()).await)?,
+        ) {
+            return Ok(None);
+        }
+    }
+    let started = std::time::Instant::now();
+    let report = search.merge().await.map_err(|error| error.to_string())?;
+    let after = used(search_rows::used_bytes(database.reader()).await)?;
+    settings
+        .set::<SearchUsedBytesAfterMerge>(&Some(after))
+        .await
+        .map_err(|error| error.to_string())?;
+    if report.steps > 0 {
+        log::info!(
+            "search index merged in {} steps, {} ms",
+            report.steps,
+            started.elapsed().as_millis()
+        );
+    }
+    Ok(Some(report))
 }
 
 /// After opening, the search index is first merged after this delay (after

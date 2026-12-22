@@ -206,6 +206,20 @@ impl LibrarySetting for HistoryWeeklyDays {
     }
 }
 
+/// Bytes the database used (without free pages) right after the search
+/// index was last merged (ADR 0041). Internal state, not a choice of the
+/// user: it is not shown and not transferred with the settings.
+pub struct SearchUsedBytesAfterMerge;
+
+impl LibrarySetting for SearchUsedBytesAfterMerge {
+    const KEY: &'static str = "search.usedBytesAfterMerge";
+    type Value = Option<u64>;
+
+    fn default_value() -> Self::Value {
+        None
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
     #[error("invalid value for {key}: {reason}")]

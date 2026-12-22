@@ -15,6 +15,14 @@ import { panelElementId } from '@/modules/editor/DocumentEditor';
 
 export const READY_FOR_INPUT_MARK = 'pw:ready-for-input';
 
+/**
+ * Stages of opening a library in the interface, set once per opening
+ * (F-68): documents with subnets and tags loaded, tabs of the last session
+ * back. The E2E test prints them with the cold start.
+ */
+export const TREE_LOADED_MARK = 'pw:tree-loaded';
+export const SESSION_RESTORED_MARK = 'pw:session-restored';
+
 /** About 10 s at 60 frames a second; a start that takes longer is not marked. */
 const MAX_FRAMES = 600;
 

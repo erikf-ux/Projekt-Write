@@ -73,7 +73,7 @@ import { TagManager } from '@/modules/structure/TagManager';
 import { TagsDialog } from '@/modules/structure/TagsDialog';
 import { useExplorer } from '@/modules/documents/explorerStore';
 import { useBindings, useShortcutLabel } from './bindings';
-import { markReadyForInput } from './readyMark';
+import { markReadyForInput, SESSION_RESTORED_MARK, TREE_LOADED_MARK } from './readyMark';
 import { startPdfTexts, stopPdfTexts } from '@/modules/media/pdfText';
 import { stopWatchingDatabaseCheck, watchDatabaseCheck } from '@/modules/library/databaseCheck';
 
@@ -124,6 +124,8 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
     void (async () => {
       // Measured by the E2E test of the reference library (ADR 0017, decision 17).
       performance.clearMarks(EXPLORER_READY_MARK);
+      performance.clearMarks(TREE_LOADED_MARK);
+      performance.clearMarks(SESSION_RESTORED_MARK);
       performance.mark(LIBRARY_OPENING_MARK);
       stopSessionTracking();
       stopWatchingDatabaseCheck();
@@ -141,10 +143,12 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       const treeLoaded = Promise.all([useWorkspace.getState().refresh(), useStructure.getState().load()]);
       void useMedia.getState().load();
       await treeLoaded;
+      performance.mark(TREE_LOADED_MARK);
       await createSampleSubnets();
       void useWorkspace.getState().refreshTrash();
       // Stage 1: the tabs of the last session open again.
       await restoreSession();
+      performance.mark(SESSION_RESTORED_MARK);
       // Stage 2: unsaved changes from a crash are offered once the tabs are
       // back, so the tab of a restored draft stays the active one.
       await offerRecovery();

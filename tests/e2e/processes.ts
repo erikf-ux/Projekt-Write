@@ -209,6 +209,10 @@ export async function coldStartMs(): Promise<{
   /** Of that: until the page began to load, and until the library began to open. */
   page: number;
   library: number;
+  /** Stages in the interface (F-68): tree loaded, Explorer shown, tabs back. */
+  tree: number;
+  explorer: number;
+  session: number;
   process: AppProcess;
 }> {
   await browser.waitUntil(
@@ -221,11 +225,22 @@ export async function coldStartMs(): Promise<{
       origin: performance.timeOrigin,
       ready: at('pw:ready-for-input'),
       library: at('pw:library-opening'),
+      tree: at('pw:tree-loaded'),
+      explorer: at('pw:explorer-ready'),
+      session: at('pw:session-restored'),
     };
   });
   const app = appProcess();
   const page = times.origin - app.startedAt;
-  return { ms: page + times.ready, page, library: page + times.library, process: app };
+  return {
+    ms: page + times.ready,
+    page,
+    library: page + times.library,
+    tree: page + times.tree,
+    explorer: page + times.explorer,
+    session: page + times.session,
+    process: app,
+  };
 }
 
 /** Sums the memory of the process tree and describes it for the log. */
@@ -284,7 +299,7 @@ export function openingStepsFromLog(): string | undefined {
 export async function measureStartAndIdleMemory(label: string, options = { memory: true }): Promise<void> {
   const start = await coldStartMs();
   measured(
-    `Cold start to input (${process.platform}, ${label}): ${start.ms.toFixed(0)} ms (target ≤ ${String(COLD_START_TARGET_MS)} ms; page loading from ${start.page.toFixed(0)} ms, library opening from ${start.library.toFixed(0)} ms)`,
+    `Cold start to input (${process.platform}, ${label}): ${start.ms.toFixed(0)} ms (target ≤ ${String(COLD_START_TARGET_MS)} ms; page loading from ${start.page.toFixed(0)} ms, library opening from ${start.library.toFixed(0)} ms, tree from ${start.tree.toFixed(0)} ms, Explorer from ${start.explorer.toFixed(0)} ms, tabs from ${start.session.toFixed(0)} ms)`,
   );
   const steps = openingStepsFromLog();
   if (steps !== undefined) {

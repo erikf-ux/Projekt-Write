@@ -167,7 +167,20 @@ pub async fn merge_step(
     Ok(after - before >= 2)
 }
 
-/// Bytes the segments of both FTS5 tables take (without free pages).
+/// Bytes the database uses without its free pages. Read from the header,
+/// so it costs nothing, unlike [`index_bytes`] (ADR 0041).
+pub async fn used_bytes(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT ((SELECT page_count FROM pragma_page_count()) \
+                 - (SELECT freelist_count FROM pragma_freelist_count())) \
+                * (SELECT page_size FROM pragma_page_size())",
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Bytes the segments of both FTS5 tables take (without free pages). Reads
+/// every segment; for tests and the reference library generator.
 pub async fn index_bytes(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
     let mut total = 0;
     for table in FtsTable::ALL {
