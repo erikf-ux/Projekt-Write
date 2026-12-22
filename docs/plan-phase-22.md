@@ -33,6 +33,12 @@ Der Kaltstart mit der Referenzbibliothek dauert unter Windows in CI-Lauf 145 run
 - **F-71:** Beim Wischen auf dem Touchpad oder dem Bildschirm bewegt sich die ganze Seite mit Seitenleisten, ebenso bei Dialogen. Die Seite selbst scrollt und federt nicht mehr; jeder Bereich scrollt für sich und gibt das Wischen nicht weiter.
 - **F-72:** Die Autokorrektur korrigiert `baum` oder `haus` nicht. Fehlt einem Wort nur der große Anfangsbuchstabe, gilt der Fall jetzt als eindeutig, ab 3 Zeichen (ADR 0043).
 
+## Stand nach CI-Lauf 146
+
+- Kaltstart unter Windows 2,39 s statt 3,17 s, unter Linux 1,73 s.
+- Unter Windows dauerte allein das Anlegen des WebView2-Fensters rund 0,4 s, und das Öffnen der Bibliothek begann erst danach. Es beginnt jetzt vor dem Fenster und läuft parallel zu dessen Start (ADR 0042, Nachtrag).
+- Zwei Testfehler ohne Bezug zum Code dieser Phase: F-73 (Such-Spec las alte Treffer) und F-74 (Speichermessung unter Windows zählte fremde Prozesse). Beide behoben.
+
 ## Abnahme
 
 - Keine neue Abhängigkeit, keine Migration.

@@ -35,8 +35,23 @@ interface Hit {
 }
 
 /** Types `query` into the search field and waits until its hits are shown. */
+/** How often hits for `query` were shown (the mark names the text of its hits). */
+async function shownFor(query: string): Promise<number> {
+  return browser.execute(
+    (text: string) =>
+      performance
+        .getEntriesByName('pw:search-shown')
+        .filter((mark) => ((mark as PerformanceMark).detail as { query?: string } | null)?.query === text)
+        .length,
+    query,
+  );
+}
+
 async function search(query: string): Promise<Hit[]> {
-  const shownBefore = await browser.execute(() => performance.getEntriesByName('pw:search-shown').length);
+  // Counted for this text only: opening the panel shows the hits of the last
+  // search again (media.e2e.ts searched before), and their mark may come
+  // after the new text was typed (CI run 146).
+  const shownBefore = await shownFor(query);
   await browser.execute((text: string) => {
     const field = document.querySelector<HTMLInputElement>('[data-testid="search-field"]');
     if (!field) {
@@ -54,11 +69,10 @@ async function search(query: string): Promise<Hit[]> {
       document.execCommand('insertText', false, text);
     }
   }, query);
-  await browser.waitUntil(
-    async () =>
-      (await browser.execute(() => performance.getEntriesByName('pw:search-shown').length)) > shownBefore,
-    { timeout: 10_000, timeoutMsg: `no hits shown for ${query}` },
-  );
+  await browser.waitUntil(async () => (await shownFor(query)) > shownBefore, {
+    timeout: 10_000,
+    timeoutMsg: `no hits shown for ${query}`,
+  });
   return hits();
 }
 

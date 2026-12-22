@@ -322,22 +322,27 @@ describe('Search with the reference library (Phase 9)', () => {
       if (!field) {
         throw new Error('no search field');
       }
-      const shown = () => performance.getEntriesByName('pw:search-shown');
+      // Only the marks for this text: the panel opened with the hits of the
+      // last search, and their mark may come late (CI run 146).
+      const shown = (text: string) =>
+        performance
+          .getEntriesByName('pw:search-shown')
+          .filter((mark) => ((mark as PerformanceMark).detail as { query?: string } | null)?.query === text);
       const results: { query: string; ms: number; hits: number }[] = [];
       // Twice: the first round also warms SQLite's page cache.
       for (let round = 0; round < 2; round += 1) {
         for (const text of texts) {
-          const before = shown().length;
+          const before = shown(text).length;
           field.focus();
           field.select();
           const start = performance.now();
           // eslint-disable-next-line @typescript-eslint/no-deprecated -- the path the WebDriver types on
           document.execCommand('insertText', false, text);
           const until = start + 10_000;
-          while (shown().length === before && performance.now() < until) {
+          while (shown(text).length === before && performance.now() < until) {
             await new Promise((resolve) => setTimeout(resolve, 2));
           }
-          const mark = shown()[before];
+          const mark = shown(text)[before];
           if (round === 1) {
             results.push({
               query: text,

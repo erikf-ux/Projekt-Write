@@ -57,7 +57,6 @@ pub fn run() {
 
     let app = builder
         .setup(|app| {
-            create_main_window(app.handle())?;
             let dirs = app_dirs(app.handle())?;
             if let Err(error) = logging::init(&dirs.logs) {
                 eprintln!("log file not available: {error}");
@@ -101,14 +100,6 @@ pub fn run() {
                     .collect();
                 state.settings_files = Arc::new(services::dialog::ScriptedPicker::new(answers));
             }
-            let menu =
-                services::ui::menu::build(app.handle(), state.ui.locale(), &state.ui.menu_state())?;
-            if let Some(window) = app.get_webview_window("main") {
-                window.set_menu(menu.menu.clone())?;
-                services::ui::window::apply_zoom(&window, state.ui.state().settings.zoom);
-                services::ui::window::restore(&window, state.ui.window_state());
-            }
-            app.manage(services::ui::menu::MenuSlot(Mutex::new(Some(menu))));
             // Files passed at start (a double-click or "Öffnen mit").
             if let Ok(cwd) = std::env::current_dir() {
                 state.opening.push(services::opening::paths_from_args(
@@ -116,10 +107,11 @@ pub fn run() {
                     &cwd,
                 ));
             }
-            // The library opens in the background (Phase 22, ADR 0042): the
-            // setup returns at once, so the window loads the page while the
-            // library opens. Reserved before the window can ask: every
-            // command that needs the library waits for the opening.
+            // The library opens in the background (Phase 22, ADR 0042), from
+            // here on, while the window starts and loads the page: under
+            // Windows, creating the WebView2 window alone took 0.4 s (CI run
+            // 146). Reserved before the window can ask: every command that
+            // needs the library waits for the opening.
             let opening =
                 tauri::async_runtime::block_on(state.session.reserve_configured_opening());
             app.manage(state);
@@ -133,6 +125,16 @@ pub fn run() {
                         .await;
                 });
             }
+            create_main_window(app.handle())?;
+            let state = app.state::<AppState>();
+            let menu =
+                services::ui::menu::build(app.handle(), state.ui.locale(), &state.ui.menu_state())?;
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_menu(menu.menu.clone())?;
+                services::ui::window::apply_zoom(&window, state.ui.state().settings.zoom);
+                services::ui::window::restore(&window, state.ui.window_state());
+            }
+            app.manage(services::ui::menu::MenuSlot(Mutex::new(Some(menu))));
             Ok(())
         })
         .on_menu_event(|app, event| {

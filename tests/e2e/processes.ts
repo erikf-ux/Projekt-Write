@@ -125,22 +125,35 @@ export function appProcess(): AppProcess {
 /** The app process and every process it started, with their memory. */
 export function processTreeMemory(root: number): ProcessMemory[] {
   if (process.platform === 'win32') {
-    // Parents and command lines from CIM, memory from Get-Process (bytes).
+    // Parents, start times and command lines from CIM, memory from
+    // Get-Process (bytes). A process that started in between is in CIM only;
+    // it has no memory figures.
     const rows = JSON.parse(
       powershell(
         '$m = @{}; Get-Process | ForEach-Object { $m[$_.Id] = @($_.WorkingSet64, $_.PrivateMemorySize64) }; ' +
           'Get-CimInstance Win32_Process | ForEach-Object { $v = $m[[int]$_.ProcessId]; ' +
           '[pscustomobject]@{ Id = $_.ProcessId; Parent = $_.ParentProcessId; Name = $_.Name; ' +
-          'Line = [string]$_.CommandLine; WorkingSet = $v[0]; Private = $v[1] } } | ConvertTo-Json -Compress',
+          'Created = $(if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }); ' +
+          'Line = [string]$_.CommandLine; ' +
+          'WorkingSet = $(if ($v) { $v[0] } else { $null }); Private = $(if ($v) { $v[1] } else { $null }) } } | ' +
+          'ConvertTo-Json -Compress',
       ),
     ) as {
       Id: number;
       Parent: number;
       Name: string;
+      Created: number;
       Line: string;
       WorkingSet: number | null;
       Private: number | null;
     }[];
+    // Windows hands out process ids again, and a process keeps the id of its
+    // parent after that has ended. A system service could so name the app as
+    // its parent: CI run 146 counted 141 processes, the virus scanner among
+    // them. A real child starts after its parent.
+    const created = new Map(rows.map((row) => [row.Id, row.Created]));
+    const childOf = (row: { Parent: number; Created: number }) =>
+      row.Created >= (created.get(row.Parent) ?? Number.POSITIVE_INFINITY);
     // The webview processes are children of the app; those that use the
     // WebView2 folder of the tests count too, wherever they hang.
     const webviewData = path.join(sandbox, 'webview2').toLowerCase();
@@ -153,7 +166,7 @@ export function processTreeMemory(root: number): ProcessMemory[] {
     for (let grown = true; grown;) {
       grown = false;
       for (const row of rows) {
-        if (tree.has(row.Parent) && !tree.has(row.Id)) {
+        if (tree.has(row.Parent) && !tree.has(row.Id) && childOf(row)) {
           tree.add(row.Id);
           grown = true;
         }

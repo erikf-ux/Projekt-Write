@@ -263,6 +263,7 @@ export function SearchPanel() {
   const query = useSearch((state) => state.query);
   const status = useSearch((state) => state.status);
   const hits = useSearch((state) => state.hits);
+  const hitsQuery = useSearch((state) => state.hitsQuery);
   const error = useSearch((state) => state.error);
   const selected = useSearch((state) => state.selected);
   const filters = useSearch((state) => state.filters);
@@ -276,18 +277,21 @@ export function SearchPanel() {
     field.current?.select();
   }, [focusRequest]);
 
-  // The hits are on screen: for the measurement of the E2E test.
+  // The hits are on screen: for the measurement of the E2E test. The mark
+  // names the text they were found for. Opening the panel shows the hits of
+  // the last search again; without the text, a test that typed a new one
+  // meanwhile took them for its own (CI run 146).
   useEffect(() => {
     if (status !== 'done') {
       return;
     }
     const frame = requestAnimationFrame(() => {
-      performance.mark(SEARCH_SHOWN_MARK);
+      performance.mark(SEARCH_SHOWN_MARK, { detail: { query: hitsQuery } });
     });
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [status, hits]);
+  }, [status, hits, hitsQuery]);
 
   useEffect(() => {
     if (selected >= 0) {

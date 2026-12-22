@@ -54,6 +54,11 @@ interface SearchStore {
   filtersVisible: boolean;
   status: SearchStatus;
   hits: SearchHit[];
+  /**
+   * The text `hits` were found for. It lags behind `query` while a new
+   * search is on its way.
+   */
+  hitsQuery: string;
   error: CommandError | null;
   /** Index of the selected hit, -1 for none. */
   selected: number;
@@ -139,7 +144,7 @@ export const useSearch = create<SearchStore>((set, get) => {
     const { query, filters } = get();
     const own = ++sequence;
     if (query.trim() === '') {
-      set({ status: 'idle', hits: [], error: null, selected: -1 });
+      set({ status: 'idle', hits: [], hitsQuery: '', error: null, selected: -1 });
       return;
     }
     set({ status: 'searching' });
@@ -148,9 +153,15 @@ export const useSearch = create<SearchStore>((set, get) => {
       return;
     }
     if (result.ok) {
-      set({ status: 'done', hits: result.value, error: null, selected: result.value.length > 0 ? 0 : -1 });
+      set({
+        status: 'done',
+        hits: result.value,
+        hitsQuery: query,
+        error: null,
+        selected: result.value.length > 0 ? 0 : -1,
+      });
     } else {
-      set({ status: 'error', hits: [], error: result.error, selected: -1 });
+      set({ status: 'error', hits: [], hitsQuery: query, error: result.error, selected: -1 });
     }
   };
   const later = () => {
@@ -168,6 +179,7 @@ export const useSearch = create<SearchStore>((set, get) => {
     filtersVisible: false,
     status: 'idle',
     hits: [],
+    hitsQuery: '',
     error: null,
     selected: -1,
     focusRequest: 0,
@@ -210,6 +222,7 @@ export const useSearch = create<SearchStore>((set, get) => {
         filtersVisible: false,
         status: 'idle',
         hits: [],
+        hitsQuery: '',
         error: null,
         selected: -1,
       });

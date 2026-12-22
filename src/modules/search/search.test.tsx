@@ -5,7 +5,14 @@ import type { SearchHit } from '@/types/generated/SearchHit';
 import type { SearchRequest } from '@/types/generated/SearchRequest';
 import { firstHitText } from './openHit';
 import { SearchPanel } from './SearchPanel';
-import { localMidnight, NO_FILTERS, SEARCH_DELAY_MS, searchRequest, useSearch } from './searchStore';
+import {
+  localMidnight,
+  NO_FILTERS,
+  SEARCH_DELAY_MS,
+  SEARCH_SHOWN_MARK,
+  searchRequest,
+  useSearch,
+} from './searchStore';
 
 const openHit = vi.hoisted(() => vi.fn());
 vi.mock('./openHit', async (original) => ({
@@ -103,6 +110,12 @@ describe('search store and panel', () => {
     });
   }
 
+  async function nextFrame() {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20);
+    });
+  }
+
   it('searches a moment after the last keystroke', async () => {
     answers['Mül'] = [hit('a', 'Brief')];
     const store = useSearch.getState();
@@ -170,6 +183,29 @@ describe('search store and panel', () => {
     expect(useSearch.getState().status).not.toBe('done');
     await settle();
     expect(useSearch.getState().hits.map((entry) => entry.id)).toEqual(['new']);
+  });
+
+  it('keeps the text its hits were found for while a new search is on its way (CI run 146)', async () => {
+    answers['Seiten'] = [hit('a', 'Seitenleistung')];
+    answers['Muller'] = [hit('b', 'Brief')];
+    // jsdom keeps no performance entries: the calls are watched instead.
+    const mark = vi.spyOn(performance, 'mark');
+    render(<SearchPanel />);
+    const store = useSearch.getState();
+    store.setQuery('Seiten');
+    await settle();
+    await nextFrame();
+    expect(useSearch.getState().hitsQuery).toBe('Seiten');
+    expect(mark).toHaveBeenLastCalledWith(SEARCH_SHOWN_MARK, { detail: { query: 'Seiten' } });
+
+    // Typed, not yet searched: the hits on screen still belong to the old text.
+    store.setQuery('Muller');
+    expect(useSearch.getState().hitsQuery).toBe('Seiten');
+    await settle();
+    await nextFrame();
+    expect(useSearch.getState().hitsQuery).toBe('Muller');
+    expect(mark).toHaveBeenLastCalledWith(SEARCH_SHOWN_MARK, { detail: { query: 'Muller' } });
+    mark.mockRestore();
   });
 
   it('shows nothing and asks nothing for an empty field', async () => {

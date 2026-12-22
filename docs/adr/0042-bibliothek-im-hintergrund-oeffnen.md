@@ -44,6 +44,15 @@ Lokal, Debug, Linux, Referenzbibliothek, je drei Läufe:
 
 Die Windows-Zahlen kommen aus dem CI-Lauf der Phase und stehen im Bericht.
 
+## Nachtrag nach CI-Lauf 146
+
+Unter Windows sank der Kaltstart auf 2,39 s. Die neue Zeile „Start in detail“ zeigte die nächste Etappe:
+
+- Die Einrichtung legte zuerst das Fenster an. Das dauerte unter Windows rund 0,4 s, weil WebView2 dabei seine Prozesse startet.
+- Erst danach begann das Öffnen der Bibliothek, rund 0,8 s.
+
+**Entscheidung 6:** Die Einrichtung startet das Öffnen jetzt vor dem Fenster. Reihenfolge: Protokoll, Zustand ohne Bibliothek, Reservierung, `app.manage`, Öffnen im Hintergrund, dann Fenster und Menü. Das Öffnen läuft so parallel zum Start von WebView2. Befehle der Seite können ohnehin erst nach der Einrichtung kommen. Das Fenster legt Rust seit ADR 0032 selbst an; dass es zuerst kam, hatte keinen eigenen Grund.
+
 ## Verworfen
 
 - **Öffnen in einem eigenen Thread ohne Reservierung:** Befehle sähen kurz eine geschlossene Bibliothek, und der Startbildschirm blitzte auf. „Bibliothek anlegen“ könnte mit dem Öffnen um die Bibliothek konkurrieren.
