@@ -29,6 +29,11 @@ allow = [
 ]
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
+# The Mozilla root certificates as data. rustls-platform-verifier needs them
+# only on wasm32; no desktop build compiles or ships the crate (Phase 23).
+exceptions = [
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
 
 [licenses.private]
 ignore = true

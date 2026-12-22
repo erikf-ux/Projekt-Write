@@ -148,6 +148,7 @@ Größte Icongröße ist 256 × 256 px (Vorgabe des Auftraggebers, 2. November 2
 - Phase 1 liefert keine Wörterbücher aus.
 - **Hinweis für D4:** Über Tauri (HTML-/CSS-Parser in `tauri-utils`) kommen fünf Crates unter **MPL-2.0**: `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors`, `option-ext`. MPL-2.0 ist eine schwache Copyleft-Lizenz auf Dateiebene: Bleiben die Dateien unverändert, genügt der Hinweis auf den Quellcode. Kein Konflikt mit einem proprietären oder freien Lizenzmodell bekannt, aber vor Phase 14 mit D4 zu bestätigen.
 - `cargo deny` erlaubt: MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-3-Clause, ISC, Unicode-3.0, Zlib, MPL-2.0 (`src-tauri/deny.toml`).
+- **Phase 23:** `THIRD-PARTY-LICENSES` zählt alle Zielplattformen und nennt deshalb `webpki-root-certs` 1.0.12 unter **CDLA-Permissive-2.0** (die Wurzelzertifikate von Mozilla als Daten). `rustls-platform-verifier` braucht das Crate nur für WebAssembly (`wasm32`); kein Desktop-Build übersetzt oder liefert es. `cargo deny` erlaubt die Lizenz deshalb nur für dieses eine Crate (`exceptions` in `src-tauri/deny.toml`).
 
 ## Audit-Stand (10. November 2026)
 
