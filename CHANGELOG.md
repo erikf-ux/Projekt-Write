@@ -4,6 +4,17 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 23 – Code-Editor und KI-Assistent
+
+#### Hinzugefügt
+
+- Code-Dateien öffnen in einem eigenen Editor (CodeMirror 6, ADR 0044): Syntaxfarben je Dateiendung, Zeilennummern, Einrückung, schließende Klammern, Kommentar umschalten (`Strg + /`), mehrere Cursor (`Alt` + Klick, `Strg + D`), Zeilen verschieben und kopieren, Falten, „Gehe zu Zeile“ (`Strg + G`), Zeilenumbruch (`Alt + Z`) und Vervollständigung. Suchen und Ersetzen über die Suchleiste der App, Statusleiste mit Sprache, Position, Einrückung, Kodierung und Zeilenende. „Datei › Neue Code-Datei …“ legt eine Datei an. Gespeichert wird wie bei jeder externen Datei; Rechtschreibprüfung und Autokorrektur bleiben in Code aus.
+- KI-Assistent mit Claude (Anthropic), ChatGPT (OpenAI) und Gemini (Google), standardmäßig aus (ADR 0045). Er wird in „Einstellungen › KI-Assistent“ erlaubt, mit eigenem Schlüssel im Schlüsselbund des Systems und einem Modell (für Claude voreingestellt, sonst aus der Liste des Anbieters oder eingegeben). Die Seitenleiste (`Strg + Umschalt + A`) stellt Fragen, auf Wunsch mit dem markierten Text oder dem aktiven Dokument. Jede Anfrage zeigt vorher eine Vorschau mit Adresse, Modell, allen Nachrichten und dem genauen Inhalt; erst „Senden“ schickt sie. Antworten lassen sich kopieren oder am Cursor einfügen, laufende Anfragen abbrechen. Die Unterhaltung bleibt nur im Arbeitsspeicher; Schlüssel, Fragen und Antworten stehen in keiner Datei und nicht im Protokoll.
+
+#### Sicherheit
+
+- Der KI-Assistent ist der dritte erlaubte Fall einer Netzverbindung (nach Opt-in und Zustimmung je Anfrage). Ohne ihn baut die App weiter keine Verbindung auf; der Netzwerktest bleibt streng und prüft den Assistenten gegen einen Ersatz der Anbieter auf `127.0.0.1`. TLS über `rustls` mit `ring`, ohne Post-Quanten-Schlüsselaustausch (`docs/sicherheit.md`, Abschnitt 7).
+
 ### Phase 22 – Start unter Windows
 
 #### Geändert

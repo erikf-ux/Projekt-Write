@@ -28,7 +28,7 @@ Auf Rückfrage entschied der Auftraggeber am selben Tag für Weg (1), „Opt-in 
 1. **Standardmäßig aus.**
    - Der Schalter „Cloud-KI erlauben“ steht in „Einstellungen › KI-Assistent“.
    - Solange er aus ist, gibt es keinen KI-Befehl, keinen Menüeintrag und keinen Seitenbereich.
-   - Rust lehnt jeden KI-Befehl mit `ai.disabled` ab, auch wenn ihn die Oberfläche doch schickt.
+   - Rust lehnt jeden KI-Befehl mit dem Fehlercode `AI_DISABLED` ab (Meldung `error.aiDisabled`), auch wenn ihn die Oberfläche doch schickt. Ausgenommen sind nur das Lesen und Setzen des Schalters selbst (`ai_settings_get`, `ai_settings_set`). (Paket D: Der Entwurf schrieb `ai.disabled`; Fehlercodes heißen in der App durchgehend so wie `AI_DISABLED`.)
 2. **Drei Anbieter mit festen Adressen.** Nur HTTPS, keine Weiterleitungen, kein anderer Host:
 
    | Anbieter           | Antwort                                                                                 | Modellliste                                                   |
@@ -65,7 +65,7 @@ Auf Rückfrage entschied der Auftraggeber am selben Tag für Weg (1), „Opt-in 
 7. **Rohe HTTP-Anfragen statt SDK.**
    - Das offizielle Rust-SDK von Anthropic (`anthropic` 0.4.0, Beta) schickt mit jeder Anfrage Betriebssystem, Architektur und SDK-Version in eigenen Kopfzeilen. Es liest Schlüssel auch aus Umgebungsvariablen und Profildateien. Die Vorschau könnte die Anfrage also nicht vollständig zeigen.
    - Für OpenAI und Google gibt es keine offiziellen Rust-SDKs.
-   - Die App nutzt deshalb `reqwest`, das über Tauri schon im Baum liegt, mit `rustls` und `ring`.
+   - Die App nutzt deshalb `reqwest` mit `rustls` und `ring`. (Korrektur in Paket D: Tauri bringt `reqwest` nur für Android und iOS mit; im Desktop-Build ist es neu, samt `hyper` und `tower`.)
    - Zertifikate prüft das System (`rustls-platform-verifier`). Der Proxy des Systems wird beachtet.
 8. **Keine Wiederholung ohne den Nutzer.** Scheitert eine Anfrage, zeigt die App den Fehler. Erneutes Senden braucht eine neue Vorschau und Bestätigung.
 9. **Modelle.**
@@ -96,7 +96,8 @@ Auf Rückfrage entschied der Auftraggeber am selben Tag für Weg (1), „Opt-in 
 
 ## Folgen
 
-- Neue Rust-Abhängigkeiten: `keyring` (MIT OR Apache-2.0), `rustls` mit `ring` und zusätzliche Features von `reqwest`. Die Liste mit Lizenzen steht in `docs/dependencies.md`.
+- Neue Rust-Abhängigkeiten: `keyring`, `reqwest` und `rustls` mit `ring`; im Release-Build 53 neue Crates unter Linux und 29 unter Windows, alle unter MIT, Apache-2.0, ISC oder BSD-3-Clause. Die Liste mit Lizenzen steht in `docs/dependencies.md`.
+- Kein Post-Quanten-Schlüsselaustausch: `rustls` markiert den Anbieter `ring` seit 0.23.48 als veraltet, weil er keinen Post-Quanten-Austausch kann. Die App nutzt ihn bewusst weiter, denn `aws-lc-rs` bräuchte einen C-Build mit CMake. Folge und Nachfolgeaufgabe: `docs/sicherheit.md`, Abschnitt 7, Punkt 8.
 - `docs/sicherheit.md` nennt den dritten Fall einer Netzverbindung und die Grenzen des Netzwerktests.
 - `docs/settings-format.md` beschreibt den Schlüssel `ai` in `settings.json`.
 - Eine spätere Ausführung von Werkzeugen durch die KI („Agenten“, die Dateien ändern) braucht eine eigene Entscheidung.

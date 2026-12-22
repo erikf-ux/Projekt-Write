@@ -131,6 +131,7 @@ Was an diesen Rechner, an den Ort der Bibliothek oder an diese Sitzung gebunden 
 - `recentFiles`: zuletzt verwendete externe Dateien;
 - `backupTargets`: Backup-Ziele, Pfade dieses Rechners;
 - `languageTool`: Ordner und Schalter des LanguageTool-Zusatzpakets;
+- `ai`: der KI-Assistent (Phase 23, ADR 0045; Aufbau siehe unten). Die Erlaubnis für die Cloud-KI gilt nur für diesen Rechner: Ein Import schaltet sie nie ein, „Oberfläche zurücksetzen“ ändert sie nicht. Die Schlüssel der Anbieter liegen im Schlüsselbund des Systems und stehen in keiner Datei;
 - `languageCheck.autocorrectAsked`: ob der erste Start schon nach der Autokorrektur gefragt hat;
 - `storage.acceptedLocation` in `library`: die Bestätigung eines Sync-Ordners oder Netzlaufwerks gilt für diesen Ort.
 
@@ -163,3 +164,25 @@ Vor jedem Import und jedem Zurücksetzen schreibt die App den bisherigen Stand a
 Phase 15 hat `app.print` hinzugefügt, ohne die Version zu erhöhen: Version 1 aus Phase 13 und 14 übergeht den Schlüssel als unbekannt und nennt ihn in der Vorschau; eine Datei ohne `app.print` lässt die Vorlagen unverändert. „Oberfläche zurücksetzen“ setzt auch die Vorlagen auf den Standard zurück.
 
 `formatVersion` steigt, wenn sich die Bedeutung eines Schlüssels ändert oder ein Objekt (etwa `sidebar`) neue Pflichtfelder bekommt. Neue Schlüssel allein brauchen keine neue Version: ältere Versionen übergehen sie und nennen sie. Eine Datei mit höherer Version lehnt die App ab, statt sie teilweise zu verstehen.
+
+## Der Schlüssel `ai` in `settings.json`
+
+Phase 23 (ADR 0045). Er steht in `settings.json` im Konfigurationsordner, nie in einer `.pwsettings`-Datei:
+
+```json
+{
+  "ai": {
+    "enabled": true,
+    "provider": "claude",
+    "models": { "claude": "claude-sonnet-5-6", "openai": null, "gemini": null }
+  }
+}
+```
+
+| Schlüssel  | Werte                                                                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`  | `true`, wenn „Cloud-KI erlauben“ eingeschaltet ist. Standard `false`: Dann lehnt Rust jeden KI-Befehl außer dem Lesen und Setzen dieses Schlüssels ab (`AI_DISABLED`) |
+| `provider` | `claude`, `openai` oder `gemini`; Standard `claude`                                                                                                                   |
+| `models`   | je Anbieter der Modellname oder `null`. `null` heißt: die Voreinstellung (für Claude `claude-opus-5-6`, für ChatGPT und Gemini keine, dann fragt der Assistent nicht) |
+
+Ein Modellname hat höchstens 128 Zeichen, beginnt mit einem Buchstaben oder einer Ziffer und enthält nur Buchstaben, Ziffern, `.`, `_` und `-`, bei ChatGPT auch `:`. Liest sich der Schlüssel nicht (falscher Typ, unbekannter Anbieter, ungültiger Modellname, unbekanntes Feld), gilt der ganze Schlüssel als Standard, also ausgeschaltet. Schlüssel der Anbieter, Fragen und Antworten stehen nie in `settings.json`.

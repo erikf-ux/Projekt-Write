@@ -58,7 +58,7 @@ Die beiden ADRs halten die Ausnahmen fest.
 
 ## Abnahme Paket C (KI-Assistent)
 
-- **Standardmäßig aus:** kein Befehl, kein Menüeintrag, kein Seitenbereich. Rust lehnt jeden KI-Befehl mit `ai.disabled` ab.
+- **Standardmäßig aus:** kein Befehl, kein Menüeintrag, kein Seitenbereich. Rust lehnt jeden KI-Befehl mit `AI_DISABLED` ab (außer Lesen und Setzen des Schalters).
 - **Einstellungen › KI-Assistent:**
   - Schalter „Cloud-KI erlauben“ mit Erklärung: Was geht wohin? Wer trägt die Kosten? Wessen Bedingungen gelten?
   - Anbieter: Claude (Anthropic), ChatGPT (OpenAI), Gemini (Google).

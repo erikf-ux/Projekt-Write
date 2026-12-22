@@ -6,7 +6,7 @@ Lokale, plattformübergreifende Schreib- und Wissensmanagement-Anwendung für Wi
 
 ## Installation
 
-Installer für Windows (NSIS, MSI) und Linux (`.deb`, AppImage) entstehen in CI im Job „Installers“. Sie sind vorerst nicht signiert; Hinweise zu SmartScreen, Smart App Control und zur Deinstallation in [`docs/installation.md`](docs/installation.md); Schritt für Schritt für Windows in [`docs/anleitung-windows.md`](docs/anleitung-windows.md). Die App baut im Normalbetrieb keine Netzverbindung auf und hat keine Update-Funktion.
+Installer für Windows (NSIS, MSI) und Linux (`.deb`, AppImage) entstehen in CI im Job „Installers“. Sie sind vorerst nicht signiert; Hinweise zu SmartScreen, Smart App Control und zur Deinstallation in [`docs/installation.md`](docs/installation.md); Schritt für Schritt für Windows in [`docs/anleitung-windows.md`](docs/anleitung-windows.md). Die App baut im Normalbetrieb keine Netzverbindung auf und hat keine Update-Funktion; einzige Ausnahme ist der KI-Assistent, wenn Sie ihn erlauben (siehe Datenschutz).
 
 ## Voraussetzungen
 
@@ -74,6 +74,10 @@ Ordnung ist freiwillig: **Subnetze** gliedern die Bibliothek als Baum (Explorer 
 
 Nichts geht verloren, ohne dass Sie es wollen (vier Stufen): Beim nächsten Start sind die Tabs der letzten Sitzung wieder offen, mit Ansicht und Auswahl. Nach einem Absturz bietet die App an, was seit dem letzten Speichern getippt wurde (es fehlen höchstens die letzten ein bis zwei Sekunden). Gelöschte Dokumente liegen im Papierkorb des Explorers, bis Sie ihn leeren oder 30 Tage um sind; „Wiederherstellen“ bringt sie mit allen Verbindungen zurück. Ältere Stände eines Dokuments zeigt „Versionen …“ in der Befehlspalette, neben dem aktuellen Stand; „Version speichern …“ legt einen benannten Stand an, der bleibt. Vor jeder Wiederherstellung sichert die App den aktuellen Stand als Version. Dokumente, die Sie gerade nicht brauchen, legen Sie ins Archiv. Wie lange Papierkorb und Versionen aufbewahrt werden, stellen Sie unter Einstellungen › Bibliothek ein.
 
+**Code-Dateien** (etwa `.py`, `.ts`, `.rs`, `.json`) öffnen in einem eigenen Code-Editor mit Syntaxfarben, Einrückung, mehreren Cursorn (`Alt` + Klick, `Strg + D`), Kommentar umschalten (`Strg + /`), „Gehe zu Zeile“ (`Strg + G`) und Zeilenumbruch (`Alt + Z`). „Datei › Neue Code-Datei …“ legt eine neue an.
+
+**KI-Assistent** – standardmäßig aus. Unter Einstellungen › KI-Assistent erlauben Sie ihn und wählen Claude (Anthropic), ChatGPT (OpenAI) oder Gemini (Google) mit Ihrem eigenen Schlüssel. `Strg + Umschalt + A` öffnet die Seitenleiste; auf Wunsch geht der markierte Text oder das aktive Dokument mit. Vor jedem Senden zeigt eine Vorschau genau, was an den Anbieter geht.
+
 Dateien außerhalb der Bibliothek öffnen Sie mit `Strg + O` (oder per Doppelklick auf eine `.pwrite`-Datei). Kodierung und Zeilenenden bleiben, wie sie sind; gespeichert wird mit `Strg + S` (automatisch nur, wenn Sie es unter Einstellungen › Allgemein einschalten). Ändert ein anderes Programm die Datei, fragt die App, welche Fassung gelten soll.
 
 | Aktion                                 | Kürzel (macOS: `Cmd` statt `Strg`)             |
@@ -97,12 +101,13 @@ Dateien außerhalb der Bibliothek öffnen Sie mit `Strg + O` (oder per Doppelkli
 | Als reinen Text einfügen               | `Strg + Umschalt + V`                          |
 | Vergrößern, Verkleinern, Originalgröße | `Strg + +`, `Strg + -`, `Strg + 0`             |
 | Einstellungen                          | `Strg + ,`                                     |
+| KI-Assistent (wenn erlaubt)            | `Strg + Umschalt + A`                          |
 
 Alle Kürzel außer denen der Texteingabe (Rückgängig, Wiederholen, Einfügen) lassen sich unter Einstellungen › Tastenkürzel ändern; Konflikte werden gemeldet. Eigene Designs (JSON-Dateien mit allen Farben, Kontrast mindestens 4,5:1) importieren Sie unter Einstellungen › Allgemein.
 
 ## Datenschutz
 
-Project Write arbeitet vollständig lokal. Die Bibliothek ist in Version 1.0 nicht verschlüsselt; empfohlen wird die Datenträgerverschlüsselung des Betriebssystems (BitLocker, FileVault, LUKS).
+Project Write arbeitet vollständig lokal. Einzige Ausnahme ist der KI-Assistent, und nur, wenn Sie ihn unter Einstellungen › KI-Assistent erlauben: Dann geht eine Frage erst nach Ihrer Bestätigung in der Vorschau an den gewählten Anbieter, über Ihr Konto und zu dessen Bedingungen und Kosten. Ihr Schlüssel liegt im Schlüsselbund des Systems; die Unterhaltung bleibt nur im Arbeitsspeicher. Die Bibliothek ist in Version 1.0 nicht verschlüsselt; empfohlen wird die Datenträgerverschlüsselung des Betriebssystems (BitLocker, FileVault, LUKS).
 
 ## Lizenz
 

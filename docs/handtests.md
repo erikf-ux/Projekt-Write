@@ -90,6 +90,19 @@ Referenzgerät nach Abschnitt 6: ein vier Jahre alter Mittelklasse-Laptop, 8 GB 
 
 Zielwerte: `docs/leistung-und-barrierefreiheit.md`.
 
+## 6. KI-Assistent mit echtem Anbieter (Phase 23)
+
+Die E2E-Tests sprechen nur mit einem Ersatz auf `127.0.0.1` (ADR 0045, Entscheidung 11). Echte Verbindungen prüft nur dieser Test, mit einem eigenen Schlüssel bei mindestens einem Anbieter. Die Anfragen kosten beim Anbieter etwas Geld.
+
+1. **Schlüsselbund:** „Einstellungen › KI-Assistent“, „Cloud-KI erlauben“ einschalten, Schlüssel speichern. Windows: Er steht danach in der Anmeldeinformationsverwaltung unter `app.projectwrite.desktop`. Linux (GNOME-Schlüsselbund oder KWallet): Er steht im Schlüsselbund, etwa in „Passwörter und Schlüssel“ (Seahorse). Ohne laufenden Schlüsselbund meldet die App, dass keiner gefunden wurde, und bietet kein Feld an.
+2. **Modellliste:** „Modellliste laden …“, Vorschau prüfen (nur `GET`, kein Inhalt), senden. Die Liste erscheint; ein Modell wählen.
+3. **Frage mit markiertem Text:** in einem Dokument Text markieren, `Strg + Umschalt + A`, Frage stellen, „Markierten Text“ wählen, „Senden …“. Die Vorschau nennt Adresse und Modell und zeigt Frage und Text; in der technischen Ansicht ist der Schlüssel verdeckt. „Senden“: Die Antwort erscheint, „Am Cursor einfügen“ fügt sie ins Dokument ein.
+4. **Abbrechen:** eine lange Antwort anfordern und während „Warte auf die Antwort …“ abbrechen.
+5. **Falscher Schlüssel:** einen ungültigen Schlüssel speichern und fragen: Meldung „Der Anbieter lehnt den Schlüssel ab“.
+6. **Ohne Netz:** Netzwerk trennen und fragen: Meldung „Keine Verbindung zum Anbieter“.
+7. **Spuren:** Im Protokoll (`logs/project-write.log` im Datenordner) stehen nur Zeilen wie `ai claude answer: status 200 in … ms`, keine Frage, keine Antwort, kein Schlüssel. In `settings.json` steht kein Schlüssel.
+8. **Ausschalten:** „Cloud-KI erlauben“ aus: Seitenleiste, Befehl und Menüeintrag „KI-Assistent“ verschwinden; der Schlüssel bleibt im Schlüsselbund und lässt sich vorher mit „Schlüssel entfernen“ löschen.
+
 ## Protokoll
 
 | Test                              | Gerät, System, Version                                                                                                      | Datum      | Ergebnis                                                                                                    | Befunde        |
@@ -100,3 +113,4 @@ Zielwerte: `docs/leistung-und-barrierefreiheit.md`.
 | 3. Tastatur                       |                                                                                                                             |            |                                                                                                             |                |
 | 4. Screenreader                   |                                                                                                                             |            |                                                                                                             |                |
 | 5. Referenzgerät                  |                                                                                                                             |            |                                                                                                             |                |
+| 6. KI-Assistent                   |                                                                                                                             |            |                                                                                                             |                |
