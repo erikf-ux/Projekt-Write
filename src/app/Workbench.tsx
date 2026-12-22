@@ -76,6 +76,7 @@ import { useBindings, useShortcutLabel } from './bindings';
 import { markReadyForInput, SESSION_RESTORED_MARK, TREE_LOADED_MARK } from './readyMark';
 import { startPdfTexts, stopPdfTexts } from '@/modules/media/pdfText';
 import { stopWatchingDatabaseCheck, watchDatabaseCheck } from '@/modules/library/databaseCheck';
+import { takeStartLists } from '@/modules/library/startLists';
 
 /** How often external files are compared with their state on disk. */
 export const EXTERNAL_CHECK_MS = 2000;
@@ -139,9 +140,14 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       // before the tabs come back. Media (Phase 8) are asked for in the
       // same moment, but last – their answer, thousands of entries in a
       // large library, must not hold up the Explorer – and the tabs do not
-      // wait for them.
-      const treeLoaded = Promise.all([useWorkspace.getState().refresh(), useStructure.getState().load()]);
-      void useMedia.getState().load();
+      // wait for them. At start, all three were asked for while the
+      // workbench rendered (Phase 22).
+      const early = takeStartLists(libraryKey);
+      const treeLoaded = Promise.all([
+        useWorkspace.getState().refresh(early?.documents),
+        useStructure.getState().load(early?.structure),
+      ]);
+      void useMedia.getState().load(early?.media);
       await treeLoaded;
       performance.mark(TREE_LOADED_MARK);
       await createSampleSubnets();

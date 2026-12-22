@@ -24,6 +24,7 @@ import type { UndoHistory } from '@/types/generated/UndoHistory';
 import type { UndoStep } from '@/types/generated/UndoStep';
 import type { UpdateSubnetRequest } from '@/types/generated/UpdateSubnetRequest';
 import { buildIndex, subtree } from './tree';
+import type { StructureState } from '@/types/generated/StructureState';
 
 /** Subnets (primary first) and tags of an element (document or medium). */
 export interface Placement {
@@ -51,7 +52,8 @@ interface StructureStore {
    */
   byElement: Record<string, Placement>;
   history: UndoHistory;
-  load: () => Promise<void>;
+  /** Loads the structure; `early` is an answer already on its way (Phase 22). */
+  load: (early?: Promise<CommandResult<StructureState>>) => Promise<void>;
   reset: () => void;
   /** Takes over what Rust answered. */
   apply: (update: StructureUpdate) => void;
@@ -188,8 +190,8 @@ export const useStructure = create<StructureStore>((set, get) => {
     byElement: {},
     history: { undo: null, redo: null },
 
-    load: async () => {
-      const result = await call('structure_state', {});
+    load: async (early) => {
+      const result = await (early ?? call('structure_state', {}));
       if (!result.ok) {
         set({ loaded: true });
         return;

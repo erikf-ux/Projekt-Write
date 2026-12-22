@@ -11,7 +11,7 @@ import { ask } from '@/components/prompt/promptStore';
 import { translate, useLocale } from '@/i18n';
 import { useUi } from '@/modules/settings/uiStore';
 import { setMediaLookup, setMediaReloader, useStructure } from '@/modules/structure/structureStore';
-import { call, callWithProgress, importMediaBytes } from '@/services/ipc';
+import { call, callWithProgress, importMediaBytes, type CommandResult } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { Decision } from '@/types/generated/Decision';
 import type { ImportOutcome } from '@/types/generated/ImportOutcome';
@@ -19,6 +19,7 @@ import type { ImportPreview } from '@/types/generated/ImportPreview';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import type { MediaUse } from '@/types/generated/MediaUse';
 import { mediaFromColumns } from './mediaColumns';
+import type { MediaColumns } from '@/types/generated/MediaColumns';
 
 /** Where an import comes from. */
 export type ImportSource = 'files' | 'folder' | 'drop';
@@ -47,8 +48,9 @@ interface MediaStore {
   /** Resolves the import dialog of the current batch. */
   lastImport: ImportOutcome | null;
   lastError: CommandError | null;
-  load: () => Promise<void>;
-  refresh: () => Promise<void>;
+  /** Loads media and trash; `early` is a media list already on its way (Phase 22). */
+  load: (early?: Promise<CommandResult<MediaColumns>>) => Promise<void>;
+  refresh: (early?: Promise<CommandResult<MediaColumns>>) => Promise<void>;
   refreshTrash: () => Promise<void>;
   reset: () => void;
   upsert: (summary: MediaSummary) => void;
@@ -144,13 +146,13 @@ export const useMedia = create<MediaStore>((set, get) => ({
   lastImport: null,
   lastError: null,
 
-  load: async () => {
-    await Promise.all([get().refresh(), get().refreshTrash()]);
+  load: async (early) => {
+    await Promise.all([get().refresh(early), get().refreshTrash()]);
     set({ loaded: true });
   },
 
-  refresh: async () => {
-    const result = await call('media_list', {});
+  refresh: async (early) => {
+    const result = await (early ?? call('media_list', {}));
     if (result.ok) {
       set({ media: mediaFromColumns(result.value) });
     } else {

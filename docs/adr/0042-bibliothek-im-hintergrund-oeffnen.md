@@ -62,6 +62,8 @@ Unter Windows sank der Kaltstart auf 2,39 s. Die neue Zeile „Start in detail�
 
 **Entscheidung 9: Das Aufräumen beim Start läuft in zwei Teilen.** Der Papierkorb wird geleert, bevor eine Anfrage die Bibliothek bekommt, denn die Listen des Starts zeigen ihn. Danach wird die exklusive Sperre zur Lesesperre. Die Aufbewahrungsregeln der Versionen laufen dann neben den Listen des Starts; keine Liste des Starts zeigt Versionen. Ändernde Befehle warten wie bisher, bis auch dieser Teil fertig ist. Lokal entfielen von 76 ms Aufräumen 66 ms auf die Versionen.
 
+**Entscheidung 10: Die Oberfläche fragt die Listen des Starts früher ab.** Sobald Rust die Bibliothek als offen meldet, fragt die Oberfläche Dokumente, Struktur und Medien ab (`askStartListsEarly`). Bisher geschah das erst, nachdem die Werkbank zum ersten Mal gezeichnet war; dazwischen lagen lokal 65 bis 80 ms, unter Windows 46 ms. Die Werkbank übernimmt die Antworten genau einmal und nur für dieselbe Bibliothek (`takeStartLists`). Sind sie älter als 10 s, fragt sie neu. So kann keine veraltete Liste übernommen werden.
+
 ## Verworfen
 
 - **Öffnen in einem eigenen Thread ohne Reservierung:** Befehle sähen kurz eine geschlossene Bibliothek, und der Startbildschirm blitzte auf. „Bibliothek anlegen“ könnte mit dem Öffnen um die Bibliothek konkurrieren.

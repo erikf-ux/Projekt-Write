@@ -37,7 +37,7 @@ import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { setDocumentReloader, useStructure } from '@/modules/structure/structureStore';
 import { documentsFromColumns } from './documentColumns';
-import { call } from '@/services/ipc';
+import { call, type CommandResult } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
@@ -47,6 +47,7 @@ import type { LineEnding } from '@/types/generated/LineEnding';
 import type { RecentFileEntry } from '@/types/generated/RecentFileEntry';
 import type { TextEncoding } from '@/types/generated/TextEncoding';
 import type { TextFormat } from '@/types/generated/TextFormat';
+import type { DocumentColumns } from '@/types/generated/DocumentColumns';
 
 export const AUTOSAVE_DELAY_MS = 1000;
 /** A draft is written at most this long after the first unsaved input. */
@@ -156,7 +157,8 @@ interface WorkspaceStore {
   /** Document whose title is being edited in the Explorer. */
   renaming: string | null;
   lastError: CommandError | null;
-  refresh: () => Promise<void>;
+  /** Loads the documents; `early` is an answer already on its way (Phase 22). */
+  refresh: (early?: Promise<CommandResult<DocumentColumns>>) => Promise<void>;
   /**
    * Opens a library document in a tab. With `activate: false` the tab is
    * added behind the others (restoring the last session).
@@ -679,8 +681,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     recentFiles: [],
     trash: [],
 
-    refresh: async () => {
-      const result = await call('documents_list', {});
+    refresh: async (early) => {
+      const result = await (early ?? call('documents_list', {}));
       if (result.ok) {
         set({ documents: documentsFromColumns(result.value), listLoaded: true, listError: null });
       } else {

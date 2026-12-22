@@ -12,6 +12,7 @@ import type { CommandError } from '@/types/generated/CommandError';
 import type { LibraryStatus } from '@/types/generated/LibraryStatus';
 import type { LocationChoice } from '@/types/generated/LocationChoice';
 import type { MoveProgress } from '@/types/generated/MoveProgress';
+import { askStartListsEarly } from './startLists';
 
 export type Prompt =
   /** Sync folder or network drive: create/move there anyway? */
@@ -162,6 +163,10 @@ export const useLibrary = create<LibraryState>((set, get) => {
     load: async () => {
       const status = await libraryService.status();
       if (status.ok) {
+        // The workbench takes these over while it renders (Phase 22).
+        if (status.value.state === 'open') {
+          askStartListsEarly(status.value.library.displayPath);
+        }
         set({ status: status.value });
       } else {
         set({
