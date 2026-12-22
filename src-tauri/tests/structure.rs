@@ -602,3 +602,57 @@ async fn pwrite_files_carry_their_tags() {
     assert_eq!(structure.tags().await.unwrap().len(), 2);
     f.library.close().await;
 }
+
+/// F-68: the start reads the subnets and tags of all elements grouped by the
+/// database; they come in the same order as for one element.
+#[tokio::test]
+async fn all_elements_match_each_element() {
+    let f = fixture().await;
+    let structure = f.library.structure();
+    let documents = f.library.documents();
+    let a = subnet(&structure, "A", None).await;
+    let b = subnet(&structure, "B", None).await;
+    let c = subnet(&structure, "C", None).await;
+    let mut ids = Vec::new();
+    for n in 0..4 {
+        let doc = documents
+            .create(&format!("Szene {n}"), DocumentFormat::Md, b"")
+            .await
+            .unwrap();
+        ids.push(doc.id);
+    }
+    // Several subnets, the primary not the oldest; one without any.
+    structure.move_document(ids[0], Some(b)).await.unwrap();
+    f.clock.advance(MINUTE);
+    structure.assign(ids[0], c).await.unwrap();
+    f.clock.advance(MINUTE);
+    structure.assign(ids[0], a).await.unwrap();
+    structure.set_primary(ids[0], a).await.unwrap();
+    structure.move_document(ids[1], Some(c)).await.unwrap();
+    // Tags in the order they were given, also without a subnet.
+    for (n, name) in ["Zeta", "Alpha", "Mitte"].into_iter().enumerate() {
+        f.clock.advance(MINUTE);
+        structure.tag_document(ids[0], name).await.unwrap();
+        if n > 0 {
+            structure.tag_document(ids[2], name).await.unwrap();
+        }
+    }
+
+    let (all, media) = structure.all_elements().await.unwrap();
+    assert!(media.is_empty());
+    assert_eq!(
+        all.len(),
+        3,
+        "the document without subnets and tags is left out"
+    );
+    for element in &all {
+        assert_eq!(element, &structure.document(&element.id).await.unwrap());
+    }
+    let first = all.iter().find(|e| e.id == ids[0].to_string()).unwrap();
+    assert_eq!(
+        first.subnet_ids,
+        [a, b, c].map(|id| id.to_string()).to_vec()
+    );
+    assert_eq!(first.tag_ids.len(), 3);
+    f.library.close().await;
+}

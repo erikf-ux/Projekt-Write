@@ -23,6 +23,14 @@ pub enum ElementKind {
     Media,
 }
 
+/// Subnets and tags of one element (see [`all_element_structures`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElementStructureRow {
+    pub element: Element,
+    pub subnet_ids: Vec<String>,
+    pub tag_ids: Vec<String>,
+}
+
 /// A document or a medium, by id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Element {
@@ -319,6 +327,51 @@ pub async fn all_memberships(pool: &SqlitePool) -> Result<Vec<MembershipRow>, sq
     .await?
     .iter()
     .map(membership_from)
+    .collect()
+}
+
+/// Subnets and tags of every element that has any, in one row per element
+/// (F-68): the database groups them, so the start reads 15,000 rows instead
+/// of 47,000 in the reference library. Subnets: the primary first, the others
+/// by age; tags in the order they were given (as `memberships_of` and
+/// `tags_of` order them).
+pub async fn all_element_structures(
+    pool: &SqlitePool,
+) -> Result<Vec<ElementStructureRow>, sqlx::Error> {
+    sqlx::query(
+        "WITH memberships AS ( \
+           SELECT document_id, media_id, \
+                  group_concat(subnet_id, ',' ORDER BY is_primary DESC, created_at, subnet_id) AS subnets \
+             FROM subnet_memberships GROUP BY document_id, media_id), \
+         tags AS ( \
+           SELECT document_id, NULL AS media_id, \
+                  group_concat(tag_id, ',' ORDER BY created_at, tag_id) AS tags \
+             FROM document_tags GROUP BY document_id \
+           UNION ALL \
+           SELECT NULL, media_id, group_concat(tag_id, ',' ORDER BY created_at, tag_id) \
+             FROM media_tags GROUP BY media_id) \
+         SELECT document_id, media_id, max(subnets) AS subnets, max(tags) AS tags FROM ( \
+           SELECT document_id, media_id, subnets, NULL AS tags FROM memberships \
+           UNION ALL \
+           SELECT document_id, media_id, NULL, tags FROM tags) \
+         GROUP BY document_id, media_id",
+    )
+    .fetch_all(pool)
+    .await?
+    .iter()
+    .map(|row| {
+        let ids = |column: &str| -> Result<Vec<String>, sqlx::Error> {
+            Ok(row
+                .try_get::<Option<String>, _>(column)?
+                .map(|list| list.split(',').map(str::to_owned).collect())
+                .unwrap_or_default())
+        };
+        Ok(ElementStructureRow {
+            element: element_from(row)?,
+            subnet_ids: ids("subnets")?,
+            tag_ids: ids("tags")?,
+        })
+    })
     .collect()
 }
 

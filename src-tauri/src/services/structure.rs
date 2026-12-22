@@ -350,30 +350,15 @@ impl Structure {
     pub async fn all_elements(
         &self,
     ) -> Result<(Vec<ElementStructure>, Vec<ElementStructure>), StructureError> {
-        let mut by_element: BTreeMap<Element, (Vec<MembershipRow>, Vec<String>)> = BTreeMap::new();
-        for membership in rows::all_memberships(self.database.reader()).await? {
-            by_element
-                .entry(membership.element.clone())
-                .or_default()
-                .0
-                .push(membership);
-        }
-        for tag in rows::all_element_tags(self.database.reader()).await? {
-            by_element
-                .entry(tag.element)
-                .or_default()
-                .1
-                .push(tag.tag_id);
-        }
         let mut documents = Vec::new();
         let mut media = Vec::new();
-        for (element, (memberships, tag_ids)) in by_element {
+        for row in rows::all_element_structures(self.database.reader()).await? {
             let structure = ElementStructure {
-                id: element.id,
-                subnet_ids: ordered_subnets(&memberships),
-                tag_ids,
+                id: row.element.id,
+                subnet_ids: row.subnet_ids,
+                tag_ids: row.tag_ids,
             };
-            match element.kind {
+            match row.element.kind {
                 ElementKind::Document => documents.push(structure),
                 ElementKind::Media => media.push(structure),
             }
