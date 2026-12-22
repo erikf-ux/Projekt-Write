@@ -4,6 +4,6 @@ import type { MediaKind } from "./MediaKind";
 /**
  * The media of `media_list` field by field: entry `i` of each field
  * belongs to the same medium, as with the documents (Phase 22, ADR 0042).
- * The answer of the reference library shrinks from 1.9 MB to about half.
+ * The answer of the reference library shrinks from 1.9 to 1.0 MB.
  */
 export type MediaColumns = { id: Array<string>, kind: Array<MediaKind>, mimeType: Array<string>, title: Array<string>, description: Array<string>, originalName: Array<string>, importFolder: Array<string | null>, sizeBytes: Array<number>, width: Array<number | null>, height: Array<number | null>, pageCount: Array<number | null>, createdAt: Array<string>, updatedAt: Array<string>, favoritedAt: Array<string | null>, lastOpenedAt: Array<string | null>, archivedAt: Array<string | null>, deletedAt: Array<string | null>, };
