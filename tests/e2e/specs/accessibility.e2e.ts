@@ -95,6 +95,8 @@ const HIDDEN_HERE: Record<string, string> = {
   'backup.create': 'not while a backup runs',
   'backup.check': 'not while a backup runs',
   'backup.restore': 'not while a backup runs',
+  'ai.focus': 'only while the cloud AI is allowed (ADR 0045; ai.e2e.ts switched it off again)',
+  'ai.newConversation': 'only during a conversation with the AI assistant',
 };
 
 /** Commands that open a dialog, run by keyboard from the palette. */

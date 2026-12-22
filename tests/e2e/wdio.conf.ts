@@ -20,6 +20,7 @@ import {
   tempDir,
 } from './sandbox';
 import { measurementsFile } from './measurements';
+import { startAiServer, type AiServer } from './aiServer';
 
 if (!fs.existsSync(application)) {
   throw new Error(`App binary not found at ${application}. Run "npm run build:e2e" first.`);
@@ -60,6 +61,12 @@ process.env['PW_E2E_PICK_SETTINGS'] = Object.values(pickedSettings).join(path.de
 process.env['PW_E2E_NO_AUTO_BACKUP'] = '1';
 // Web links are recorded there instead of starting a browser.
 process.env['PW_E2E_OPENED_LINKS'] = openedLinks;
+// AI keys live in memory instead of the key store of the system (ADR 0045,
+// decision 11); the AI test server is set in onPrepare.
+process.env['PW_E2E_KEY_STORE'] = 'memory';
+
+/** The stand-in for the AI providers, in the launcher only. */
+let aiServer: AiServer | null = null;
 
 const specs = path.join(root, 'tests', 'e2e', 'specs');
 
@@ -88,6 +95,7 @@ export const config: WebdriverIO.Config = {
     path.join(specs, 'editor-menu.e2e.ts'),
     path.join(specs, 'extensions.e2e.ts'),
     path.join(specs, 'settings-transfer.e2e.ts'),
+    path.join(specs, 'ai.e2e.ts'),
     path.join(specs, 'accessibility.e2e.ts'),
     path.join(specs, 'session-quit.e2e.ts'),
     path.join(specs, 'session-restored.e2e.ts'),
@@ -112,8 +120,15 @@ export const config: WebdriverIO.Config = {
   // why a worker failed to start.
   logLevel: 'warn',
   waitforTimeout: 20_000,
+  // The AI test server on 127.0.0.1 for the whole run: the workers and the
+  // app they start inherit its address.
+  onPrepare: async () => {
+    aiServer = await startAiServer();
+    process.env['PW_E2E_AI_ENDPOINT'] = aiServer.origin;
+  },
   // The measurements once more, last in the log (measurements.ts).
-  onComplete: () => {
+  onComplete: async () => {
+    await aiServer?.close();
     if (fs.existsSync(measurementsFile)) {
       console.log(`\nMeasurements:\n${fs.readFileSync(measurementsFile, 'utf8')}`);
     }
