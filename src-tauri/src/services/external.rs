@@ -28,6 +28,7 @@ use ts_rs::TS;
 use crate::clock::Generators;
 use crate::filesystem::atomic;
 use crate::security::paths::display_path;
+use crate::services::code::CodeLanguage;
 use crate::services::documents::{DocumentFormat, MAX_DOCUMENT_BYTES};
 use crate::services::encoding::{self, EncodingError, LineEnding, TextEncoding};
 use crate::services::import;
@@ -95,6 +96,8 @@ pub struct ExternalFileInfo {
     /// The folder, for display only.
     pub folder: String,
     pub format: DocumentFormat,
+    /// A code file (ADR 0044): plain text shown in the code editor.
+    pub language: Option<CodeLanguage>,
     #[ts(type = "number")]
     pub size: u64,
     /// At least [`LARGE_FILE_BYTES`]: ask before reading.
@@ -159,6 +162,7 @@ pub struct RecentFileEntry {
     pub name: String,
     pub folder: String,
     pub format: DocumentFormat,
+    pub language: Option<CodeLanguage>,
     pub opened_at: String,
     /// The file is not there (any more).
     pub missing: bool,
@@ -200,6 +204,7 @@ struct Loaded {
 struct OpenFile {
     path: PathBuf,
     format: DocumentFormat,
+    language: Option<CodeLanguage>,
     loaded: Option<Loaded>,
 }
 
@@ -224,7 +229,7 @@ impl ExternalFiles {
     pub fn register(&self, path: &Path) -> Result<ExternalFileInfo, ExternalError> {
         // The real file, so saving replaces it and not a link to it.
         let path = fs::canonicalize(path)?;
-        let format = format_of_path(&path)?;
+        let (format, language) = kind_of_path(&path)?;
         let metadata = fs::metadata(&path)?;
         if !metadata.is_file() {
             return Err(ExternalError::UnsupportedType);
@@ -250,6 +255,7 @@ impl ExternalFiles {
                         OpenFile {
                             path: path.clone(),
                             format,
+                            language,
                             loaded: None,
                         },
                     );
@@ -258,7 +264,7 @@ impl ExternalFiles {
             }
         };
         self.remember_recent(&path);
-        Ok(info(id, &path, format, metadata.len()))
+        Ok(info(id, &path, format, language, metadata.len()))
     }
 
     /// Whether a file is open in this session (its tab exists).
@@ -436,16 +442,24 @@ impl ExternalFiles {
         target: &Path,
         request: &SaveRequest,
     ) -> Result<ExternalFileInfo, ExternalError> {
-        let (format, loaded) = {
+        let (format, language, current, loaded) = {
             let open = lock(&self.open);
             let file = open.get(id).ok_or(ExternalError::Unknown)?;
-            (file.format, file.loaded.clone())
+            (
+                file.format,
+                file.language,
+                file.path.clone(),
+                file.loaded.clone(),
+            )
         };
         let loaded = loaded.ok_or(ExternalError::Unknown)?;
         if loaded.newer_format {
             return Err(ExternalError::NewerFormat);
         }
-        let target = with_extension_of(target, format);
+        let (target, language) = match language {
+            Some(_) => with_code_extension(target, &current),
+            None => (with_extension_of(target, format), None),
+        };
         let text = normalise(&request.text);
         let encoding = effective_encoding(format, request.encoding);
         let line_ending = effective_line_ending(format, request.line_ending);
@@ -466,6 +480,7 @@ impl ExternalFiles {
             open.retain(|other, file| other == id || file.path != path);
             let file = open.get_mut(id).ok_or(ExternalError::Unknown)?;
             file.path.clone_from(&path);
+            file.language = language;
             file.loaded = Some(Loaded {
                 stamp,
                 encoding,
@@ -476,7 +491,13 @@ impl ExternalFiles {
             });
         }
         self.remember_recent(&path);
-        Ok(info(id.to_owned(), &path, format, data.len() as u64))
+        Ok(info(
+            id.to_owned(),
+            &path,
+            format,
+            language,
+            data.len() as u64,
+        ))
     }
 
     /// The content for "In Bibliothek aufnehmen": the text the user sees,
@@ -485,6 +506,10 @@ impl ExternalFiles {
     pub fn import_source(&self, id: &str, text: &str) -> Result<(String, Vec<u8>), ExternalError> {
         let open = lock(&self.open);
         let file = open.get(id).ok_or(ExternalError::Unknown)?;
+        if file.language.is_some() {
+            // The library has no code documents (ADR 0044, decision 2).
+            return Err(ExternalError::UnsupportedType);
+        }
         let name = file_name(&file.path);
         let text = normalise(text);
         let data = if file.format.is_rich_text() {
@@ -505,6 +530,20 @@ impl ExternalFiles {
         Ok((name, data))
     }
 
+    /// "Neue Code-Datei" (ADR 0044, decision 10): writes an empty file at
+    /// `target`, chosen in the save dialog (which asks before it replaces a
+    /// file), and takes it into the session. A file that is open in a tab is
+    /// left as it is; its tab is shown instead.
+    pub fn create_code_file(&self, target: &Path) -> Result<ExternalFileInfo, ExternalError> {
+        let Ok((_, Some(_))) = kind_of_path(target) else {
+            return Err(ExternalError::UnsupportedType);
+        };
+        if !self.is_open(target) {
+            atomic::write_atomic_keeping_permissions(target, b"")?;
+        }
+        self.register(target)
+    }
+
     /// Ends the session of a file (its tab was closed).
     pub fn close(&self, id: &str) {
         lock(&self.open).remove(id);
@@ -517,12 +556,13 @@ impl ExternalFiles {
             .iter()
             .filter_map(|entry| {
                 let path = PathBuf::from(&entry.path);
-                let format = format_of_path(&path).ok()?;
+                let (format, language) = kind_of_path(&path).ok()?;
                 Some(RecentFileEntry {
                     id: recent_id(&entry.path),
                     name: file_name(&path),
                     folder: folder_of(&path),
                     format,
+                    language,
                     opened_at: entry.opened_at.clone(),
                     missing: !path.is_file(),
                 })
@@ -645,12 +685,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn info(id: String, path: &Path, format: DocumentFormat, size: u64) -> ExternalFileInfo {
+fn info(
+    id: String,
+    path: &Path,
+    format: DocumentFormat,
+    language: Option<CodeLanguage>,
+    size: u64,
+) -> ExternalFileInfo {
     ExternalFileInfo {
         id,
         name: file_name(path),
         folder: folder_of(path),
         format,
+        language,
         size,
         large: size >= LARGE_FILE_BYTES,
     }
@@ -672,6 +719,37 @@ pub fn format_of_path(path: &Path) -> Result<DocumentFormat, ExternalError> {
     import::format_of(&name.to_string_lossy())
         .map(|(_, format)| format)
         .map_err(|_| ExternalError::UnsupportedType)
+}
+
+/// Format and, for a code file, language by extension: the document
+/// formats first, then the languages of the code editor (ADR 0044). A code
+/// file is plain text for reading and saving.
+pub fn kind_of_path(path: &Path) -> Result<(DocumentFormat, Option<CodeLanguage>), ExternalError> {
+    if let Ok(format) = format_of_path(path) {
+        return Ok((format, None));
+    }
+    let name = path.file_name().ok_or(ExternalError::UnsupportedType)?;
+    CodeLanguage::from_file_name(&name.to_string_lossy())
+        .map(|language| (DocumentFormat::Txt, Some(language)))
+        .ok_or(ExternalError::UnsupportedType)
+}
+
+/// The target of "Speichern unter" for a code file: a target with a code
+/// extension keeps it (the language follows it); any other name gets the
+/// extension of `current`, as document formats get theirs.
+fn with_code_extension(target: &Path, current: &Path) -> (PathBuf, Option<CodeLanguage>) {
+    if let Ok((_, Some(language))) = kind_of_path(target) {
+        return (target.to_path_buf(), Some(language));
+    }
+    let extension = current.extension().unwrap_or_default();
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(".");
+    name.push(extension);
+    let target = target.with_file_name(name);
+    let language = kind_of_path(&target)
+        .ok()
+        .and_then(|(_, language)| language);
+    (target, language)
 }
 
 /// `target` with the extension of `format` unless it has one of it.
@@ -1016,6 +1094,107 @@ mod tests {
         assert_eq!(recent.len(), 2);
         assert_eq!(recent[0].name, "kopie.md");
         assert_eq!(recent[1].name, "entwurf.md");
+    }
+
+    /// Code files (ADR 0044) are plain text with a language: encoding and
+    /// line endings stay, the library does not take them, "Speichern unter"
+    /// keeps a code extension.
+    #[test]
+    fn code_files_open_as_text_with_their_language() {
+        let f = fixture();
+        let path = f.write(
+            "Rechner.PY",
+            b"\xEF\xBB\xBFdef summe(a, b):\r\n\treturn a + b\r\n",
+        );
+        let info = f.files.register(&path).unwrap();
+        assert_eq!(info.format, DocumentFormat::Txt);
+        assert_eq!(info.language, Some(CodeLanguage::Python));
+        let text = f.files.read(&info.id).unwrap();
+        assert_eq!(text.text, "def summe(a, b):\n\treturn a + b\n");
+        assert_eq!(text.encoding, TextEncoding::Utf8Bom);
+        assert_eq!(text.line_ending, LineEnding::Crlf);
+        let saved = f
+            .files
+            .save(
+                &info.id,
+                &request(
+                    "def summe(a, b):\n\treturn a + b  # Summe\n",
+                    TextEncoding::Utf8Bom,
+                    LineEnding::Crlf,
+                ),
+            )
+            .unwrap();
+        assert_eq!(saved, SaveOutcome::Saved);
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            b"\xEF\xBB\xBFdef summe(a, b):\r\n\treturn a + b  # Summe\r\n"
+        );
+        // The library has no code documents.
+        assert!(matches!(
+            f.files.import_source(&info.id, "x = 1\n"),
+            Err(ExternalError::UnsupportedType)
+        ));
+        // Recent files know the language.
+        assert_eq!(f.files.recent()[0].language, Some(CodeLanguage::Python));
+        // A new code extension changes the language, any other name keeps
+        // the extension of the file.
+        let typed = f
+            .files
+            .save_as(
+                &info.id,
+                &f.dir.path().join("rechner.pyi"),
+                &request("x: int\n", TextEncoding::Utf8, LineEnding::Lf),
+            )
+            .unwrap();
+        assert_eq!(typed.language, Some(CodeLanguage::Python));
+        assert_eq!(typed.name, "rechner.pyi");
+        let script = f
+            .files
+            .save_as(
+                &info.id,
+                &f.dir.path().join("skript.sh"),
+                &request("echo hallo\n", TextEncoding::Utf8, LineEnding::Lf),
+            )
+            .unwrap();
+        assert_eq!(script.language, Some(CodeLanguage::Shell));
+        let renamed = f
+            .files
+            .save_as(
+                &info.id,
+                &f.dir.path().join("notizen.txt"),
+                &request("echo hallo\n", TextEncoding::Utf8, LineEnding::Lf),
+            )
+            .unwrap();
+        assert_eq!(renamed.name, "notizen.txt.sh");
+        assert_eq!(renamed.language, Some(CodeLanguage::Shell));
+    }
+
+    #[test]
+    fn new_code_files_are_created_empty_and_need_a_code_extension() {
+        let f = fixture();
+        let target = f.dir.path().join("neu.rs");
+        let info = f.files.create_code_file(&target).unwrap();
+        assert_eq!(info.language, Some(CodeLanguage::Rust));
+        assert_eq!(info.size, 0);
+        assert_eq!(fs::read(&target).unwrap(), b"");
+        assert_eq!(f.files.read(&info.id).unwrap().text, "");
+        // The save dialog asked before replacing a file that is not open.
+        let other = f.write("alt.go", b"package main\n");
+        let replaced = f.files.create_code_file(&other).unwrap();
+        assert_eq!(fs::read(&other).unwrap(), b"");
+        // A file open in a tab stays as it is and keeps its id.
+        f.files.read(&replaced.id).unwrap();
+        fs::write(&other, b"package main\n").unwrap();
+        let again = f.files.create_code_file(&other).unwrap();
+        assert_eq!(again.id, replaced.id);
+        assert_eq!(fs::read(&other).unwrap(), b"package main\n");
+        for name in ["notiz.txt", "ohne-endung", "bild.png"] {
+            assert!(matches!(
+                f.files.create_code_file(&f.dir.path().join(name)),
+                Err(ExternalError::UnsupportedType)
+            ));
+            assert!(!f.dir.path().join(name).exists());
+        }
     }
 
     #[test]

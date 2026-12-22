@@ -15,7 +15,7 @@ use crate::commands::input::{EmptyRequest, Input, Validate};
 use crate::error::{CommandError, ErrorCode};
 use crate::services::documents::{DocumentFormat, DocumentRepository, MAX_DOCUMENT_BYTES};
 use crate::services::encoding::{self, LineEnding, TextEncoding};
-use crate::services::external::{ExternalFileInfo, ExternalFiles, format_of_path};
+use crate::services::external::{ExternalFileInfo, ExternalFiles, kind_of_path};
 use crate::services::pwrite;
 use crate::services::recovery::{
     Draft, DraftOwner, RecoveryError, external_key, library_key, valid_key,
@@ -202,7 +202,8 @@ pub async fn recovery_write(
         }
         DraftTarget::External { id } => {
             let path = external_path(&state.external, &id)?;
-            let format = format_of_path(&path).map_err(external_error)?;
+            // A code file (ADR 0044) is plain text.
+            let (format, _) = kind_of_path(&path).map_err(external_error)?;
             let mut draft = Draft::new(
                 DraftOwner::External {
                     path: path.to_string_lossy().into_owned(),

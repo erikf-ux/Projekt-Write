@@ -125,6 +125,7 @@
     "allow-languagetool-set-enabled",
     "allow-languagetool-forget",
     "allow-external-open",
+    "allow-external-new-code",
     "allow-external-read",
     "allow-external-check",
     "allow-external-keep-mine",

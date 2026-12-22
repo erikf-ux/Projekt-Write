@@ -150,6 +150,7 @@ fn main() {
         "languagetool_set_enabled",
         "languagetool_forget",
         "external_open",
+        "external_new_code",
         "external_read",
         "external_check",
         "external_keep_mine",

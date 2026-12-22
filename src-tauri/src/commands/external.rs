@@ -14,6 +14,7 @@ use crate::commands::documents::{DocumentSummary, ImportResult, document_error, 
 use crate::commands::input::{EmptyRequest, Input, Validate};
 use crate::commands::structure::take_tags;
 use crate::error::{CommandError, ErrorCode};
+use crate::services::code::{self, CodeLanguage};
 use crate::services::dialog::{FileDialog, FileFilter, FilePickRequest};
 use crate::services::documents::DocumentFormat;
 use crate::services::encoding::{LineEnding, TextEncoding};
@@ -174,10 +175,7 @@ pub async fn external_open(
         title: request.title,
         start_in: last_folder(&state.external),
         file_name: None,
-        filters: vec![FileFilter {
-            name: open_filter_name(formats, locale),
-            extensions: formats.accepted_extensions().map(str::to_owned).collect(),
-        }],
+        filters: open_filters(formats, locale),
     };
     let answer = state.files.pick_file(FileDialog::Open, pick);
     let Ok(Some(path)) = answer.await else {
@@ -185,6 +183,34 @@ pub async fn external_open(
     };
     let info = blocking(&state.external, move |external| external.register(&path)).await?;
     log::info!("external file {} opened", info.id);
+    Ok(Some(info))
+}
+
+/// "Neue Code-Datei …" (ADR 0044, decision 10): shows the save dialog with
+/// the code files and creates the chosen file empty. `None` if the user
+/// cancels; a name without a code extension is refused.
+#[tauri::command]
+pub async fn external_new_code(
+    state: State<'_, AppState>,
+    request: Input<OpenExternalRequest>,
+) -> Result<Option<ExternalFileInfo>, CommandError> {
+    let request = request.into_inner();
+    let locale = state.ui.locale();
+    let pick = FilePickRequest {
+        title: request.title,
+        start_in: last_folder(&state.external),
+        file_name: None,
+        filters: vec![code_filter(locale)],
+    };
+    let answer = state.files.pick_file(FileDialog::Save, pick);
+    let Ok(Some(target)) = answer.await else {
+        return Ok(None);
+    };
+    let info = blocking(&state.external, move |external| {
+        external.create_code_file(&target)
+    })
+    .await?;
+    log::info!("code file {} created", info.id);
     Ok(Some(info))
 }
 
@@ -245,15 +271,20 @@ pub async fn external_save_as(
     let request = request.into_inner();
     let id = request.id;
     let current = state.external.path(&id).map_err(external_error)?;
-    let format = crate::services::external::format_of_path(&current).map_err(external_error)?;
+    let (format, language) =
+        crate::services::external::kind_of_path(&current).map_err(external_error)?;
     let locale = state.ui.locale();
+    let filter = match language {
+        Some(language) => language_filter(language),
+        None => format_filter(format, locale),
+    };
     let pick = FilePickRequest {
         title: request.title,
         start_in: current.parent().map(PathBuf::from),
         file_name: current
             .file_name()
             .map(|name| name.to_string_lossy().into_owned()),
-        filters: vec![format_filter(format, locale)],
+        filters: vec![filter],
     };
     let answer = state.files.pick_file(FileDialog::Save, pick);
     let Ok(Some(target)) = answer.await else {
@@ -430,6 +461,51 @@ fn last_folder(external: &ExternalFiles) -> Option<PathBuf> {
         .and_then(|path| path.parent().map(PathBuf::from))
 }
 
+/// The filters of the open dialog: everything that opens (the default),
+/// the documents and the code files.
+fn open_filters(formats: &DocumentFormats, locale: Locale) -> Vec<FileFilter> {
+    let documents: Vec<String> = formats.accepted_extensions().map(str::to_owned).collect();
+    let all = documents
+        .iter()
+        .cloned()
+        .chain(code::all_extensions().map(str::to_owned))
+        .collect();
+    vec![
+        FileFilter {
+            name: match locale {
+                Locale::De => "Alle unterstützten Dateien".to_owned(),
+                Locale::En => "All supported files".to_owned(),
+            },
+            extensions: all,
+        },
+        FileFilter {
+            name: open_filter_name(formats, locale),
+            extensions: documents,
+        },
+        code_filter(locale),
+    ]
+}
+
+/// Every code file (ADR 0044).
+fn code_filter(locale: Locale) -> FileFilter {
+    FileFilter {
+        name: code::filter_name(locale).to_owned(),
+        extensions: code::all_extensions().map(str::to_owned).collect(),
+    }
+}
+
+/// The save filter of one language.
+fn language_filter(language: CodeLanguage) -> FileFilter {
+    FileFilter {
+        name: code::language_filter_name(language),
+        extensions: language
+            .extensions()
+            .iter()
+            .map(|extension| (*extension).to_owned())
+            .collect(),
+    }
+}
+
 /// "Dokumente (.txt, .md, .pwrite)": the main extension of every
 /// registered format.
 fn open_filter_name(formats: &DocumentFormats, locale: Locale) -> String {
@@ -507,5 +583,29 @@ mod tests {
         let pwrite = format_filter(DocumentFormat::Pwrite, Locale::En);
         assert_eq!(pwrite.name, "Rich text (.pwrite)");
         assert_eq!(pwrite.extensions, ["pwrite"]);
+    }
+
+    /// The open dialog offers everything first, then documents and code.
+    #[test]
+    fn the_open_dialog_offers_documents_and_code_files() {
+        let formats = &extensions::shared().document_formats;
+        let filters = open_filters(formats, Locale::De);
+        let names: Vec<&str> = filters.iter().map(|filter| filter.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "Alle unterstützten Dateien",
+                "Dokumente (.txt, .md, .pwrite)",
+                "Code-Dateien (JavaScript, Python, Rust …)"
+            ]
+        );
+        for extension in ["txt", "md", "markdown", "pwrite", "py", "ts", "rs", "json"] {
+            assert!(filters[0].extensions.iter().any(|known| known == extension));
+        }
+        assert!(!filters[1].extensions.iter().any(|known| known == "py"));
+        assert!(!filters[2].extensions.iter().any(|known| known == "md"));
+        let python = language_filter(CodeLanguage::Python);
+        assert_eq!(python.name, "Python (.py, .pyw, .pyi)");
+        assert_eq!(python.extensions, ["py", "pyw", "pyi"]);
     }
 }
