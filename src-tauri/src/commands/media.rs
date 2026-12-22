@@ -103,7 +103,7 @@ pub async fn media_list(
     let _ = request.into_inner();
     state
         .session
-        .with_media(|media, _| async move { media.list().await.map_err(media_error) })
+        .read_media(|media, _| async move { media.list().await.map_err(media_error) })
         .await
 }
 
@@ -116,7 +116,7 @@ pub async fn media_trash_list(
     let _ = request.into_inner();
     state
         .session
-        .with_media(|media, _| async move { media.list_trash().await.map_err(media_error) })
+        .read_media(|media, _| async move { media.list_trash().await.map_err(media_error) })
         .await
 }
 

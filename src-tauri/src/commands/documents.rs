@@ -342,7 +342,7 @@ pub async fn documents_list(
     let _ = request.into_inner();
     state
         .session
-        .with_documents(|documents| async move {
+        .read_documents(|documents| async move {
             let list = documents.list().await.map_err(document_error)?;
             Ok(list.iter().map(DocumentSummary::from).collect())
         })
@@ -552,7 +552,7 @@ pub async fn documents_trash(
     let days = state.session.trash_retention_days().await;
     state
         .session
-        .with_documents(|documents| async move {
+        .read_documents(|documents| async move {
             if let Some(days) = days {
                 documents
                     .purge_expired(days)

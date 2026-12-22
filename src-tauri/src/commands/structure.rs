@@ -222,7 +222,7 @@ pub async fn structure_state(
     let _ = request.into_inner();
     state
         .session
-        .with_structure(|structure, _| async move {
+        .read_structure(|structure, _| async move {
             let (documents, media) = structure.all_elements().await.map_err(structure_error)?;
             Ok(StructureState {
                 subnets: structure

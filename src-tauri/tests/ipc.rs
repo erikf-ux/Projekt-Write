@@ -3452,3 +3452,64 @@ fn requests_wait_for_the_library_that_opens_in_the_background() {
     assert!(matches!(status, LibraryStatus::Open { .. }), "{status:?}");
     tauri::async_runtime::block_on(state.session.close());
 }
+
+/// ADR 0042: the lists of the start only read the library and run side by
+/// side; a change still waits until no one reads.
+#[test]
+fn reads_of_the_library_run_side_by_side_and_changes_wait_for_them() {
+    use std::sync::Mutex;
+    use tauri::Manager;
+
+    let app = app_with_library();
+    let state = app._app.state::<AppState>();
+    let session = &state.session;
+    let order = Mutex::new(Vec::new());
+    let (release, released) = tokio::sync::oneshot::channel::<()>();
+    let outcome = tauri::async_runtime::block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            // A read that stays open until the second read is done.
+            let held = session.read_documents(|_| async {
+                order.lock().unwrap().push("first read starts");
+                released.await.unwrap();
+                order.lock().unwrap().push("first read ends");
+                Ok(())
+            });
+            let second = async {
+                tokio::task::yield_now().await;
+                session
+                    .read_structure(|_, _| async {
+                        order.lock().unwrap().push("second read");
+                        Ok(())
+                    })
+                    .await
+                    .unwrap();
+                release.send(()).unwrap();
+            };
+            let change = async {
+                tokio::task::yield_now().await;
+                session
+                    .with_documents(|_| async {
+                        order.lock().unwrap().push("change");
+                        Ok(())
+                    })
+                    .await
+            };
+            let (held, (), change) = tokio::join!(held, second, change);
+            held.and(change)
+        })
+        .await
+    });
+    assert!(
+        matches!(outcome, Ok(Ok(()))),
+        "a read waited for another read"
+    );
+    assert_eq!(
+        order.into_inner().unwrap(),
+        [
+            "first read starts",
+            "second read",
+            "first read ends",
+            "change"
+        ]
+    );
+}

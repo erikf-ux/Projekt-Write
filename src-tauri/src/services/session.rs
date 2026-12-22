@@ -222,7 +222,7 @@ enum Slot {
 /// The opening of the configured library, reserved at start (Phase 22,
 /// ADR 0042): while it is held, every request for the library waits.
 pub struct ReservedOpening {
-    slot: tokio::sync::OwnedMutexGuard<Slot>,
+    slot: tokio::sync::OwnedRwLockWriteGuard<Slot>,
     path: String,
 }
 
@@ -239,8 +239,10 @@ pub struct LibrarySession {
     /// Shared with the interface settings ([`crate::services::ui`]).
     settings: Arc<Mutex<AppSettingsStore>>,
     settings_notice: Mutex<Option<SettingsNotice>>,
-    /// Shared, so the opening at start can hold it in its own task.
-    slot: Arc<tokio::sync::Mutex<Slot>>,
+    /// Shared, so the opening at start can hold it in its own task. Changes
+    /// and most commands hold it alone; the lists of the start only read and
+    /// may hold it side by side (Phase 22, ADR 0042).
+    slot: Arc<tokio::sync::RwLock<Slot>>,
     tokens: Mutex<VecDeque<Chosen>>,
     move_cancel: Mutex<Option<Arc<AtomicBool>>>,
     /// A backup in progress (ADR 0021).
@@ -266,7 +268,7 @@ impl LibrarySession {
             generators,
             settings,
             settings_notice: Mutex::new(notice),
-            slot: Arc::new(tokio::sync::Mutex::new(Slot::Closed { error: None })),
+            slot: Arc::new(tokio::sync::RwLock::new(Slot::Closed { error: None })),
             tokens: Mutex::new(VecDeque::new()),
             move_cancel: Mutex::new(None),
             backup: Arc::new(Mutex::new(backup::control::Activity::default())),
@@ -301,7 +303,7 @@ impl LibrarySession {
     /// the settings.
     pub async fn reserve_configured_opening(&self) -> Option<ReservedOpening> {
         let path = self.configured_path()?;
-        let slot = Arc::clone(&self.slot).lock_owned().await;
+        let slot = Arc::clone(&self.slot).write_owned().await;
         Some(ReservedOpening { slot, path })
     }
 
@@ -339,7 +341,7 @@ impl LibrarySession {
 
     /// Current state for the frontend.
     pub async fn status(&self) -> LibraryStatus {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.read().await;
         self.describe(&slot).await
     }
 
@@ -396,7 +398,7 @@ impl LibrarySession {
         F: FnOnce(DocumentRepository) -> Fut,
         Fut: std::future::Future<Output = Result<T, CommandError>>,
     {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let repository = match &*slot {
             Slot::Open { library, .. } => library.documents(),
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -415,7 +417,7 @@ impl LibrarySession {
         F: FnOnce(Structure, DocumentRepository) -> Fut,
         Fut: std::future::Future<Output = Result<T, CommandError>>,
     {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let (structure, documents) = match &*slot {
             Slot::Open { library, .. } => (library.structure(), library.documents()),
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -432,7 +434,62 @@ impl LibrarySession {
         F: FnOnce(MediaLibrary, Structure) -> Fut,
         Fut: std::future::Future<Output = Result<T, CommandError>>,
     {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
+        let (media, structure) = match &*slot {
+            Slot::Open { library, .. } => (library.media(), library.structure()),
+            Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
+            Slot::Closed { .. } => return Err(CommandError::new(ErrorCode::LibraryNotOpen)),
+        };
+        let result = operation(media, structure).await;
+        drop(slot);
+        result
+    }
+
+    /// Like [`Self::with_documents`], for an operation that only reads: it may
+    /// run side by side with other reads, never with a change (the lists of
+    /// the start, Phase 22, ADR 0042).
+    pub async fn read_documents<T, F, Fut>(&self, operation: F) -> Result<T, CommandError>
+    where
+        F: FnOnce(DocumentRepository) -> Fut,
+        Fut: std::future::Future<Output = Result<T, CommandError>>,
+    {
+        let slot = self.slot.read().await;
+        let repository = match &*slot {
+            Slot::Open { library, .. } => library.documents(),
+            Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
+            Slot::Closed { .. } => return Err(CommandError::new(ErrorCode::LibraryNotOpen)),
+        };
+        let result = operation(repository).await;
+        drop(slot);
+        result
+    }
+
+    /// Like [`Self::with_structure`], for an operation that only reads (see
+    /// [`Self::read_documents`]).
+    pub async fn read_structure<T, F, Fut>(&self, operation: F) -> Result<T, CommandError>
+    where
+        F: FnOnce(Structure, DocumentRepository) -> Fut,
+        Fut: std::future::Future<Output = Result<T, CommandError>>,
+    {
+        let slot = self.slot.read().await;
+        let (structure, documents) = match &*slot {
+            Slot::Open { library, .. } => (library.structure(), library.documents()),
+            Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
+            Slot::Closed { .. } => return Err(CommandError::new(ErrorCode::LibraryNotOpen)),
+        };
+        let result = operation(structure, documents).await;
+        drop(slot);
+        result
+    }
+
+    /// Like [`Self::with_media`], for an operation that only reads (see
+    /// [`Self::read_documents`]).
+    pub async fn read_media<T, F, Fut>(&self, operation: F) -> Result<T, CommandError>
+    where
+        F: FnOnce(MediaLibrary, Structure) -> Fut,
+        Fut: std::future::Future<Output = Result<T, CommandError>>,
+    {
+        let slot = self.slot.read().await;
         let (media, structure) = match &*slot {
             Slot::Open { library, .. } => (library.media(), library.structure()),
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -449,7 +506,7 @@ impl LibrarySession {
         F: FnOnce(crate::services::mesh::Mesh, Structure) -> Fut,
         Fut: std::future::Future<Output = Result<T, CommandError>>,
     {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let (mesh, structure) = match &*slot {
             Slot::Open { library, .. } => (library.mesh(), library.structure()),
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -467,7 +524,7 @@ impl LibrarySession {
         F: FnOnce(crate::services::language::own::OwnData) -> Fut,
         Fut: std::future::Future<Output = Result<T, CommandError>>,
     {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let data = match &*slot {
             Slot::Open { library, .. } => library.language(),
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -484,7 +541,7 @@ impl LibrarySession {
         F: FnOnce(SearchIndex) -> Fut,
         Fut: std::future::Future<Output = Result<T, CommandError>>,
     {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let search = match &*slot {
             Slot::Open { library, .. } => library.search(),
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -498,7 +555,7 @@ impl LibrarySession {
     /// The Mesh of the open library, without holding the session: the
     /// grouping analysis runs in the background.
     pub async fn mesh(&self) -> Result<crate::services::mesh::Mesh, CommandError> {
-        match &*self.slot.lock().await {
+        match &*self.slot.write().await {
             Slot::Open { library, .. } => Ok(library.mesh()),
             Slot::Moving => Err(CommandError::new(ErrorCode::LibraryBusy)),
             Slot::Closed { .. } => Err(CommandError::new(ErrorCode::LibraryNotOpen)),
@@ -508,7 +565,7 @@ impl LibrarySession {
     /// The exports of the open library, without holding the session: a
     /// library export runs over many calls.
     pub async fn exports(&self) -> Result<crate::services::export::Exports, CommandError> {
-        match &*self.slot.lock().await {
+        match &*self.slot.write().await {
             Slot::Open { library, .. } => Ok(library.exports()),
             Slot::Moving => Err(CommandError::new(ErrorCode::LibraryBusy)),
             Slot::Closed { .. } => Err(CommandError::new(ErrorCode::LibraryNotOpen)),
@@ -520,7 +577,7 @@ impl LibrarySession {
     /// must not wait for other commands. If the library closes meanwhile,
     /// its database refuses further work.
     pub async fn media(&self) -> Result<MediaLibrary, CommandError> {
-        match &*self.slot.lock().await {
+        match &*self.slot.write().await {
             Slot::Open { library, .. } => Ok(library.media()),
             Slot::Moving => Err(CommandError::new(ErrorCode::LibraryBusy)),
             Slot::Closed { .. } => Err(CommandError::new(ErrorCode::LibraryNotOpen)),
@@ -530,7 +587,7 @@ impl LibrarySession {
     /// Result of the check of the whole database of the open library
     /// (ADR 0020, decision 14); `None` without an open library.
     pub async fn database_check(&self) -> Option<crate::services::library::DatabaseCheck> {
-        match &*self.slot.lock().await {
+        match &*self.slot.write().await {
             Slot::Open { library, .. } => Some(library.database_check()),
             Slot::Closed { .. } | Slot::Moving => None,
         }
@@ -538,7 +595,7 @@ impl LibrarySession {
 
     /// The id of the open library.
     pub async fn library_id(&self) -> Option<String> {
-        match &*self.slot.lock().await {
+        match &*self.slot.write().await {
             Slot::Open { library, .. } => Some(library.manifest().id.hyphenated().to_string()),
             Slot::Closed { .. } | Slot::Moving => None,
         }
@@ -564,7 +621,7 @@ impl LibrarySession {
 
     /// Days documents stay in the trash, if a library is open.
     pub async fn trash_retention_days(&self) -> Option<u32> {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         match &*slot {
             Slot::Open { library, .. } => library.settings().get::<TrashRetentionDays>().await.ok(),
             Slot::Closed { .. } | Slot::Moving => None,
@@ -573,7 +630,7 @@ impl LibrarySession {
 
     /// The database of the open library (for the system check).
     pub async fn database(&self) -> Option<Database> {
-        match &*self.slot.lock().await {
+        match &*self.slot.write().await {
             Slot::Open { library, .. } => Some(library.database().clone()),
             Slot::Closed { .. } | Slot::Moving => None,
         }
@@ -587,7 +644,7 @@ impl LibrarySession {
         F: FnOnce(Option<(Database, String)>) -> Fut,
         Fut: std::future::Future<Output = Result<T, CommandError>>,
     {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let library = match &*slot {
             Slot::Open { library, .. } => Some((
                 library.database().clone(),
@@ -603,7 +660,7 @@ impl LibrarySession {
 
     /// The folder of the open library.
     pub async fn library_path(&self) -> Option<PathBuf> {
-        match &*self.slot.lock().await {
+        match &*self.slot.write().await {
             Slot::Open { library, .. } => Some(library.path().to_path_buf()),
             Slot::Closed { .. } | Slot::Moving => None,
         }
@@ -697,7 +754,7 @@ impl LibrarySession {
         if location.needs_warning() && !accept_warning {
             return Err(CommandError::new(ErrorCode::LocationNotAccepted));
         }
-        let mut slot = self.slot.lock().await;
+        let mut slot = self.slot.write().await;
         if matches!(*slot, Slot::Moving) {
             return Err(CommandError::new(ErrorCode::LibraryBusy));
         }
@@ -721,7 +778,7 @@ impl LibrarySession {
         accept_moved: bool,
     ) -> Result<LibraryStatus, CommandError> {
         let path = self.resolve_token(token, LocationPurpose::Open)?;
-        let mut slot = self.slot.lock().await;
+        let mut slot = self.slot.write().await;
         if matches!(*slot, Slot::Moving) {
             return Err(CommandError::new(ErrorCode::LibraryBusy));
         }
@@ -742,13 +799,13 @@ impl LibrarySession {
     /// Tries the library from the app settings again (after an error).
     pub async fn reopen(&self) -> Result<LibraryStatus, CommandError> {
         {
-            let slot = self.slot.lock().await;
+            let slot = self.slot.write().await;
             if !matches!(*slot, Slot::Closed { .. }) {
                 return Ok(self.describe(&slot).await);
             }
         }
         self.open_configured().await;
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         match &*slot {
             Slot::Closed { error: Some(error) } => Err(error.clone()),
             _ => Ok(self.describe(&slot).await),
@@ -798,7 +855,7 @@ impl LibrarySession {
             return Err(CommandError::new(ErrorCode::LocationNotAccepted));
         }
         let (library, notes) = {
-            let mut slot = self.slot.lock().await;
+            let mut slot = self.slot.write().await;
             match std::mem::replace(&mut *slot, Slot::Moving) {
                 Slot::Open { library, notes } => (library, notes),
                 other => {
@@ -818,7 +875,7 @@ impl LibrarySession {
         let result = relocate::move_library(*library, &target, cancel, progress).await;
         *lock(&self.move_cancel) = None;
 
-        let mut slot = self.slot.lock().await;
+        let mut slot = self.slot.write().await;
         match result {
             Ok((library, _report)) => {
                 if library.location().needs_warning() {
@@ -865,7 +922,7 @@ impl LibrarySession {
     /// Records that the user accepts the current sync folder or network
     /// drive; the warning is then no longer shown.
     pub async fn accept_location(&self) -> Result<LibraryStatus, CommandError> {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let Slot::Open { library, .. } = &*slot else {
             return Err(CommandError::new(ErrorCode::LibraryNotOpen));
         };
@@ -884,7 +941,7 @@ impl LibrarySession {
 
     /// The library settings the interface shows (ADR 0016).
     pub async fn preferences(&self) -> Result<LibraryPreferences, CommandError> {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let Slot::Open { library, .. } = &*slot else {
             return Err(CommandError::new(ErrorCode::LibraryNotOpen));
         };
@@ -896,7 +953,7 @@ impl LibrarySession {
         &self,
         preferences: &LibraryPreferences,
     ) -> Result<LibraryPreferences, CommandError> {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let Slot::Open { library, .. } = &*slot else {
             return Err(CommandError::new(ErrorCode::LibraryNotOpen));
         };
@@ -922,7 +979,7 @@ impl LibrarySession {
 
     /// Closes the open library (at exit).
     pub async fn close(&self) {
-        let mut slot = self.slot.lock().await;
+        let mut slot = self.slot.write().await;
         if let Slot::Open { library, .. } =
             std::mem::replace(&mut *slot, Slot::Closed { error: None })
         {
@@ -1076,7 +1133,7 @@ impl LibrarySession {
 
     /// What the settings show about backups.
     pub async fn backup_overview(&self) -> Result<BackupOverview, CommandError> {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let library = match &*slot {
             Slot::Open { library, .. } => library,
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -1115,7 +1172,7 @@ impl LibrarySession {
         target: Option<PathBuf>,
     ) -> Result<BackupOverview, CommandError> {
         {
-            let slot = self.slot.lock().await;
+            let slot = self.slot.write().await;
             let library = match &*slot {
                 Slot::Open { library, .. } => library,
                 Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -1163,7 +1220,7 @@ impl LibrarySession {
         keep: Option<u32>,
     ) -> Result<BackupOverview, CommandError> {
         {
-            let slot = self.slot.lock().await;
+            let slot = self.slot.write().await;
             let library = match &*slot {
                 Slot::Open { library, .. } => library,
                 Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -1202,7 +1259,7 @@ impl LibrarySession {
         ),
         CommandError,
     > {
-        let slot = self.slot.lock().await;
+        let slot = self.slot.write().await;
         let library = match &*slot {
             Slot::Open { library, .. } => library,
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
@@ -1228,7 +1285,7 @@ impl LibrarySession {
     /// library, else next to the app settings. The caller removes it.
     pub async fn scratch_dir(&self) -> Result<PathBuf, CommandError> {
         let base = {
-            let slot = self.slot.lock().await;
+            let slot = self.slot.write().await;
             match &*slot {
                 Slot::Open { library, .. } => {
                     library
@@ -1270,7 +1327,7 @@ impl LibrarySession {
     /// Opens a restored library and makes it the open one; the old one stays
     /// where it is (stage 5).
     pub async fn open_restored(&self, path: &Path) -> Result<LibraryStatus, CommandError> {
-        let mut slot = self.slot.lock().await;
+        let mut slot = self.slot.write().await;
         if matches!(*slot, Slot::Moving) {
             return Err(CommandError::new(ErrorCode::LibraryBusy));
         }
