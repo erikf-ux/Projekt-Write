@@ -191,11 +191,15 @@ pub async fn ui_close_response<R: Runtime>(
 }
 
 /// Applies language and item states to the menu, if the window has one.
-fn refresh_menu<R: Runtime>(app: &AppHandle<R>, state: &AppState) {
+pub(crate) fn refresh_menu<R: Runtime>(app: &AppHandle<R>, state: &AppState) {
     if let Some(slot) = app.try_state::<MenuSlot<R>>()
         && let Some(handles) = lock(&slot.0).as_ref()
     {
-        handles.apply(state.ui.locale(), &state.ui.menu_state());
+        handles.apply(
+            state.ui.locale(),
+            &state.ui.menu_state(),
+            state.ai.enabled(),
+        );
     }
 }
 

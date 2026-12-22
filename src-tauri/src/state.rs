@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::clock::{Generators, Timestamp};
 use crate::database::{Database, DatabaseError};
+use crate::services::ai::AiService;
 use crate::services::dialog::{FilePicker, FolderPicker};
 use crate::services::extensions::{self, Extensions};
 use crate::services::external::ExternalFiles;
@@ -55,6 +56,8 @@ pub struct AppState {
     /// `PW_E2E_PICK_SETTINGS`.
     pub settings_transfer: SettingsTransfer,
     pub settings_files: Arc<dyn FilePicker>,
+    /// The AI assistant (Phase 23, ADR 0045): off until the user allows it.
+    pub ai: Arc<AiService>,
     /// In-memory database for the system check while no library is open
     /// (the bundled SQLite is checked either way).
     probe: Database,
@@ -100,6 +103,7 @@ impl AppState {
             dirs.config.join("dictionaries"),
         ))));
         let language_tool = Arc::new(LanguageTool::new(Arc::clone(&settings)));
+        let ai = Arc::new(AiService::for_app(Arc::clone(&settings)));
         let session = LibrarySession::new(dirs, generators, settings, &outcome);
         Ok(Self {
             session,
@@ -113,6 +117,7 @@ impl AppState {
             language_folders: Arc::clone(&picker),
             settings_transfer: SettingsTransfer::default(),
             settings_files: Arc::clone(&files),
+            ai,
             language,
             picker,
             files,

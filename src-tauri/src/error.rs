@@ -192,11 +192,53 @@ pub enum ErrorCode {
     SettingsImportExpired,
     /// The system could not show a folder in the file manager.
     FolderOpenFailed,
+    /// The cloud AI is switched off (ADR 0045, decision 1).
+    AiDisabled,
+    /// The system has no key store, so the AI assistant cannot be used.
+    AiKeyStoreUnavailable,
+    /// The key store of the system refused or failed (locked, access denied).
+    AiKeyStoreFailed,
+    /// No key is saved for the provider (`details.provider`).
+    AiKeyMissing,
+    /// No model is chosen for the provider (`details.provider`).
+    AiModelMissing,
+    /// The previewed request is no longer waiting (sent, discarded, older than ten minutes, or the assistant was switched off).
+    AiRequestExpired,
+    /// Another request of the assistant is on its way.
+    AiBusy,
+    /// The request was cancelled.
+    AiCancelled,
+    /// No connection to the provider.
+    AiConnectionFailed,
+    /// The provider did not answer in time.
+    AiTimeout,
+    /// The provider does not accept the key (`details.status`).
+    AiKeyInvalid,
+    /// The key has no access to the model or the service (`details.status`).
+    AiAccessDenied,
+    /// A limit of the provider is reached: too many requests or no credit left (`details.status`).
+    AiLimitReached,
+    /// The provider does not know the model (`details.status`).
+    AiModelUnknown,
+    /// The request is too large for the model (`details.status`).
+    AiRequestTooLarge,
+    /// The provider rejected the request (`details.status`).
+    AiRequestRejected,
+    /// The model declined to answer.
+    AiRefused,
+    /// The provider is unavailable or overloaded (`details.status`).
+    AiProviderUnavailable,
+    /// The answer is larger than 4 MB.
+    AiResponseTooLarge,
+    /// The answer of the provider does not read.
+    AiResponseInvalid,
+    /// The conversation is too long to send; a new one has to start.
+    AiConversationTooLong,
 }
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 84] = [
+    pub const ALL: [ErrorCode; 105] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -281,6 +323,27 @@ impl ErrorCode {
         ErrorCode::SettingsValueInvalid,
         ErrorCode::SettingsImportExpired,
         ErrorCode::FolderOpenFailed,
+        ErrorCode::AiDisabled,
+        ErrorCode::AiKeyStoreUnavailable,
+        ErrorCode::AiKeyStoreFailed,
+        ErrorCode::AiKeyMissing,
+        ErrorCode::AiModelMissing,
+        ErrorCode::AiRequestExpired,
+        ErrorCode::AiBusy,
+        ErrorCode::AiCancelled,
+        ErrorCode::AiConnectionFailed,
+        ErrorCode::AiTimeout,
+        ErrorCode::AiKeyInvalid,
+        ErrorCode::AiAccessDenied,
+        ErrorCode::AiLimitReached,
+        ErrorCode::AiModelUnknown,
+        ErrorCode::AiRequestTooLarge,
+        ErrorCode::AiRequestRejected,
+        ErrorCode::AiRefused,
+        ErrorCode::AiProviderUnavailable,
+        ErrorCode::AiResponseTooLarge,
+        ErrorCode::AiResponseInvalid,
+        ErrorCode::AiConversationTooLong,
     ];
 
     /// Translation key for the user-facing message (see `src/i18n/*.json`).
@@ -370,6 +433,27 @@ impl ErrorCode {
             ErrorCode::SettingsValueInvalid => "error.settingsValueInvalid",
             ErrorCode::SettingsImportExpired => "error.settingsImportExpired",
             ErrorCode::FolderOpenFailed => "error.folderOpenFailed",
+            ErrorCode::AiDisabled => "error.aiDisabled",
+            ErrorCode::AiKeyStoreUnavailable => "error.aiKeyStoreUnavailable",
+            ErrorCode::AiKeyStoreFailed => "error.aiKeyStoreFailed",
+            ErrorCode::AiKeyMissing => "error.aiKeyMissing",
+            ErrorCode::AiModelMissing => "error.aiModelMissing",
+            ErrorCode::AiRequestExpired => "error.aiRequestExpired",
+            ErrorCode::AiBusy => "error.aiBusy",
+            ErrorCode::AiCancelled => "error.aiCancelled",
+            ErrorCode::AiConnectionFailed => "error.aiConnectionFailed",
+            ErrorCode::AiTimeout => "error.aiTimeout",
+            ErrorCode::AiKeyInvalid => "error.aiKeyInvalid",
+            ErrorCode::AiAccessDenied => "error.aiAccessDenied",
+            ErrorCode::AiLimitReached => "error.aiLimitReached",
+            ErrorCode::AiModelUnknown => "error.aiModelUnknown",
+            ErrorCode::AiRequestTooLarge => "error.aiRequestTooLarge",
+            ErrorCode::AiRequestRejected => "error.aiRequestRejected",
+            ErrorCode::AiRefused => "error.aiRefused",
+            ErrorCode::AiProviderUnavailable => "error.aiProviderUnavailable",
+            ErrorCode::AiResponseTooLarge => "error.aiResponseTooLarge",
+            ErrorCode::AiResponseInvalid => "error.aiResponseInvalid",
+            ErrorCode::AiConversationTooLong => "error.aiConversationTooLong",
         }
     }
 }

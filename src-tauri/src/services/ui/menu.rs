@@ -16,6 +16,7 @@
 //!   with the keyboard in the writing surface.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -153,10 +154,12 @@ pub enum MenuCommand {
     MediaImportFolder,
     #[serde(rename = "mesh.open")]
     MeshOpen,
+    #[serde(rename = "ai.focus")]
+    AiFocus,
 }
 
 impl MenuCommand {
-    pub const ALL: [MenuCommand; 62] = [
+    pub const ALL: [MenuCommand; 63] = [
         MenuCommand::DocumentNew,
         MenuCommand::DocumentSave,
         MenuCommand::DocumentOpenFile,
@@ -219,6 +222,7 @@ impl MenuCommand {
         MenuCommand::MediaImport,
         MenuCommand::MediaImportFolder,
         MenuCommand::MeshOpen,
+        MenuCommand::AiFocus,
     ];
 
     /// The command id, also the id of the menu item.
@@ -286,6 +290,7 @@ impl MenuCommand {
             MenuCommand::MediaImport => "media.import",
             MenuCommand::MediaImportFolder => "media.importFolder",
             MenuCommand::MeshOpen => "mesh.open",
+            MenuCommand::AiFocus => "ai.focus",
         }
     }
 
@@ -301,6 +306,12 @@ impl MenuCommand {
     /// Commands that work before the frontend has reported anything.
     fn initially_enabled(self) -> bool {
         matches!(self, MenuCommand::AppQuit)
+    }
+
+    /// Whether the item is in the menu at all: the AI assistant only while
+    /// the cloud AI is allowed (ADR 0045, decision 1).
+    fn shown(self, ai_enabled: bool) -> bool {
+        self != MenuCommand::AiFocus || ai_enabled
     }
 }
 
@@ -345,7 +356,8 @@ static ENGLISH: LazyLock<Translations> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../src/i18n/en.json")).expect("en.json")
 });
 
-fn text(locale: Locale, key: &str) -> String {
+/// The text of `key` in `locale`, from the frontend's translation files.
+pub(crate) fn text(locale: Locale, key: &str) -> String {
     let translations = match locale {
         Locale::De => &*GERMAN,
         Locale::En => &*ENGLISH,
@@ -440,6 +452,7 @@ const LAYOUT: [(&str, &[Option<MenuCommand>]); 5] = [
             Some(MenuCommand::SidebarToggle),
             Some(MenuCommand::FocusToggle),
             Some(MenuCommand::MeshOpen),
+            Some(MenuCommand::AiFocus),
             None,
             Some(MenuCommand::ZoomIn),
             Some(MenuCommand::ZoomOut),
@@ -481,6 +494,8 @@ pub struct MenuHandles<R: Runtime> {
     pub menu: Menu<R>,
     submenus: Vec<(&'static str, Submenu<R>)>,
     items: Vec<(MenuCommand, MenuItem<R>)>,
+    /// Whether the items shown only with the AI assistant are in the menu.
+    ai_shown: AtomicBool,
 }
 
 /// Managed state: the menu of the main window (absent in tests without a
@@ -488,12 +503,16 @@ pub struct MenuHandles<R: Runtime> {
 pub struct MenuSlot<R: Runtime>(pub Mutex<Option<MenuHandles<R>>>);
 
 impl<R: Runtime> MenuHandles<R> {
-    /// Applies texts (after a language change) and enabled states.
-    pub fn apply(&self, locale: Locale, state: &MenuState) {
+    /// Applies texts (after a language change), enabled states and which
+    /// items are in the menu.
+    pub fn apply(&self, locale: Locale, state: &MenuState, ai_enabled: bool) {
         for (label_key, submenu) in &self.submenus {
             if let Err(error) = submenu.set_text(text(locale, label_key)) {
                 log::warn!("menu text not set: {error}");
             }
+        }
+        if self.ai_shown.swap(ai_enabled, Ordering::Relaxed) != ai_enabled {
+            self.show_optional(ai_enabled);
         }
         for (command, item) in &self.items {
             let item_state = state.get(*command);
@@ -507,11 +526,42 @@ impl<R: Runtime> MenuHandles<R> {
     }
 }
 
+impl<R: Runtime> MenuHandles<R> {
+    /// Puts the items shown only with the AI assistant into the menu, at
+    /// their place in [`LAYOUT`], or takes them out.
+    fn show_optional(&self, ai_enabled: bool) {
+        for ((_, entries), (_, submenu)) in LAYOUT.iter().zip(&self.submenus) {
+            for (index, entry) in entries.iter().enumerate() {
+                let Some(command) = entry.filter(|command| !command.shown(false)) else {
+                    continue;
+                };
+                let Some((_, item)) = self.items.iter().find(|(c, _)| *c == command) else {
+                    continue;
+                };
+                let result = if ai_enabled {
+                    // Entries before it that are in the menu now.
+                    let position = entries[..index]
+                        .iter()
+                        .filter(|entry| entry.is_none_or(|c| c.shown(ai_enabled)))
+                        .count();
+                    submenu.insert(item, position)
+                } else {
+                    submenu.remove(item)
+                };
+                if let Err(error) = result {
+                    log::warn!("menu item not shown or hidden: {error}");
+                }
+            }
+        }
+    }
+}
+
 /// Builds the menu bar in `locale`.
 pub fn build<R: Runtime>(
     app: &AppHandle<R>,
     locale: Locale,
     state: &MenuState,
+    ai_enabled: bool,
 ) -> tauri::Result<MenuHandles<R>> {
     let mut items = Vec::new();
     let mut submenus = Vec::new();
@@ -529,7 +579,10 @@ pub fn build<R: Runtime>(
                         item_state.enabled,
                         None::<&str>,
                     )?;
-                    submenu.append(&item)?;
+                    // Hidden items are built anyway, to show them later.
+                    if command.shown(ai_enabled) {
+                        submenu.append(&item)?;
+                    }
                     items.push((*command, item));
                 }
                 None => submenu.append(&PredefinedMenuItem::separator(app)?)?,
@@ -542,6 +595,7 @@ pub fn build<R: Runtime>(
         menu,
         submenus,
         items,
+        ai_shown: AtomicBool::new(ai_enabled),
     })
 }
 
@@ -608,6 +662,21 @@ mod tests {
             ),
             "New document"
         );
+    }
+
+    #[test]
+    fn the_ai_item_is_in_the_menu_only_while_allowed() {
+        for command in MenuCommand::ALL {
+            assert!(command.shown(true), "{command:?}");
+            assert_eq!(command.shown(false), command != MenuCommand::AiFocus);
+        }
+        // It stands right after the mesh in the view menu.
+        let (_, view) = LAYOUT[3];
+        let index = view
+            .iter()
+            .position(|entry| *entry == Some(MenuCommand::AiFocus))
+            .unwrap();
+        assert_eq!(view[index - 1], Some(MenuCommand::MeshOpen));
     }
 
     #[test]

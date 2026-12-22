@@ -1,5 +1,6 @@
 //! Backend services. Commands call services; services call the database layer.
 
+pub mod ai;
 pub mod backup;
 pub mod code;
 pub mod dialog;

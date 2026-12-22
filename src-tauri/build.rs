@@ -172,6 +172,16 @@ fn main() {
         "settings_reset",
         "system_locations",
         "system_open_location",
+        "ai_settings_get",
+        "ai_settings_set",
+        "ai_key_status",
+        "ai_key_set",
+        "ai_key_delete",
+        "ai_prepare",
+        "ai_prepare_models",
+        "ai_send",
+        "ai_cancel",
+        "ai_discard",
     ]);
 
     let mut attributes = tauri_build::Attributes::new().app_manifest(app_manifest);

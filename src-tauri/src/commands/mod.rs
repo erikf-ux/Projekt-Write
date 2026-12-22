@@ -6,6 +6,7 @@
 //! * is listed in [`COMMAND_NAMES`], in the app manifest in `build.rs` and in
 //!   the window capability (checked by `tests/security_config.rs`).
 
+pub mod ai;
 pub mod backup;
 pub mod documents;
 pub mod export;
@@ -196,6 +197,16 @@ pub const COMMAND_NAMES: &[&str] = &[
     "settings_reset",
     "system_locations",
     "system_open_location",
+    "ai_settings_get",
+    "ai_settings_set",
+    "ai_key_status",
+    "ai_key_set",
+    "ai_key_delete",
+    "ai_prepare",
+    "ai_prepare_models",
+    "ai_send",
+    "ai_cancel",
+    "ai_discard",
 ];
 
 /// The invoke handler with every app command.
@@ -367,5 +378,15 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         settings::settings_reset,
         system::system_locations,
         system::system_open_location,
+        ai::ai_settings_get,
+        ai::ai_settings_set,
+        ai::ai_key_status,
+        ai::ai_key_set,
+        ai::ai_key_delete,
+        ai::ai_prepare,
+        ai::ai_prepare_models,
+        ai::ai_send,
+        ai::ai_cancel,
+        ai::ai_discard,
     ]
 }

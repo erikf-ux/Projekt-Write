@@ -129,8 +129,12 @@ pub fn run() {
             // the window took (tests/e2e/processes.ts).
             log::info!("main window created");
             let state = app.state::<AppState>();
-            let menu =
-                services::ui::menu::build(app.handle(), state.ui.locale(), &state.ui.menu_state())?;
+            let menu = services::ui::menu::build(
+                app.handle(),
+                state.ui.locale(),
+                &state.ui.menu_state(),
+                state.ai.enabled(),
+            )?;
             if let Some(window) = app.get_webview_window("main") {
                 window.set_menu(menu.menu.clone())?;
                 services::ui::window::apply_zoom(&window, state.ui.state().settings.zoom);

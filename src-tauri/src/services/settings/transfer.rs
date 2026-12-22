@@ -70,13 +70,14 @@ const KEY_AUTOCORRECT_ASKED: &str = "autocorrectAsked";
 
 /// Keys of `settings.json` bound to this computer or this session. In a
 /// settings file they are skipped (and named) instead of applied.
-const MACHINE_APP_KEYS: [&str; 7] = [
+const MACHINE_APP_KEYS: [&str; 8] = [
     "libraryPath",
     "window",
     "session",
     "recentFiles",
     "backupTargets",
     "languageTool",
+    "ai",
     "formatVersion",
 ];
 
