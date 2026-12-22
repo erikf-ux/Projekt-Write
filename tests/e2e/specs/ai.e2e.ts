@@ -29,7 +29,14 @@ import {
   claudeError,
   type RecordedRequest,
 } from '../aiServer';
-import { activeDocumentId, activeEditor, newDocument, runFromPalette, typeText } from '../editing';
+import {
+  activeDocumentId,
+  activeEditor,
+  newDocument,
+  runFromPalette,
+  typeText,
+  waitUntilReadyForInput,
+} from '../editing';
 import { appDirs, root } from '../sandbox';
 import { closeSettings, openSettings, pinMainWindow } from '../session';
 
@@ -180,9 +187,39 @@ async function listedModels(): Promise<string[]> {
   );
 }
 
+/**
+ * Chooses a model in the list. Clicks of the embedded WebDriver are
+ * untrusted and select no option, so the page makes the choice as the
+ * browser would: the value, then `change`.
+ */
 async function chooseModel(model: string): Promise<void> {
-  await $('[data-testid="ai-model-list"]').selectByAttribute('value', model);
+  const list = await $('[data-testid="ai-model-list"]').getElement();
+  await browser.execute(
+    (select: HTMLElement, value: string) => {
+      if (!(select instanceof HTMLSelectElement)) {
+        throw new Error('the model list is no select element');
+      }
+      select.focus();
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    list,
+    model,
+  );
   await expect($('[data-testid="ai-model-current"]')).toHaveText(expect.stringContaining(model));
+}
+
+const SELECTED_TAB = '[data-testid="tabs"] [role="tab"][aria-selected="true"]';
+
+/** A new document with Ctrl+N, also when no tab is open yet. */
+async function openNewDocument(): Promise<string> {
+  if (await $(SELECTED_TAB).isExisting()) {
+    return newDocument();
+  }
+  await waitUntilReadyForInput();
+  await browser.keys(['Control', 'n']);
+  await $(SELECTED_TAB).waitForExist({ timeoutMsg: 'Ctrl+N opened no document' });
+  return activeDocumentId();
 }
 
 /** Clicks into the writing surface of the active tab, if one is shown. */
@@ -243,7 +280,7 @@ describe('AI assistant (Phase 23)', () => {
     await pinMainWindow();
     await closeSettings();
     await aiControl.reset();
-    startTab = await activeDocumentId();
+    startTab = (await $(SELECTED_TAB).isExisting()) ? await activeDocumentId() : '';
   });
 
   // One failed test must not leave the cloud AI on for the files after this one.
@@ -319,8 +356,9 @@ describe('AI assistant (Phase 23)', () => {
   });
 
   it('opens with Ctrl+Shift+A and asks about the selection after a preview', async () => {
+    await closeSettings();
     await expect($('[data-testid="activity-bar"] [data-command="ai.focus"]')).toBeExisting();
-    testTab = await newDocument();
+    testTab = await openNewDocument();
     await (await activeEditor()).click();
     await typeText(SENTENCE);
     await browser.waitUntil(async () => (await (await activeEditor()).getText()).includes(SENTENCE));
