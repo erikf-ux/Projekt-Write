@@ -50,6 +50,10 @@ Die Versionsregeln neben den Listen dauerten gut doppelt so lange wie vorher, un
 
 CI-Lauf 148 (Commit `05117fd`): Kaltstart mit der Referenzbibliothek unter Windows 1,64–1,65 s, unter Linux 1,43 s. Die Versionsregeln dauerten 5 s nach dem Öffnen 57–70 ms (Windows) bzw. 31 ms (Linux). Unter Linux sind die Listen des Starts jetzt gut 100 ms schneller als in Lauf 146. Rot war nur der Linux-Testjob: Der Test „Link öffnen“ las die Tabs zu früh (F-75, behoben). CI-Lauf 149 prüft die Korrektur.
 
+## Ergebnis
+
+CI-Lauf 149 (Commit `dd87655`): alle acht Jobs grün. Mit demselben App-Code wie Lauf 148, aber einem langsameren CI-Rechner: Kaltstart unter Windows 1,77–1,82 s, unter Linux 1,96 s. Das Ziel ≤ 2 s in CI ist in allen Läufen der Phase nach den Entscheidungen 6 bis 10 erreicht (Windows 1,64–1,82 s, Linux 1,43–1,96 s), unter Linux bei einem langsamen Rechner nur knapp. Bericht: `docs/bericht-phase-22.md`.
+
 ## Abnahme
 
 - Keine neue Abhängigkeit, keine Migration.

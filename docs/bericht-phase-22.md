@@ -3,15 +3,15 @@
 Stand: 22. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 - **Anlass:** Nach der Freigabe von Phase 21 hat der Auftraggeber „Windows-Start“ gewählt. Der Kaltstart mit der Referenzbibliothek dauerte unter Windows in CI-Lauf 145 3,17 s, Ziel sind höchstens 2 s (F-68). Plan in `docs/plan-phase-22.md`, Entscheidungen in ADR 0042.
-- **Nachbesserung vor der Freigabe:** Nach dem ersten Bericht (CI-Lauf 147) hat der Auftraggeber „Erst nachbessern“ gewählt: Die Versionsregeln laufen jetzt erst 5 s nach dem Öffnen statt neben den Listen des Starts. In CI-Lauf 148 dauerten sie dort unter Windows 57–70 statt 244–253 ms, unter Linux 31 statt 226 ms.
+- **Nachbesserung vor der Freigabe:** Nach dem ersten Bericht (CI-Lauf 147) hat der Auftraggeber „Erst nachbessern“ gewählt: Die Versionsregeln laufen jetzt erst 5 s nach dem Öffnen statt neben den Listen des Starts. In den CI-Läufen 148 und 149 dauerten sie dort unter Windows 56–98 statt 244–253 ms, unter Linux 31–72 statt 226 ms.
 - **Während der Phase gemeldet:** F-71 (Wischen bewegt die ganze Seite) und F-72 (Autokorrektur bei kurzen Wörtern wie `baum`). Beide behoben, F-72 mit ADR 0043.
 - **Arbeitsweise:** ohne parallele Agenten.
 - **Keine neue Abhängigkeit, keine Migration.**
 
 ## Ergebnis in Kürze
 
-- Unter Windows startet die App in CI mit der Referenzbibliothek jetzt in **1,64–1,65 s** (Lauf 148; Lauf 147: 1,69–1,70 s, Lauf 146: 2,39 s, Lauf 145: 3,17 s). Unter Linux in **1,43 s** (Lauf 147: 1,78 s, Lauf 146: 1,73 s).
-- Damit ist das Ziel von höchstens 2 s in CI unter beiden Systemen erreicht. Maßgeblich bleibt laut Masterprompt das Referenzgerät mit dem fertigen Build; CI zeigt den Trend.
+- Unter Windows startet die App in CI mit der Referenzbibliothek jetzt in **1,64–1,82 s** (Läufe 148 und 149 mit dem fertigen Code; Lauf 146: 2,39 s, Lauf 145: 3,17 s). Unter Linux in **1,43–1,96 s** (Lauf 146: 1,73 s).
+- Damit ist das Ziel von höchstens 2 s in allen CI-Läufen erreicht, unter Linux in Lauf 149 aber nur knapp. Die Läufe 148 und 149 haben denselben App-Code; der CI-Rechner von Lauf 149 war überall langsamer (siehe Messung). Maßgeblich bleibt laut Masterprompt das Referenzgerät mit dem fertigen Build; CI zeigt den Trend.
 - Die größten Schritte: Die Bibliothek öffnet im Hintergrund, statt den Hauptthread zu blockieren. Die Listen des Starts lesen nebeneinander. Ihre Antworten sind zusammen 3,3 statt 7,4 MB groß.
 - Die Autokorrektur korrigiert jetzt `baum` zu `Baum`, `haus` zu `Haus` und `uhr` zu `Uhr` (F-72). Beim Wischen bewegt sich nur noch der Bereich unter dem Finger (F-71).
 - Unterwegs gefunden und behoben: drei Fehler der E2E-Tests aus den CI-Läufen 146 und 148 (F-73, F-74, F-75).
@@ -36,23 +36,26 @@ Stand: 22. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 Etappen des Kaltstarts mit der Referenzbibliothek in CI, Zeitpunkte ab Prozessstart:
 
-| Lauf, System | Kaltstart       | Fenster steht | Bibliothek offen | Listen des Starts | Baum        |
-| ------------ | --------------- | ------------- | ---------------- | ----------------- | ----------- |
-| 145, Windows | 3,17 s          | –             | –                | –                 | 2,84–3,11 s |
-| 146, Windows | 2,39 s          | vor 462 ms¹   | 1 284 ms         | 1 347–2 240 ms    | 2,34 s      |
-| 147, Windows | 1,69–1,70 s     | 552–567 ms    | 952–1 009 ms     | 959–1 558 ms      | 1,64–1,65 s |
-| 148, Windows | **1,64–1,65 s** | 505–535 ms    | 909–917 ms       | 915–1 514 ms      | 1,59–1,60 s |
-| 146, Linux   | 1,73 s          | vor 132 ms¹   | 707 ms           | 776–1 535 ms      | 1,60 s      |
-| 147, Linux   | 1,78 s          | 159 ms        | 675 ms           | 682–1 539 ms      | 1,64 s      |
-| 148, Linux   | **1,43 s**      | 156 ms        | 561 ms           | 568–1 223 ms      | 1,32 s      |
+| Lauf, System | Kaltstart   | Fenster steht | Bibliothek offen | Listen des Starts | Baum        |
+| ------------ | ----------- | ------------- | ---------------- | ----------------- | ----------- |
+| 145, Windows | 3,17 s      | –             | –                | –                 | 2,84–3,11 s |
+| 146, Windows | 2,39 s      | vor 462 ms¹   | 1 284 ms         | 1 347–2 240 ms    | 2,34 s      |
+| 147, Windows | 1,69–1,70 s | 552–567 ms    | 952–1 009 ms     | 959–1 558 ms      | 1,64–1,65 s |
+| 148, Windows | 1,64–1,65 s | 505–535 ms    | 909–917 ms       | 915–1 514 ms      | 1,59–1,60 s |
+| 149, Windows | 1,77–1,82 s | 537–557 ms    | 980–983 ms       | 985–1 665 ms      | 1,73–1,77 s |
+| 146, Linux   | 1,73 s      | vor 132 ms¹   | 707 ms           | 776–1 535 ms      | 1,60 s      |
+| 147, Linux   | 1,78 s      | 159 ms        | 675 ms           | 682–1 539 ms      | 1,64 s      |
+| 148, Linux   | 1,43 s      | 156 ms        | 561 ms           | 568–1 223 ms      | 1,32 s      |
+| 149, Linux   | 1,96 s      | 180 ms        | 794 ms           | 801–1 712 ms      | 1,84 s      |
 
 ¹ In Lauf 146 kam die erste Protokollzeile erst nach dem Fenster, und erst danach begann das Öffnen der Bibliothek.
 
 - **Fenster:** WebView2 braucht unter Windows rund 0,53 s, bis das Fenster steht, WebKitGTK unter Linux rund 0,1 s. Das Öffnen beginnt jetzt schon nach 25 ms. Parallel zum Start von WebView2 dauert es etwas länger (0,89–0,95 statt 0,65 s), ist aber 0,3 s früher fertig.
-- **Listen unter Windows:** In Lauf 147 Dokumente 517 statt 790 ms, Struktur 597 statt 892 ms, Medien 391 statt 584 ms; in Lauf 148 503–530, 592–593 und 320–354 ms. Sie beginnen im selben Moment, in dem die Bibliothek offen ist.
-- **Listen unter Linux:** In Lauf 147 nicht schneller (Dokumente 738 statt 672 ms, Struktur 857 statt 759 ms). Dort liefen die Versionsregeln neben den Listen und dauerten 226 statt 87 ms (Windows 244–253 statt 119 ms), und der CI-Rechner war langsamer (Öffnen in Rust 591 statt 453 ms). Mit der Nachbesserung in Lauf 148: Dokumente 552 ms, Struktur 654 ms, Medien 423 ms. Der Rechner war in Lauf 148 etwa so schnell wie in Lauf 146 (Öffnen in Rust 413 ms); verglichen damit sind die Listen gut 100 ms schneller.
-- **Versionsregeln nach dem Start (Nachbesserung):** in Lauf 148 unter Windows 57–70 ms, unter Linux 31 ms, jeweils 5 s nach dem Öffnen. Neben den Listen waren es in Lauf 147 244–253 bzw. 226 ms.
-- **Speicher im Leerlauf** (Referenzbibliothek): unter Windows 213–222 MB in 7 Prozessen, Ziel 500 MB; in Lauf 146 hatte die Messung fremde Prozesse mitgezählt (F-74). Unter Linux 587–613 MB (PSS, Debug-Build), wie seit Phase 14 über dem Ziel (`docs/leistung-und-barrierefreiheit.md`).
+- **Listen unter Windows:** In Lauf 147 Dokumente 517 statt 790 ms, Struktur 597 statt 892 ms, Medien 391 statt 584 ms; in Lauf 148 503–530, 592–593 und 320–354 ms, in Lauf 149 580–593, 657–676 und 431–437 ms. Sie beginnen im selben Moment, in dem die Bibliothek offen ist.
+- **Listen unter Linux:** In Lauf 147 nicht schneller (Dokumente 738 statt 672 ms, Struktur 857 statt 759 ms). Dort liefen die Versionsregeln neben den Listen und dauerten 226 statt 87 ms (Windows 244–253 statt 119 ms), und der CI-Rechner war langsamer (Öffnen in Rust 591 statt 453 ms). Mit der Nachbesserung in Lauf 148: Dokumente 552 ms, Struktur 654 ms, Medien 423 ms. Der Rechner war in Lauf 148 etwa so schnell wie in Lauf 146 (Öffnen in Rust 413 ms); verglichen damit sind die Listen gut 100 ms schneller. Auf dem langsameren Rechner von Lauf 149: 768, 911 und 469 ms.
+- **Versionsregeln nach dem Start (Nachbesserung):** in den Läufen 148 und 149 unter Windows 56–98 ms, unter Linux 31–72 ms, jeweils 5 s nach dem Öffnen. Neben den Listen waren es in Lauf 147 244–253 bzw. 226 ms.
+- **Schwankung der CI-Rechner:** Lauf 149 hat denselben App-Code wie Lauf 148; geändert war nur der Test aus F-75. Trotzdem war unter Linux alles langsamer: Kaltstart mit der kleinen Bibliothek 0,93 statt 0,61 s, mit wiederhergestellten Tabs 1,73 statt 1,27 s, Öffnen der Referenzbibliothek in Rust 682 statt 413 ms, Suche 142–251 statt 110–197 ms. Unter Windows war der Unterschied kleiner (Öffnen 925 statt 854–861 ms).
+- **Speicher im Leerlauf** (Referenzbibliothek): unter Windows 213–222 MB in 7 Prozessen (Läufe 147 bis 149), Ziel 500 MB; in Lauf 146 hatte die Messung fremde Prozesse mitgezählt (F-74). Unter Linux 587–613 MB (PSS, Debug-Build), wie seit Phase 14 über dem Ziel (`docs/leistung-und-barrierefreiheit.md`).
 - **Übrige Werte in Lauf 148:** Explorer nach Neuladen 610–675 ms (Windows), 482–516 ms (Linux). Galerie, zweiter Durchgang (95 %): Windows 17–18 ms, Linux 29 ms. Tippen im großen Rich-Text-Dokument (95 %): Windows 21–23 ms, Linux 48 ms. Tippen, während PDFs gelesen werden (95 %): Windows 9–10 ms, Linux 24 ms. Suche bis zu den Treffern: Windows 110–174 ms, Linux 110–197 ms.
 
 Größe der Antworten beim Start, Referenzbibliothek (Debug-Build, Serialisieren in Rust):
@@ -80,6 +83,7 @@ Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselb
 - Nach der Nachbesserung erneut alle Prüfungen: 1 011 Vitest-Tests, 708 Rust-Tests, 24 E2E-Specs, keine Verbindung nach außen. Der Kaltstart mit der Referenzbibliothek lag in diesem Lauf bei 2,93 s, denn die Prüfung beim Öffnen brauchte 1,89 statt 0,31 s. Die 670 MB große Datenbank war nach dem Rust-Build nicht mehr im Seitencache und wurde von der Platte gelesen. Ein zweiter Lauf der beiden Referenz-Specs: 1,37 s, Versionsregeln nach dem Start 124 ms.
 - Nach der Korrektur von F-75 noch einmal alle Prüfungen, mit demselben Ergebnis: 1 011 Vitest-Tests, 708 Rust-Tests, 24 E2E-Specs, keine Verbindung nach außen. Wieder war die Datenbank nach dem Rust-Build nicht im Seitencache (Prüfung beim Öffnen 1,95 s, Kaltstart 2,89 s).
 - CI-Lauf 147: alle acht Jobs grün, 24 Specs unter Linux und Windows, beide Netzwerktests sauber.
+- CI-Lauf 148 (Nachbesserung): sieben Jobs grün, unter Linux ein Testfehler (F-75). CI-Lauf 149 mit der Korrektur: alle acht Jobs grün, 24 Specs unter Linux und Windows, beide Netzwerktests sauber.
 
 ## Was konnte nicht getestet werden und warum?
 
@@ -89,8 +93,9 @@ Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselb
 
 ## Offene Fehler
 
-- **Fenster unter Windows in einzelnen Läufen langsam:** Je einmal in den Läufen 146, 147 und 148 brauchte WebView2 2,3–2,8 s statt 0,5 s für das Fenster (Kaltstart mit der kleinen Bibliothek 2,67–3,20 s). Der Code der App läuft dabei nicht; vermutlich der erste Start von WebView2 auf dem frischen CI-Rechner. In Lauf 146 hatte ich das noch für einen langsamen Prozessstart gehalten; die neue Fenster-Zeile zeigt, wo die Zeit liegt.
-- **Tippen im großen Rich-Text-Dokument unter Linux:** In Lauf 147 lagen 95 % der Tasten bei 76 ms (Ziel 50 ms, geprüft wird nur die CI-Grenze), in Lauf 148 wieder bei 48 ms (Lauf 146: 37 ms). Am Editor hatte sich nichts geändert; ich werte Lauf 147 als Schwankung des CI-Rechners. Der Wert schwankt auch im Container stark (44–104 ms).
+- **Fenster unter Windows in einzelnen Starts langsam:** In jedem der Läufe 146 bis 149 brauchte WebView2 bei einem Start 2,3–2,9 s statt 0,5 s für das Fenster (Kaltstart mit der kleinen Bibliothek 2,67–3,30 s). Der Code der App läuft dabei nicht; vermutlich der erste Start von WebView2 auf dem frischen CI-Rechner. In Lauf 146 hatte ich das noch für einen langsamen Prozessstart gehalten; die neue Fenster-Zeile zeigt, wo die Zeit liegt.
+- **Tippen im großen Rich-Text-Dokument unter Linux:** 95 % der Tasten lagen in CI bei 37, 76, 48 und 62 ms (Läufe 146 bis 149; Phase 21: 31 ms; Ziel 50 ms, geprüft wird nur die CI-Grenze). Am Editor hat sich seit Lauf 146 nichts geändert (F-72 war dort schon enthalten). Die Listen, deren Antworten sich geändert haben, lädt die Oberfläche beim Tippen nicht neu; nach einem gelesenen PDF frischt nur die Suche auf. Der Wert folgt der Geschwindigkeit des CI-Rechners und schwankt auch im Container stark (44–104 ms). Unter Windows lag er immer bei 21–26 ms. Ob das Ziel unter Linux hält, zeigt erst das Referenzgerät.
+- **Kaltstart unter Linux in CI nahe am Ziel:** Mit einem langsamen CI-Rechner (Lauf 149) waren es 1,96 s. Die Listen des Starts brauchen dort im Debug-Build noch 0,5–0,9 s. Ein nächster Schritt wäre, `serde_json` und `sqlx` im Debug-Build von CI wie die übrigen schweren Bibliotheken zu optimieren; das änderte nur die Messung, nicht das Produkt. Ich habe das nicht umgesetzt.
 - **Galerie und Tag-Filter lokal:** Im Container lag der zweite Galerie-Durchgang in mehreren Läufen bei 51–56 ms (Grenze 50 ms), der Tag-Filter des Explorers einmal bei 220 ms (Grenze 200 ms). In CI lagen beide deutlich darunter. Ich halte das wie in Phase 21 für die Last im Container.
 
 ## Gefundene Widersprüche und Abweichungen
@@ -106,12 +111,12 @@ Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselb
 
 ## CI
 
-| Lauf | Commit      | Ergebnis                                                                                                                                                                             |
-| ---- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 146  | `6b0ecd8`   | sechs Jobs grün; beide Testjobs rot: Such-Spec unter Linux (F-73), Speichermessung unter Windows (F-74). Kaltstart Windows 2,39 s, Linux 1,73 s                                      |
-| 147  | `8b258c7`   | alle acht Jobs grün; Kaltstart Windows 1,69–1,70 s, Linux 1,78 s; Speicher im Leerlauf unter Windows 213–222 MB (F-74 behoben)                                                       |
-| 148  | `05117fd`   | sieben Jobs grün; Linux-Testjob rot: Der Test „Link öffnen“ las die Tabs zu früh (F-75). Kaltstart Windows 1,64–1,65 s, Linux 1,43 s; Versionsregeln nach dem Start 57–70 bzw. 31 ms |
-| 149  | `COMMIT149` | CI149                                                                                                                                                                                |
+| Lauf | Commit    | Ergebnis                                                                                                                                                                             |
+| ---- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 146  | `6b0ecd8` | sechs Jobs grün; beide Testjobs rot: Such-Spec unter Linux (F-73), Speichermessung unter Windows (F-74). Kaltstart Windows 2,39 s, Linux 1,73 s                                      |
+| 147  | `8b258c7` | alle acht Jobs grün; Kaltstart Windows 1,69–1,70 s, Linux 1,78 s; Speicher im Leerlauf unter Windows 213–222 MB (F-74 behoben)                                                       |
+| 148  | `05117fd` | sieben Jobs grün; Linux-Testjob rot: Der Test „Link öffnen“ las die Tabs zu früh (F-75). Kaltstart Windows 1,64–1,65 s, Linux 1,43 s; Versionsregeln nach dem Start 57–70 bzw. 31 ms |
+| 149  | `dd87655` | alle acht Jobs grün (F-75 behoben); Kaltstart Windows 1,77–1,82 s, Linux 1,96 s (langsamerer CI-Rechner bei gleichem App-Code wie Lauf 148)                                          |
 
 ## Nächster Schritt
 

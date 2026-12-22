@@ -42,7 +42,7 @@ Lokal, Debug, Linux, Referenzbibliothek, je drei Läufe:
 | Hintergrund, Listen nacheinander  | 1 880 ms       | Dokumente 809–1 143, Struktur 810–1 479, Medien 810–1 682 ms |
 | Hintergrund, Listen nebeneinander | 1 480–1 554 ms | Dokumente 685–1 211, Struktur 686–1 344, Medien 686–1 050 ms |
 
-In CI unter Windows (Referenzbibliothek): Lauf 145 3,17 s, Lauf 146 2,39 s (Entscheidungen 1 bis 5), Lauf 147 1,69–1,70 s (mit den Entscheidungen 6 bis 10). Unter Linux 1,70 s, 1,73 s und 1,78 s. Einzelheiten im Bericht der Phase.
+In CI unter Windows (Referenzbibliothek): Lauf 145 3,17 s, Lauf 146 2,39 s (Entscheidungen 1 bis 5), Lauf 147 1,69–1,70 s (mit den Entscheidungen 6 bis 10), nach der Nachbesserung von Entscheidung 9 in den Läufen 148 und 149 1,64–1,82 s. Unter Linux 1,70 s, 1,73 s und 1,78 s, danach 1,43–1,96 s; Lauf 149 lief bei gleichem Code auf einem langsameren Rechner. Einzelheiten im Bericht der Phase.
 
 ## Nachtrag nach CI-Lauf 146
 
