@@ -116,6 +116,29 @@ fn call(app: &TestApp, command: &str, request: Value) -> Result<Value, Value> {
     invoke(&app.webview, command, json!({ "request": request }))
 }
 
+/// `documents_list` answers field by field (Phase 22); this turns the
+/// answer back into one object per document. Every field has an entry for
+/// every document.
+fn documents_list(app: &TestApp) -> Vec<Value> {
+    let columns = call(app, "documents_list", json!({})).unwrap();
+    let columns = columns.as_object().unwrap();
+    let count = columns["id"].as_array().unwrap().len();
+    (0..count)
+        .map(|index| {
+            Value::Object(
+                columns
+                    .iter()
+                    .map(|(field, values)| {
+                        let values = values.as_array().unwrap();
+                        assert_eq!(values.len(), count, "{field}");
+                        (field.clone(), values[index].clone())
+                    })
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 fn invoke_from(
     webview: &WebviewWindow<MockRuntime>,
     origin: &str,
@@ -1031,9 +1054,13 @@ fn documents_are_created_listed_read_saved_and_renamed() {
     assert_eq!(created["originalName"], Value::Null);
     let id = created["id"].as_str().unwrap().to_owned();
 
-    let list = call(&app, "documents_list", json!({})).unwrap();
-    assert_eq!(list.as_array().unwrap().len(), 1);
+    let list = documents_list(&app);
+    assert_eq!(list.len(), 1);
     assert_eq!(list[0]["id"], id.as_str());
+    assert_eq!(list[0]["title"], "Notiz");
+    assert_eq!(list[0]["format"], "txt");
+    assert_eq!(list[0]["sizeBytes"], 0);
+    assert_eq!(list[0]["deletedAt"], Value::Null);
 
     let read = call(&app, "document_read", json!({ "id": id })).unwrap();
     assert_eq!(read["text"], "");
@@ -1067,14 +1094,7 @@ fn documents_are_created_listed_read_saved_and_renamed() {
     )
     .unwrap();
     assert_eq!(markdown["format"], "md");
-    assert_eq!(
-        call(&app, "documents_list", json!({}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        2
-    );
+    assert_eq!(documents_list(&app).len(), 2);
     app.shut_down();
 }
 
@@ -1442,11 +1462,7 @@ fn dropped_text_files_are_imported_with_a_duplicate_question() {
         "DOCUMENT_NOT_TEXT",
     );
     assert_eq!(
-        call(&app, "documents_list", json!({}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
+        documents_list(&app).len(),
         2,
         "rejected files leave nothing behind"
     );
@@ -2080,10 +2096,16 @@ fn documents_go_to_the_trash_come_back_and_are_archived() {
     )
     .unwrap();
     let titles = |command: &str, request: Value| -> Vec<String> {
-        call(&app, command, request)
-            .unwrap()
-            .as_array()
-            .unwrap()
+        let entries = if command == "documents_list" {
+            documents_list(&app)
+        } else {
+            call(&app, command, request)
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .clone()
+        };
+        entries
             .iter()
             .map(|entry| entry["title"].as_str().unwrap().to_owned())
             .collect()
@@ -2113,10 +2135,8 @@ fn documents_go_to_the_trash_come_back_and_are_archived() {
     .unwrap();
     assert!(archived["archivedAt"].is_string());
     // Archived documents stay in the list (the interface shows them under "Archiv").
-    let list = call(&app, "documents_list", json!({})).unwrap();
     assert!(
-        list.as_array()
-            .unwrap()
+        documents_list(&app)
             .iter()
             .any(|d| d["id"] == target.as_str() && d["archivedAt"].is_string())
     );
@@ -2645,14 +2665,7 @@ fn subnets_memberships_and_tags_through_the_commands() {
     )
     .unwrap();
     assert_eq!(both["documents"][0]["subnetIds"], json!([novel, projects]));
-    assert_eq!(
-        call(&app, "documents_list", json!({}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    assert_eq!(documents_list(&app).len(), 1);
     let moved = call(
         &app,
         "document_move",
@@ -2691,14 +2704,7 @@ fn subnets_memberships_and_tags_through_the_commands() {
     assert_eq!(deleted["subnets"].as_array().unwrap().len(), 1);
     assert_eq!(deleted["subnets"][0]["parentId"], Value::Null);
     assert_eq!(deleted["documents"][0]["subnetIds"], json!([]));
-    assert_eq!(
-        call(&app, "documents_list", json!({}))
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    assert_eq!(documents_list(&app).len(), 1);
 
     // Undo brings the subnet and the membership back; redo removes them.
     let undone = call(&app, "structure_undo", json!({})).unwrap();

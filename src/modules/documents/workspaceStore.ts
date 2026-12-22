@@ -36,6 +36,7 @@ import { closeAllSessions, closeSession, getSession, type SaveRequest } from '@/
 import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { setDocumentReloader, useStructure } from '@/modules/structure/structureStore';
+import { documentsFromColumns } from './documentColumns';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
@@ -681,7 +682,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     refresh: async () => {
       const result = await call('documents_list', {});
       if (result.ok) {
-        set({ documents: result.value, listLoaded: true, listError: null });
+        set({ documents: documentsFromColumns(result.value), listLoaded: true, listError: null });
       } else {
         set({ listError: result.error, listLoaded: true });
       }

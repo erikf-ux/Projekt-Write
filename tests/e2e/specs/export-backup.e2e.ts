@@ -159,10 +159,17 @@ describe('Export, printing and backups (Phase 10)', () => {
 
   it('prints a document of several pages with image and link to a PDF in the engine of the webview', async () => {
     // A medium of media.e2e.ts, a raster image.
-    const media = await invoke<{ id: string; kind: string; mimeType: string; title: string }[]>(
+    // The list answers field by field (Phase 22).
+    const columns = await invoke<{ id: string[]; kind: string[]; mimeType: string[]; title: string[] }>(
       'media_list',
       {},
     );
+    const media = columns.id.map((id, index) => ({
+      id,
+      kind: columns.kind[index] ?? '',
+      mimeType: columns.mimeType[index] ?? '',
+      title: columns.title[index] ?? '',
+    }));
     const image = media.find((medium) => medium.kind === 'image' && medium.mimeType === 'image/png');
     expect(image).toBeDefined();
     // The three-page PDF of media.e2e.ts, shown in the document (ADR 0031).

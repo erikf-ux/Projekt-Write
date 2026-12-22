@@ -45,6 +45,84 @@ pub struct DocumentSummary {
     pub deleted_at: Option<String>,
 }
 
+/// The documents of `documents_list` field by field: entry `i` of each
+/// field belongs to the same document. Each field name then appears once
+/// instead of once per document, and the answer of the reference library
+/// shrinks from 2.7 to 1.5 MB (Phase 22, ADR 0042).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct DocumentColumns {
+    pub id: Vec<String>,
+    pub title: Vec<String>,
+    pub format: Vec<DocumentFormat>,
+    #[ts(type = "Array<number>")]
+    pub size_bytes: Vec<u64>,
+    pub created_at: Vec<String>,
+    pub updated_at: Vec<String>,
+    pub original_name: Vec<Option<String>>,
+    pub favorited_at: Vec<Option<String>>,
+    pub last_opened_at: Vec<Option<String>>,
+    pub archived_at: Vec<Option<String>>,
+    pub deleted_at: Vec<Option<String>>,
+}
+
+impl DocumentColumns {
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            id: Vec::with_capacity(capacity),
+            title: Vec::with_capacity(capacity),
+            format: Vec::with_capacity(capacity),
+            size_bytes: Vec::with_capacity(capacity),
+            created_at: Vec::with_capacity(capacity),
+            updated_at: Vec::with_capacity(capacity),
+            original_name: Vec::with_capacity(capacity),
+            favorited_at: Vec::with_capacity(capacity),
+            last_opened_at: Vec::with_capacity(capacity),
+            archived_at: Vec::with_capacity(capacity),
+            deleted_at: Vec::with_capacity(capacity),
+        }
+    }
+
+    fn push(&mut self, document: DocumentSummary) {
+        let DocumentSummary {
+            id,
+            title,
+            format,
+            size_bytes,
+            created_at,
+            updated_at,
+            original_name,
+            favorited_at,
+            last_opened_at,
+            archived_at,
+            deleted_at,
+        } = document;
+        self.id.push(id);
+        self.title.push(title);
+        self.format.push(format);
+        self.size_bytes.push(size_bytes);
+        self.created_at.push(created_at);
+        self.updated_at.push(updated_at);
+        self.original_name.push(original_name);
+        self.favorited_at.push(favorited_at);
+        self.last_opened_at.push(last_opened_at);
+        self.archived_at.push(archived_at);
+        self.deleted_at.push(deleted_at);
+    }
+}
+
+impl<'a> FromIterator<&'a DocumentMeta> for DocumentColumns {
+    fn from_iter<I: IntoIterator<Item = &'a DocumentMeta>>(documents: I) -> Self {
+        let documents = documents.into_iter();
+        let mut columns = Self::with_capacity(documents.size_hint().0);
+        for meta in documents {
+            columns.push(DocumentSummary::from(meta));
+        }
+        columns
+    }
+}
+
 impl From<&DocumentMeta> for DocumentSummary {
     fn from(meta: &DocumentMeta) -> Self {
         Self {
@@ -333,18 +411,18 @@ pub enum ImportResult {
 }
 
 /// Documents of the open library (not in the trash), most recently changed
-/// first.
+/// first, field by field.
 #[tauri::command]
 pub async fn documents_list(
     state: State<'_, AppState>,
     request: Input<EmptyRequest>,
-) -> Result<Vec<DocumentSummary>, CommandError> {
+) -> Result<DocumentColumns, CommandError> {
     let _ = request.into_inner();
     state
         .session
         .read_documents(|documents| async move {
             let list = documents.list().await.map_err(document_error)?;
-            Ok(list.iter().map(DocumentSummary::from).collect())
+            Ok(list.iter().collect())
         })
         .await
 }

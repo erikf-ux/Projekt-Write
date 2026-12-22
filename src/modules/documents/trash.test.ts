@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePrompt } from '@/components/prompt/promptStore';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import { setDocumentSource, useWorkspace } from './workspaceStore';
+import { documentColumns } from '@/modules/documents/documentColumns';
 
 const ID = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
@@ -41,7 +42,7 @@ describe('trash and archive', () => {
       calls.push(command);
       switch (command) {
         case 'documents_list':
-          return [summary()];
+          return documentColumns([summary()]);
         case 'documents_trash':
           return [];
         case 'document_read':

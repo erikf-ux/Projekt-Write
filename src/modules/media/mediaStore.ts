@@ -18,6 +18,7 @@ import type { ImportOutcome } from '@/types/generated/ImportOutcome';
 import type { ImportPreview } from '@/types/generated/ImportPreview';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import type { MediaUse } from '@/types/generated/MediaUse';
+import { mediaFromColumns } from './mediaColumns';
 
 /** Where an import comes from. */
 export type ImportSource = 'files' | 'folder' | 'drop';
@@ -151,7 +152,7 @@ export const useMedia = create<MediaStore>((set, get) => ({
   refresh: async () => {
     const result = await call('media_list', {});
     if (result.ok) {
-      set({ media: result.value });
+      set({ media: mediaFromColumns(result.value) });
     } else {
       set({ lastError: result.error });
     }

@@ -10,11 +10,13 @@ import {
   takePendingSelection,
 } from './sessionTabs';
 import { GALLERY_TAB, mediaTabId, MESH_TAB, useWorkspace } from './workspaceStore';
+import { documentColumns } from '@/modules/documents/documentColumns';
+import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 
 const A = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 const B = '2f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
-function summary(id: string) {
+function summary(id: string): DocumentSummary {
   return {
     id,
     title: id === A ? 'Eins' : 'Zwei',
@@ -40,7 +42,7 @@ describe('session (stage 1)', () => {
       const request = (args as { request: Record<string, unknown> }).request;
       switch (command) {
         case 'documents_list':
-          return [summary(A), summary(B)];
+          return documentColumns([summary(A), summary(B)]);
         case 'document_read':
           return { document: summary(String(request['id'])), text: 'Text\n', readOnly: false };
         case 'session_restore':

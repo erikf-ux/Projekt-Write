@@ -37,6 +37,7 @@ Der Kaltstart mit der Referenzbibliothek dauert unter Windows in CI-Lauf 145 run
 
 - Kaltstart unter Windows 2,39 s statt 3,17 s, unter Linux 1,73 s.
 - Unter Windows kam die erste Protokollzeile erst nach 462 ms (Linux 132 ms); davor lag auch das Anlegen des Fensters, und erst danach begann das Öffnen der Bibliothek. Es beginnt jetzt vor dem Fenster und läuft parallel dazu (ADR 0042, Nachtrag). Eine neue Protokollzeile misst die Zeit des Fensters.
+- Nach dem Öffnen brauchten die Listen für den Baum unter Windows bis zu 0,9 s. Paket C setzt das jetzt um: Dokument- und Medienliste Feld für Feld, Struktur mit Stellen statt Kennungen, Versionsregeln neben den Listen (ADR 0042, Entscheidungen 7 bis 9).
 - Zwei Testfehler ohne Bezug zum Code dieser Phase: F-73 (Such-Spec las alte Treffer) und F-74 (Speichermessung unter Windows zählte fremde Prozesse). Beide behoben.
 
 ## Abnahme

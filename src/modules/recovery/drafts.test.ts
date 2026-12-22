@@ -2,10 +2,12 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAFT_DELAY_MS, setDocumentSource, useWorkspace } from '@/modules/documents/workspaceStore';
 import { closeAllSessions, openSession } from '@/modules/editor/session';
+import { documentColumns } from '@/modules/documents/documentColumns';
+import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 
 const ID = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
-function summary() {
+function summary(): DocumentSummary {
   return {
     id: ID,
     title: 'Roman',
@@ -35,7 +37,7 @@ describe('recovery drafts (stage 2)', () => {
       const request = (args as { request: Record<string, unknown> }).request;
       switch (command) {
         case 'documents_list':
-          return [summary()];
+          return documentColumns([summary()]);
         case 'documents_trash':
           return [];
         case 'document_read':

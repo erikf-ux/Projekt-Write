@@ -99,12 +99,91 @@ impl Validate for MediaIdRequest {
 pub async fn media_list(
     state: State<'_, AppState>,
     request: Input<EmptyRequest>,
-) -> Result<Vec<MediaSummary>, CommandError> {
+) -> Result<MediaColumns, CommandError> {
     let _ = request.into_inner();
     state
         .session
-        .read_media(|media, _| async move { media.list().await.map_err(media_error) })
+        .read_media(|media, _| async move {
+            Ok(media
+                .list()
+                .await
+                .map_err(media_error)?
+                .into_iter()
+                .collect())
+        })
         .await
+}
+
+/// The media of `media_list` field by field: entry `i` of each field
+/// belongs to the same medium, as with the documents (Phase 22, ADR 0042).
+/// The answer of the reference library shrinks from 1.9 to 1.0 MB.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct MediaColumns {
+    pub id: Vec<String>,
+    pub kind: Vec<media::MediaKind>,
+    pub mime_type: Vec<String>,
+    pub title: Vec<String>,
+    pub description: Vec<String>,
+    pub original_name: Vec<String>,
+    pub import_folder: Vec<Option<String>>,
+    #[ts(type = "Array<number>")]
+    pub size_bytes: Vec<u64>,
+    pub width: Vec<Option<u32>>,
+    pub height: Vec<Option<u32>>,
+    pub page_count: Vec<Option<u32>>,
+    pub created_at: Vec<String>,
+    pub updated_at: Vec<String>,
+    pub favorited_at: Vec<Option<String>>,
+    pub last_opened_at: Vec<Option<String>>,
+    pub archived_at: Vec<Option<String>>,
+    pub deleted_at: Vec<Option<String>>,
+}
+
+impl FromIterator<MediaSummary> for MediaColumns {
+    fn from_iter<I: IntoIterator<Item = MediaSummary>>(media: I) -> Self {
+        let mut columns = Self::default();
+        for medium in media {
+            let MediaSummary {
+                id,
+                kind,
+                mime_type,
+                title,
+                description,
+                original_name,
+                import_folder,
+                size_bytes,
+                width,
+                height,
+                page_count,
+                created_at,
+                updated_at,
+                favorited_at,
+                last_opened_at,
+                archived_at,
+                deleted_at,
+            } = medium;
+            columns.id.push(id);
+            columns.kind.push(kind);
+            columns.mime_type.push(mime_type);
+            columns.title.push(title);
+            columns.description.push(description);
+            columns.original_name.push(original_name);
+            columns.import_folder.push(import_folder);
+            columns.size_bytes.push(size_bytes);
+            columns.width.push(width);
+            columns.height.push(height);
+            columns.page_count.push(page_count);
+            columns.created_at.push(created_at);
+            columns.updated_at.push(updated_at);
+            columns.favorited_at.push(favorited_at);
+            columns.last_opened_at.push(last_opened_at);
+            columns.archived_at.push(archived_at);
+            columns.deleted_at.push(deleted_at);
+        }
+        columns
+    }
 }
 
 /// Media in the trash.
@@ -839,5 +918,48 @@ mod tests {
         );
         assert_eq!(decode_uri_component("bad%2"), None);
         assert_eq!(decode_uri_component("%FF"), None);
+    }
+
+    fn medium(id: &str, kind: media::MediaKind, page_count: Option<u32>) -> MediaSummary {
+        MediaSummary {
+            id: id.to_owned(),
+            kind,
+            mime_type: "application/pdf".to_owned(),
+            title: format!("Titel {id}"),
+            description: String::new(),
+            original_name: format!("{id}.pdf"),
+            import_folder: None,
+            size_bytes: 7,
+            width: None,
+            height: None,
+            page_count,
+            created_at: "2026-12-01T10:00:00.000Z".to_owned(),
+            updated_at: "2026-12-02T10:00:00.000Z".to_owned(),
+            favorited_at: None,
+            last_opened_at: None,
+            archived_at: None,
+            deleted_at: None,
+        }
+    }
+
+    #[test]
+    fn media_columns_keep_each_medium_at_the_same_index() {
+        let columns: MediaColumns = [
+            medium("a", media::MediaKind::Pdf, Some(3)),
+            medium("b", media::MediaKind::Pdf, None),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(columns.id, ["a", "b"]);
+        assert_eq!(columns.title, ["Titel a", "Titel b"]);
+        assert_eq!(columns.page_count, [Some(3), None]);
+        assert_eq!(columns.original_name, ["a.pdf", "b.pdf"]);
+        let json = serde_json::to_value(&columns).unwrap();
+        assert_eq!(json["pageCount"], serde_json::json!([3, null]));
+        assert_eq!(json["sizeBytes"], serde_json::json!([7, 7]));
+        assert_eq!(
+            std::iter::empty::<MediaSummary>().collect::<MediaColumns>(),
+            MediaColumns::default()
+        );
     }
 }

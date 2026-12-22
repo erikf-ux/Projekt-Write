@@ -52,10 +52,20 @@ Unter Windows sank der Kaltstart auf 2,39 s. Die neue Zeile „Start in detail�
 - Davor lagen der Start von Tauri und das Anlegen des Fensters, bei dem WebView2 seine Prozesse startet. Wie viel davon auf das Fenster entfällt, zeigte der Lauf nicht.
 - Erst danach begann das Öffnen der Bibliothek, rund 0,8 s.
 
+- Nach dem Öffnen brauchten die Listen für den Baum unter Windows bis zu 0,9 s. Dokumente und Struktur waren je rund 2,8 MB JSON. Rust schreibt sie, die Seite liest sie, und beides auf dem Hauptthread der Seite hält die jeweils andere Antwort auf.
+
 **Entscheidung 6:** Die Einrichtung startet das Öffnen jetzt vor dem Fenster. Reihenfolge: Protokoll, Zustand ohne Bibliothek, Reservierung, `app.manage`, Öffnen im Hintergrund, dann Fenster und Menü. Das Öffnen läuft so parallel zum Anlegen des Fensters. Befehle der Seite können ohnehin erst nach der Einrichtung kommen. Das Fenster legt Rust seit ADR 0032 selbst an; dass es zuerst kam, hatte keinen eigenen Grund. Eine neue Protokollzeile „main window created“ zeigt in der Messung, wann das Fenster steht.
+
+**Entscheidung 7: Die Struktur nennt Subnetze und Tags beim Start über ihre Stelle.** `structure_state` liefert je Element die Stellen in den Listen `subnets` und `tags` derselben Antwort statt der Kennungen (`ElementPlacements`). Die Reihenfolge bleibt: zuerst das primäre Subnetz. In der Referenzbibliothek wird die Antwort damit von 2,8 auf 0,8 MB kleiner. Die ändernden Befehle der Struktur antworten weiter mit Kennungen; sie betreffen wenige Elemente.
+
+**Entscheidung 8: Dokument- und Medienliste kommen Feld für Feld.** `documents_list` und `media_list` liefern je Feld eine Liste (`DocumentColumns`, `MediaColumns`), Eintrag `i` jeder Liste gehört zum selben Eintrag. Jeder Feldname steht so einmal statt einmal je Eintrag. In der Referenzbibliothek wird die Dokumentliste von 2,7 auf 1,5 MB kleiner, die Medienliste von 1,9 auf 1,0 MB. Die Medienliste hält den Baum zwar nicht auf, belegt aber denselben Hauptthread der Seite. Die Oberfläche baut daraus wie bisher ein Objekt je Eintrag. Die übrigen Befehle antworten weiter mit Objekten.
+
+**Entscheidung 9: Das Aufräumen beim Start läuft in zwei Teilen.** Der Papierkorb wird geleert, bevor eine Anfrage die Bibliothek bekommt, denn die Listen des Starts zeigen ihn. Danach wird die exklusive Sperre zur Lesesperre. Die Aufbewahrungsregeln der Versionen laufen dann neben den Listen des Starts; keine Liste des Starts zeigt Versionen. Ändernde Befehle warten wie bisher, bis auch dieser Teil fertig ist. Lokal entfielen von 76 ms Aufräumen 66 ms auf die Versionen.
 
 ## Verworfen
 
 - **Öffnen in einem eigenen Thread ohne Reservierung:** Befehle sähen kurz eine geschlossene Bibliothek, und der Startbildschirm blitzte auf. „Bibliothek anlegen“ könnte mit dem Öffnen um die Bibliothek konkurrieren.
 - **Ein eigener Zustand „wird geöffnet“ mit Abfrage durch die Oberfläche:** mehr Zustände und mehr Code in der Oberfläche, ohne Vorteil gegenüber dem Warten.
 - **Beim exklusiven Zugriff bleiben:** Die Listen des Starts liefen weiter nacheinander, lokal rund 0,4 s länger.
+- **Ein binäres Format statt JSON für die Listen:** noch kleiner, aber eine eigene Kodierung auf beiden Seiten. Die Spalten und Stellen bleiben lesbares JSON und brauchen keine Abhängigkeit.
+- **Das ganze Aufräumen nach den Listen:** Die Listen zeigten dann Dokumente im Papierkorb, die kurz danach endgültig gelöscht werden.

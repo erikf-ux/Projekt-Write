@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isDocumentFile } from '@/modules/documents/importFiles';
 import type { ImportPreview } from '@/types/generated/ImportPreview';
 import { useMedia } from './mediaStore';
+import { mediaColumns } from './mediaColumns';
 
 function preview(batchId: string, name: string, duplicate = false): ImportPreview {
   return {
@@ -50,6 +51,7 @@ describe('dropped media', () => {
           cancels.push((args as { request: { batchId: string } }).request.batchId);
           return null;
         case 'media_list':
+          return mediaColumns([]);
         case 'media_trash_list':
           return [];
         case 'structure_state':

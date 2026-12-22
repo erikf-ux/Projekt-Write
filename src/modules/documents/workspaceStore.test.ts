@@ -2,11 +2,13 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Loss } from '@/modules/editor/markdown/losses';
 import { AUTOSAVE_DELAY_MS, freeTitle, setDocumentSource, useWorkspace } from './workspaceStore';
+import { documentColumns } from '@/modules/documents/documentColumns';
+import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 
 const ID_A = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 const ID_B = '2f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
-function summary(id: string, title: string) {
+function summary(id: string, title: string): DocumentSummary {
   return {
     id,
     title,
@@ -15,6 +17,10 @@ function summary(id: string, title: string) {
     createdAt: '2026-11-03T10:00:00.000Z',
     updatedAt: '2026-11-03T10:00:00.000Z',
     originalName: null,
+    favoritedAt: null,
+    lastOpenedAt: null,
+    archivedAt: null,
+    deletedAt: null,
   };
 }
 
@@ -37,7 +43,7 @@ function mockBackend(): Backend {
     const request = (args as { request: Record<string, string> }).request;
     switch (command) {
       case 'documents_list':
-        return [summary(ID_A, 'A'), summary(ID_B, 'B')];
+        return documentColumns([summary(ID_A, 'A'), summary(ID_B, 'B')]);
       case 'document_read':
         return { document: summary(request['id'] ?? '', 'A'), text: backend.texts.get(request['id'] ?? '') };
       case 'document_save':

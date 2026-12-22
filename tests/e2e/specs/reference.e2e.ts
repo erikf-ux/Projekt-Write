@@ -595,8 +595,9 @@ describe('Text of PDFs in the background (Phase 18)', () => {
       const internals = (
         window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
       ).__TAURI_INTERNALS__;
-      const media = (await internals.invoke('media_list', { request: {} })) as { kind: string }[];
-      return media.filter((medium) => medium.kind === 'pdf').length;
+      // The list answers field by field (Phase 22).
+      const media = (await internals.invoke('media_list', { request: {} })) as { kind: string[] };
+      return media.kind.filter((kind) => kind === 'pdf').length;
     });
     console.log(
       `Text of PDFs (${process.platform}, reference library): ${String(pdfs - pending)} of ${String(pdfs)} PDFs read ${seconds.toFixed(0)} s after the page loaded, during the load tests`,
@@ -610,12 +611,19 @@ const TYPED_IN_RICH_TEXT = ' Am Rand stand eine Notiz zur Quelle, die sie noch p
 
 describe('Rich text of the reference library (Phase 19)', () => {
   it('opens a large .pwrite document from the search and types in it', async () => {
-    const candidates = (await browser.execute(async () => {
+    // The list answers field by field (Phase 22).
+    const columns = (await browser.execute(async () => {
       const internals = (
         window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
       ).__TAURI_INTERNALS__;
       return internals.invoke('documents_list', { request: {} });
-    })) as { id: string; title: string; format: string; sizeBytes: number }[];
+    })) as { id: string[]; title: string[]; format: string[]; sizeBytes: number[] };
+    const candidates = columns.id.map((id, index) => ({
+      id,
+      title: columns.title[index] ?? '',
+      format: columns.format[index] ?? '',
+      sizeBytes: columns.sizeBytes[index] ?? 0,
+    }));
     const richText = candidates.filter((document) => document.format === 'pwrite');
     // ADR 0039: a fifth of the documents is rich text.
     expect(richText.length).toBeGreaterThan(candidates.length / 10);

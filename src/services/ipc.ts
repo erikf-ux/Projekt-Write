@@ -18,6 +18,7 @@ import type { CopyDocumentRequest } from '@/types/generated/CopyDocumentRequest'
 import type { CreateDocumentRequest } from '@/types/generated/CreateDocumentRequest';
 import type { CreateLibraryRequest } from '@/types/generated/CreateLibraryRequest';
 import type { DocumentRequest } from '@/types/generated/DocumentRequest';
+import type { DocumentColumns } from '@/types/generated/DocumentColumns';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import type { DocumentText } from '@/types/generated/DocumentText';
 import type { EmptyRequest } from '@/types/generated/EmptyRequest';
@@ -36,6 +37,7 @@ import type { ImportProgress } from '@/types/generated/ImportProgress';
 import type { ImportStartRequest } from '@/types/generated/ImportStartRequest';
 import type { MediaFlagRequest } from '@/types/generated/MediaFlagRequest';
 import type { MediaIdRequest } from '@/types/generated/MediaIdRequest';
+import type { MediaColumns } from '@/types/generated/MediaColumns';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import type { MediaUse } from '@/types/generated/MediaUse';
 import type { PageCountRequest } from '@/types/generated/PageCountRequest';
@@ -183,7 +185,7 @@ export interface Commands {
   ui_menu_state: { request: MenuStateRequest; response: null };
   ui_set_focus_mode: { request: FocusModeRequest; response: null };
   ui_close_response: { request: CloseResponseRequest; response: null };
-  documents_list: { request: EmptyRequest; response: DocumentSummary[] };
+  documents_list: { request: EmptyRequest; response: DocumentColumns };
   document_create: { request: CreateDocumentRequest; response: DocumentSummary };
   document_read: { request: DocumentRequest; response: DocumentText };
   document_save: { request: SaveDocumentRequest; response: DocumentSummary };
@@ -286,7 +288,7 @@ export interface Commands {
   tag_delete: { request: TagRequest; response: StructureUpdate };
   document_tag: { request: DocumentTagRequest; response: StructureUpdate };
   document_untag: { request: DocumentUntagRequest; response: StructureUpdate };
-  media_list: { request: EmptyRequest; response: MediaSummary[] };
+  media_list: { request: EmptyRequest; response: MediaColumns };
   media_trash_list: { request: EmptyRequest; response: MediaSummary[] };
   media_get: { request: MediaIdRequest; response: MediaSummary };
   media_update: { request: UpdateMediaRequest; response: MediaSummary };
