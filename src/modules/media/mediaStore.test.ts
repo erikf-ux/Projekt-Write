@@ -53,7 +53,13 @@ describe('dropped media', () => {
         case 'media_trash_list':
           return [];
         case 'structure_state':
-          return { subnets: [], tags: [], documents: [], media: [], history: { undo: null, redo: null } };
+          return {
+            subnets: [],
+            tags: [],
+            documents: { ids: [], subnets: [], tags: [] },
+            media: { ids: [], subnets: [], tags: [] },
+            history: { undo: null, redo: null },
+          };
         default:
           throw new Error(command);
       }

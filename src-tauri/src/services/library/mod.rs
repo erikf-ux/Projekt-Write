@@ -570,8 +570,17 @@ impl Library {
     }
 
     /// Work after opening (ADR 0016): documents past the retention period of
-    /// the trash go for good. Failures are logged; the library stays open.
+    /// the trash go for good, and so do versions past the retention rules.
+    /// Failures are logged; the library stays open.
     pub async fn housekeeping(&self) {
+        self.clean_up_trash().await;
+        self.apply_history_retention().await;
+    }
+
+    /// The part of [`Self::housekeeping`] that changes what the lists of the
+    /// start show: documents and media past the retention period of the
+    /// trash go for good.
+    pub async fn clean_up_trash(&self) {
         let days = match self.settings().get::<TrashRetentionDays>().await {
             Ok(days) => days,
             Err(error) => {
@@ -595,6 +604,12 @@ impl Library {
             Ok(_) => {}
             Err(error) => log::warn!("media trash not cleaned up: {error}"),
         }
+    }
+
+    /// The part of [`Self::housekeeping`] that no list of the start shows:
+    /// versions past the retention rules go. The longer part in a large
+    /// library (Phase 22).
+    pub async fn apply_history_retention(&self) {
         match self.documents().history().apply_retention_all().await {
             Ok(0) => {}
             Ok(removed) => log::info!("{removed} old versions removed by the retention rules"),

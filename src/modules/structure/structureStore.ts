@@ -15,6 +15,7 @@ import { call, type CommandResult } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { CreateSubnetRequest } from '@/types/generated/CreateSubnetRequest';
 import type { ElementKind } from '@/types/generated/ElementKind';
+import type { ElementPlacements } from '@/types/generated/ElementPlacements';
 import type { StructureAction } from '@/types/generated/StructureAction';
 import type { StructureUpdate } from '@/types/generated/StructureUpdate';
 import type { SubnetSummary } from '@/types/generated/SubnetSummary';
@@ -194,8 +195,9 @@ export const useStructure = create<StructureStore>((set, get) => {
         return;
       }
       const byElement: Record<string, Placement> = {};
-      for (const entry of [...result.value.documents, ...result.value.media]) {
-        byElement[entry.id] = { subnetIds: entry.subnetIds, tagIds: entry.tagIds };
+      const { subnets, tags } = result.value;
+      for (const placements of [result.value.documents, result.value.media]) {
+        addPlacements(byElement, placements, subnets, tags);
       }
       set({
         loaded: true,
@@ -374,4 +376,33 @@ export const useStructure = create<StructureStore>((set, get) => {
 /** The subnets and tags of a document. */
 export function placementOf(byElement: Record<string, Placement>, id: string): Placement {
   return byElement[id] ?? NO_PLACEMENT;
+}
+
+/**
+ * Adds the elements of a `structure_state` answer to `byElement`. They name
+ * their subnets and tags by position in `subnets` and `tags` (Phase 22, ADR
+ * 0042); a position outside the lists is left out.
+ */
+export function addPlacements(
+  byElement: Record<string, Placement>,
+  placements: ElementPlacements,
+  subnets: readonly SubnetSummary[],
+  tags: readonly TagSummary[],
+): void {
+  const idsAt = (positions: readonly number[] | undefined, of: readonly { id: string }[]): string[] => {
+    const ids: string[] = [];
+    for (const position of positions ?? []) {
+      const entry = of[position];
+      if (entry) {
+        ids.push(entry.id);
+      }
+    }
+    return ids;
+  };
+  placements.ids.forEach((id, index) => {
+    byElement[id] = {
+      subnetIds: idsAt(placements.subnets[index], subnets),
+      tagIds: idsAt(placements.tags[index], tags),
+    };
+  });
 }

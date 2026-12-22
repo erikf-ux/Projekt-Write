@@ -308,6 +308,11 @@ impl LibrarySession {
     }
 
     /// Opens the reserved library; releases the waiting requests at the end.
+    ///
+    /// The housekeeping runs in two parts (Phase 22, ADR 0042): the trash
+    /// before any request gets the library, since the lists of the start
+    /// show it; the retention of versions, which no list of the start
+    /// shows, while reading requests already run. Changes wait for both.
     pub async fn open_reserved(&self, reserved: ReservedOpening) {
         let ReservedOpening { mut slot, path } = reserved;
         let result = Library::open(
@@ -316,14 +321,10 @@ impl LibrarySession {
             self.generators.clone(),
         )
         .await;
+        let started = std::time::Instant::now();
         *slot = match result {
             Ok((library, report)) => {
-                let started = std::time::Instant::now();
-                library.housekeeping().await;
-                log::info!(
-                    "library housekeeping at start in {} ms",
-                    started.elapsed().as_millis()
-                );
+                library.clean_up_trash().await;
                 self.start_automatic_backup(&library);
                 Slot::Open {
                     notes: OpenNotes::from_report(&report),
@@ -337,6 +338,20 @@ impl LibrarySession {
                 }
             }
         };
+        let trash = started.elapsed();
+        // From here on reads may run side by side with the retention.
+        let slot = slot.downgrade();
+        if let Slot::Open { library, .. } = &*slot {
+            log::info!(
+                "library ready at start, trash cleaned up in {} ms",
+                trash.as_millis()
+            );
+            library.apply_history_retention().await;
+            log::info!(
+                "library housekeeping at start in {} ms",
+                started.elapsed().as_millis()
+            );
+        }
     }
 
     /// Current state for the frontend.

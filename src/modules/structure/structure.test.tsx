@@ -14,7 +14,7 @@ import { Breadcrumbs } from './Breadcrumbs';
 import { useStructureDialogs } from './dialogStore';
 import { SubnetDialog } from './SubnetDialog';
 import { SubnetPicker } from './SubnetPicker';
-import { useStructure } from './structureStore';
+import { addPlacements, useStructure, type Placement } from './structureStore';
 import { buildIndex, lowestContrast, normalizeHex, pathLabel, subtree } from './tree';
 
 const P = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b31';
@@ -79,8 +79,9 @@ beforeEach(() => {
         return {
           subnets: SUBNETS,
           tags: [{ id: 't1', name: 'Entwurf', createdAt: '', updatedAt: '' }],
-          documents: [{ id: DOC, subnetIds: [W, R], tagIds: ['t1'] }],
-          media: [],
+          // By position in SUBNETS and tags: W, R and 'Entwurf' (Phase 22).
+          documents: { ids: [DOC], subnets: [[2, 1]], tags: [[0]] },
+          media: { ids: [], subnets: [], tags: [] },
           history: { undo: null, redo: null },
         };
       case 'subnet_create':
@@ -135,9 +136,30 @@ describe('subnet tree helpers', () => {
 });
 
 describe('structure store', () => {
+  it('reads subnets and tags of the start by their position (Phase 22)', () => {
+    const byElement: Record<string, Placement> = {};
+    const tags = [
+      { id: 't0', name: 'Eins', createdAt: '', updatedAt: '' },
+      { id: 't1', name: 'Zwei', createdAt: '', updatedAt: '' },
+    ];
+    addPlacements(
+      byElement,
+      { ids: ['a', 'b', 'c'], subnets: [[2, 0], [], [7, 1]], tags: [[1, 0], [0], [5]] },
+      SUBNETS,
+      tags,
+    );
+    expect(byElement).toEqual({
+      a: { subnetIds: [W, P], tagIds: ['t1', 't0'] },
+      b: { subnetIds: [], tagIds: ['t0'] },
+      // A position outside the lists is left out.
+      c: { subnetIds: [R], tagIds: [] },
+    });
+  });
+
   it('takes over what Rust answers and offers to undo every step', async () => {
     await useStructure.getState().load();
     expect(useStructure.getState().byElement[DOC]?.subnetIds).toEqual([W, R]);
+    expect(useStructure.getState().byElement[DOC]?.tagIds).toEqual(['t1']);
     const result = await useStructure.getState().createSubnet({ name: 'Neu' });
     expect(result).toEqual({ id: 'new', error: null });
     const notice = useUi.getState().notice;

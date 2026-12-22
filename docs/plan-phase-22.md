@@ -36,7 +36,7 @@ Der Kaltstart mit der Referenzbibliothek dauert unter Windows in CI-Lauf 145 run
 ## Stand nach CI-Lauf 146
 
 - Kaltstart unter Windows 2,39 s statt 3,17 s, unter Linux 1,73 s.
-- Unter Windows dauerte allein das Anlegen des WebView2-Fensters rund 0,4 s, und das Öffnen der Bibliothek begann erst danach. Es beginnt jetzt vor dem Fenster und läuft parallel zu dessen Start (ADR 0042, Nachtrag).
+- Unter Windows kam die erste Protokollzeile erst nach 462 ms (Linux 132 ms); davor lag auch das Anlegen des Fensters, und erst danach begann das Öffnen der Bibliothek. Es beginnt jetzt vor dem Fenster und läuft parallel dazu (ADR 0042, Nachtrag). Eine neue Protokollzeile misst die Zeit des Fensters.
 - Zwei Testfehler ohne Bezug zum Code dieser Phase: F-73 (Such-Spec las alte Treffer) und F-74 (Speichermessung unter Windows zählte fremde Prozesse). Beide behoben.
 
 ## Abnahme

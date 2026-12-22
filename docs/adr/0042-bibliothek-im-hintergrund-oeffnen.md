@@ -48,10 +48,11 @@ Die Windows-Zahlen kommen aus dem CI-Lauf der Phase und stehen im Bericht.
 
 Unter Windows sank der Kaltstart auf 2,39 s. Die neue Zeile „Start in detail“ zeigte die nächste Etappe:
 
-- Die Einrichtung legte zuerst das Fenster an. Das dauerte unter Windows rund 0,4 s, weil WebView2 dabei seine Prozesse startet.
+- Die erste Zeile im Protokoll kam unter Windows erst 462 ms nach dem Prozessstart, unter Linux nach 132 ms.
+- Davor lagen der Start von Tauri und das Anlegen des Fensters, bei dem WebView2 seine Prozesse startet. Wie viel davon auf das Fenster entfällt, zeigte der Lauf nicht.
 - Erst danach begann das Öffnen der Bibliothek, rund 0,8 s.
 
-**Entscheidung 6:** Die Einrichtung startet das Öffnen jetzt vor dem Fenster. Reihenfolge: Protokoll, Zustand ohne Bibliothek, Reservierung, `app.manage`, Öffnen im Hintergrund, dann Fenster und Menü. Das Öffnen läuft so parallel zum Start von WebView2. Befehle der Seite können ohnehin erst nach der Einrichtung kommen. Das Fenster legt Rust seit ADR 0032 selbst an; dass es zuerst kam, hatte keinen eigenen Grund.
+**Entscheidung 6:** Die Einrichtung startet das Öffnen jetzt vor dem Fenster. Reihenfolge: Protokoll, Zustand ohne Bibliothek, Reservierung, `app.manage`, Öffnen im Hintergrund, dann Fenster und Menü. Das Öffnen läuft so parallel zum Anlegen des Fensters. Befehle der Seite können ohnehin erst nach der Einrichtung kommen. Das Fenster legt Rust seit ADR 0032 selbst an; dass es zuerst kam, hatte keinen eigenen Grund. Eine neue Protokollzeile „main window created“ zeigt in der Messung, wann das Fenster steht.
 
 ## Verworfen
 

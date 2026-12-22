@@ -108,10 +108,9 @@ pub fn run() {
                 ));
             }
             // The library opens in the background (Phase 22, ADR 0042), from
-            // here on, while the window starts and loads the page: under
-            // Windows, creating the WebView2 window alone took 0.4 s (CI run
-            // 146). Reserved before the window can ask: every command that
-            // needs the library waits for the opening.
+            // here on, while the window is created and loads the page.
+            // Reserved before the window can ask: every command that needs
+            // the library waits for the opening.
             let opening =
                 tauri::async_runtime::block_on(state.session.reserve_configured_opening());
             app.manage(state);
@@ -126,6 +125,9 @@ pub fn run() {
                 });
             }
             create_main_window(app.handle())?;
+            // The time of this line tells the E2E start measurement how long
+            // the window took (tests/e2e/processes.ts).
+            log::info!("main window created");
             let state = app.state::<AppState>();
             let menu =
                 services::ui::menu::build(app.handle(), state.ui.locale(), &state.ui.menu_state())?;

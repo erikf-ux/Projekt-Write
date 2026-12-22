@@ -79,10 +79,66 @@ pub struct StructureState {
     pub subnets: Vec<SubnetSummary>,
     pub tags: Vec<TagSummary>,
     /// Documents with at least one subnet or tag (also in the trash).
-    pub documents: Vec<ElementStructure>,
+    pub documents: ElementPlacements,
     /// Media with at least one subnet or tag (also in the trash).
-    pub media: Vec<ElementStructure>,
+    pub media: ElementPlacements,
     pub history: UndoHistory,
+}
+
+/// Subnets and tags of many elements at once, for the start: an element
+/// names its subnets and tags by their position in `subnets` and `tags` of
+/// the same answer instead of by id. In the reference library the answer
+/// shrinks from 2.8 to 0.8 MB (Phase 22, ADR 0042).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ElementPlacements {
+    pub ids: Vec<String>,
+    /// For each element: positions in `subnets`, the primary subnet first,
+    /// then the others by age.
+    pub subnets: Vec<Vec<u32>>,
+    /// For each element: positions in `tags`, in the order they were given.
+    pub tags: Vec<Vec<u32>>,
+}
+
+impl ElementPlacements {
+    /// `elements` with their subnet and tag ids replaced by positions in
+    /// `subnets` and `tags`. An id missing from them is left out.
+    pub fn new(
+        elements: Vec<ElementStructure>,
+        subnets: &[SubnetSummary],
+        tags: &[TagSummary],
+    ) -> Self {
+        let positions = |ids: &[String], of: &std::collections::HashMap<&str, u32>| -> Vec<u32> {
+            ids.iter()
+                .filter_map(|id| of.get(id.as_str()).copied())
+                .collect()
+        };
+        let subnet_positions = position_map(subnets.iter().map(|subnet| subnet.id.as_str()));
+        let tag_positions = position_map(tags.iter().map(|tag| tag.id.as_str()));
+        let mut placements = Self {
+            ids: Vec::with_capacity(elements.len()),
+            subnets: Vec::with_capacity(elements.len()),
+            tags: Vec::with_capacity(elements.len()),
+        };
+        for element in elements {
+            placements
+                .subnets
+                .push(positions(&element.subnet_ids, &subnet_positions));
+            placements
+                .tags
+                .push(positions(&element.tag_ids, &tag_positions));
+            placements.ids.push(element.id);
+        }
+        placements
+    }
+}
+
+/// The position of each id in the list.
+fn position_map<'a>(ids: impl Iterator<Item = &'a str>) -> std::collections::HashMap<&'a str, u32> {
+    ids.enumerate()
+        .map(|(position, id)| (id, u32::try_from(position).unwrap_or(u32::MAX)))
+        .collect()
 }
 
 /// Result of a structural action and of undo and redo.
@@ -224,23 +280,25 @@ pub async fn structure_state(
         .session
         .read_structure(|structure, _| async move {
             let (documents, media) = structure.all_elements().await.map_err(structure_error)?;
+            let subnets: Vec<SubnetSummary> = structure
+                .subnets()
+                .await
+                .map_err(structure_error)?
+                .into_iter()
+                .map(SubnetSummary::from)
+                .collect();
+            let tags: Vec<TagSummary> = structure
+                .tags()
+                .await
+                .map_err(structure_error)?
+                .into_iter()
+                .map(TagSummary::from)
+                .collect();
             Ok(StructureState {
-                subnets: structure
-                    .subnets()
-                    .await
-                    .map_err(structure_error)?
-                    .into_iter()
-                    .map(SubnetSummary::from)
-                    .collect(),
-                tags: structure
-                    .tags()
-                    .await
-                    .map_err(structure_error)?
-                    .into_iter()
-                    .map(TagSummary::from)
-                    .collect(),
-                documents,
-                media,
+                documents: ElementPlacements::new(documents, &subnets, &tags),
+                media: ElementPlacements::new(media, &subnets, &tags),
+                subnets,
+                tags,
                 history: structure.history(),
             })
         })
@@ -861,4 +919,62 @@ pub async fn structure_redo(
 ) -> Result<Option<StructureUpdate>, CommandError> {
     let _ = request.into_inner();
     replay(&state, false).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn subnet(id: &str) -> SubnetSummary {
+        SubnetSummary {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            description: String::new(),
+            color: "blue".to_owned(),
+            parent_id: None,
+            created_at: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    fn tag(id: &str) -> TagSummary {
+        TagSummary {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            created_at: String::new(),
+            updated_at: String::new(),
+        }
+    }
+
+    fn element(id: &str, subnets: &[&str], tags: &[&str]) -> ElementStructure {
+        ElementStructure {
+            id: id.to_owned(),
+            subnet_ids: subnets.iter().map(|s| (*s).to_owned()).collect(),
+            tag_ids: tags.iter().map(|t| (*t).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn placements_name_subnets_and_tags_by_position_in_their_order() {
+        let subnets = [subnet("s0"), subnet("s1"), subnet("s2")];
+        let tags = [tag("t0"), tag("t1")];
+        let placements = ElementPlacements::new(
+            vec![
+                // The primary subnet first, even if it is not the first in the list.
+                element("a", &["s2", "s0"], &["t1", "t0"]),
+                element("b", &[], &["t0"]),
+                // An id missing from the lists is left out.
+                element("c", &["gone", "s1"], &["gone"]),
+            ],
+            &subnets,
+            &tags,
+        );
+        assert_eq!(placements.ids, ["a", "b", "c"]);
+        assert_eq!(placements.subnets, [vec![2, 0], vec![], vec![1]]);
+        assert_eq!(placements.tags, [vec![1, 0], vec![0], vec![]]);
+        assert_eq!(
+            ElementPlacements::new(Vec::new(), &subnets, &tags),
+            ElementPlacements::default()
+        );
+    }
 }

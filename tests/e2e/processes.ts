@@ -264,7 +264,7 @@ export async function coldStartMs(): Promise<{
     value === undefined || !Number.isFinite(value) || value <= 0 ? '–' : (page + value).toFixed(0);
   const rust = rustStartFromLog(app.startedAt);
   const details = [
-    `Rust setup from ${rust.setup}, library ready at ${rust.ready}`,
+    `Rust setup from ${rust.setup}, window created at ${rust.window}, library ready at ${rust.ready}`,
     `index.html at ${from(times.html)}, scripts at ${from(times.scripts)}, script runs at ${from(times.run)}`,
     START_COMMANDS.map((command, index) => {
       const call = times.calls[index];
@@ -287,10 +287,11 @@ export async function coldStartMs(): Promise<{
 const START_COMMANDS = ['ui_state', 'library_status', 'documents_list', 'structure_state', 'media_list'];
 
 /**
- * When Rust began its setup and when the library was open, in ms after the
- * process start, from the app log (Phase 22); "–" when the log lacks them.
+ * When Rust began its setup, when the window was there and when the library
+ * was open, in ms after the process start, from the app log (Phase 22); "–"
+ * when the log lacks them.
  */
-function rustStartFromLog(startedAt: number): { setup: string; ready: string } {
+function rustStartFromLog(startedAt: number): { setup: string; window: string; ready: string } {
   let log = '';
   try {
     log = fs.readFileSync(path.join(appDirs, 'logs', 'project-write.log'), 'utf8');
@@ -304,7 +305,8 @@ function rustStartFromLog(startedAt: number): { setup: string; ready: string } {
   };
   return {
     setup: at(/^(\S+) INFO +project_write_lib: Project Write \S+ starting/gm),
-    ready: at(/^(\S+) INFO +project_write_lib::services::session: library housekeeping at start/gm),
+    window: at(/^(\S+) INFO +project_write_lib: main window created/gm),
+    ready: at(/^(\S+) INFO +project_write_lib::services::session: library ready at start/gm),
   };
 }
 
@@ -352,7 +354,12 @@ export function openingStepsFromLog(): string | undefined {
     return undefined;
   }
   const housekeeping = [...log.matchAll(/library housekeeping at start in (\d+) ms/g)].at(-1)?.[1];
-  return housekeeping === undefined ? opened : `${opened}; housekeeping ${housekeeping} ms`;
+  // Of that, before the lists of the start could read (Phase 22).
+  const trash = [...log.matchAll(/library ready at start, trash cleaned up in (\d+) ms/g)].at(-1)?.[1];
+  if (housekeeping === undefined) {
+    return opened;
+  }
+  return `${opened}; housekeeping ${housekeeping} ms${trash === undefined ? '' : ` (${trash} ms before the lists)`}`;
 }
 
 /**

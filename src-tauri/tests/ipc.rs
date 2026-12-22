@@ -2677,7 +2677,11 @@ fn subnets_memberships_and_tags_through_the_commands() {
     // The state at start, and deleting a subnet keeps the document.
     let state = call(&app, "structure_state", json!({})).unwrap();
     assert_eq!(state["subnets"].as_array().unwrap().len(), 2);
-    assert_eq!(state["documents"][0]["tagIds"], json!([draft]));
+    // Tags by position in the list of the same answer (Phase 22).
+    assert_eq!(state["documents"]["ids"].as_array().unwrap().len(), 1);
+    let position = state["documents"]["tags"][0][0].as_u64().unwrap() as usize;
+    assert_eq!(state["tags"][position]["id"], draft.as_str());
+    assert_eq!(state["documents"]["tags"][0].as_array().unwrap().len(), 1);
     let deleted = call(
         &app,
         "subnet_delete",
@@ -3409,8 +3413,10 @@ fn media_text_commands_check_their_input_and_need_a_library() {
 
 /// ADR 0042: the app opens the library from the settings in the background;
 /// a request that comes meanwhile waits for it instead of seeing no library.
+/// The trash is cleaned up before the request gets the library.
 #[test]
 fn requests_wait_for_the_library_that_opens_in_the_background() {
+    use project_write_lib::clock::{ManualClock, RandomIds, Timestamp};
     use project_write_lib::services::session::LibraryStatus;
 
     let dir = common::temp_dir("pw-ipc-");
@@ -3422,10 +3428,21 @@ fn requests_wait_for_the_library_that_opens_in_the_background() {
         json!({ "location": choice["token"], "acceptWarning": false }),
     )
     .unwrap();
+    let trashed = call(
+        &first,
+        "document_create",
+        json!({ "title": "Alt", "format": "txt" }),
+    )
+    .unwrap();
+    let trashed = uuid::Uuid::parse_str(trashed["id"].as_str().unwrap()).unwrap();
+    call(&first, "document_delete", json!({ "id": trashed })).unwrap();
     first.shut_down();
 
-    // The next start as the app does it: everything but the library, then
-    // the opening reserved in the setup and done in its own task.
+    // The next start as the app does it, 31 days later: everything but the
+    // library, then the opening reserved in the setup and done in its own
+    // task.
+    const DAY: i64 = 24 * 60 * 60 * 1000;
+    let later = Timestamp::from_unix_millis(Timestamp::now().unix_millis() + 31 * DAY).unwrap();
     let picker = Arc::new(ScriptedPicker::default());
     let state = Arc::new(
         tauri::async_runtime::block_on(AppState::without_library(
@@ -3433,7 +3450,7 @@ fn requests_wait_for_the_library_that_opens_in_the_background() {
             picker.clone(),
             picker,
             Arc::new(RecordingOpener::default()),
-            Generators::system(),
+            Generators::new(Arc::new(ManualClock::new(later)), Arc::new(RandomIds)),
         ))
         .unwrap(),
     );
@@ -3447,9 +3464,24 @@ fn requests_wait_for_the_library_that_opens_in_the_background() {
         "the request waits for the opening"
     );
 
+    // A read that waits as well sees the trash already cleaned up.
+    let reading = Arc::clone(&state);
+    let found = tauri::async_runtime::spawn(async move {
+        reading
+            .session
+            .read_documents(|documents| async move {
+                Ok(documents.get(trashed).await.unwrap().is_some())
+            })
+            .await
+            .unwrap()
+    });
     tauri::async_runtime::block_on(state.session.open_reserved(opening));
     let status = tauri::async_runtime::block_on(status).unwrap();
     assert!(matches!(status, LibraryStatus::Open { .. }), "{status:?}");
+    assert!(
+        !tauri::async_runtime::block_on(found).unwrap(),
+        "the document past the 30 days of the trash is gone"
+    );
     tauri::async_runtime::block_on(state.session.close());
 }
 
