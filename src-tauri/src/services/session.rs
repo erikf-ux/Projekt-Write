@@ -219,6 +219,13 @@ enum Slot {
     Moving,
 }
 
+/// The opening of the configured library, reserved at start (Phase 22,
+/// ADR 0042): while it is held, every request for the library waits.
+pub struct ReservedOpening {
+    slot: tokio::sync::OwnedMutexGuard<Slot>,
+    path: String,
+}
+
 struct Chosen {
     token: String,
     path: PathBuf,
@@ -232,7 +239,8 @@ pub struct LibrarySession {
     /// Shared with the interface settings ([`crate::services::ui`]).
     settings: Arc<Mutex<AppSettingsStore>>,
     settings_notice: Mutex<Option<SettingsNotice>>,
-    slot: tokio::sync::Mutex<Slot>,
+    /// Shared, so the opening at start can hold it in its own task.
+    slot: Arc<tokio::sync::Mutex<Slot>>,
     tokens: Mutex<VecDeque<Chosen>>,
     move_cancel: Mutex<Option<Arc<AtomicBool>>>,
     /// A backup in progress (ADR 0021).
@@ -258,7 +266,7 @@ impl LibrarySession {
             generators,
             settings,
             settings_notice: Mutex::new(notice),
-            slot: tokio::sync::Mutex::new(Slot::Closed { error: None }),
+            slot: Arc::new(tokio::sync::Mutex::new(Slot::Closed { error: None })),
             tokens: Mutex::new(VecDeque::new()),
             move_cancel: Mutex::new(None),
             backup: Arc::new(Mutex::new(backup::control::Activity::default())),
@@ -280,10 +288,26 @@ impl LibrarySession {
 
     /// Opens the library from the app settings (at start).
     pub async fn open_configured(&self) {
-        let Some(path) = self.configured_path() else {
-            return;
-        };
-        let mut slot = self.slot.lock().await;
+        if let Some(reserved) = self.reserve_configured_opening().await {
+            self.open_reserved(reserved).await;
+        }
+    }
+
+    /// Reserves the opening of the library from the app settings: until
+    /// [`Self::open_reserved`] has finished, every request for the library
+    /// waits for it (Phase 22, ADR 0042). The app reserves it in its setup,
+    /// before the window can ask anything, and opens it in the background,
+    /// so the window loads the page meanwhile. `None` without a library in
+    /// the settings.
+    pub async fn reserve_configured_opening(&self) -> Option<ReservedOpening> {
+        let path = self.configured_path()?;
+        let slot = Arc::clone(&self.slot).lock_owned().await;
+        Some(ReservedOpening { slot, path })
+    }
+
+    /// Opens the reserved library; releases the waiting requests at the end.
+    pub async fn open_reserved(&self, reserved: ReservedOpening) {
+        let ReservedOpening { mut slot, path } = reserved;
         let result = Library::open(
             Path::new(&path),
             OpenOptions::default(),

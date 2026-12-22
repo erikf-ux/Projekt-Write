@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
+import { SCRIPT_RUN_MARK } from './app/readyMark';
 import { createAppCommands } from './app/commands';
 import { createFormatCommands } from './app/formatCommands';
 import { registerBuiltins } from './extensions/builtin';
@@ -9,6 +10,9 @@ import { registerCommands } from './modules/commands/registry';
 import { preventPageZoom } from './modules/mesh/pageZoom';
 import { applyThemeSetting } from './modules/settings/uiStore';
 import './index.css';
+
+// Measured by the E2E test of the start (Phase 22): the modules are evaluated.
+performance.mark(SCRIPT_RUN_MARK);
 
 // The built-in extensions, then nothing more: after `sealRegistries()` no
 // code can register anything (ADR 0027, decisions 2 and 3).

@@ -213,13 +213,15 @@ export async function coldStartMs(): Promise<{
   tree: number;
   explorer: number;
   session: number;
+  /** The start in detail (Phase 22), for the log. */
+  details: string;
   process: AppProcess;
 }> {
   await browser.waitUntil(
     () => browser.execute(() => performance.getEntriesByName('pw:ready-for-input').length > 0),
     { timeout: 60_000, timeoutMsg: 'the workbench did not mark that it takes input' },
   );
-  const times = await browser.execute(() => {
+  const times = await browser.execute((commands: string[]) => {
     const at = (name: string) => performance.getEntriesByName(name)[0]?.startTime ?? Number.NaN;
     return {
       origin: performance.timeOrigin,
@@ -228,10 +230,34 @@ export async function coldStartMs(): Promise<{
       tree: at('pw:tree-loaded'),
       explorer: at('pw:explorer-ready'),
       session: at('pw:session-restored'),
+      html: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)
+        ?.responseEnd,
+      scripts: Math.max(
+        ...performance
+          .getEntriesByType('resource')
+          .filter((entry) => /\.js($|\?)/.test(entry.name))
+          .map((entry) => (entry as PerformanceResourceTiming).responseEnd),
+      ),
+      run: at('pw:script-run'),
+      calls: commands.map((command) => {
+        const entry = performance.getEntriesByName(`pw:call:${command}`)[0];
+        return entry ? [entry.startTime, entry.startTime + entry.duration] : null;
+      }),
     };
-  });
+  }, START_COMMANDS);
   const app = appProcess();
   const page = times.origin - app.startedAt;
+  const from = (value: number | undefined) =>
+    value === undefined || !Number.isFinite(value) || value <= 0 ? '–' : (page + value).toFixed(0);
+  const rust = rustStartFromLog(app.startedAt);
+  const details = [
+    `Rust setup from ${rust.setup}, library ready at ${rust.ready}`,
+    `index.html at ${from(times.html)}, scripts at ${from(times.scripts)}, script runs at ${from(times.run)}`,
+    START_COMMANDS.map((command, index) => {
+      const call = times.calls[index];
+      return `${command} ${call ? `${from(call[0])}–${from(call[1])}` : '–'}`;
+    }).join(', '),
+  ].join('; ');
   return {
     ms: page + times.ready,
     page,
@@ -239,7 +265,33 @@ export async function coldStartMs(): Promise<{
     tree: page + times.tree,
     explorer: page + times.explorer,
     session: page + times.session,
+    details,
     process: app,
+  };
+}
+
+/** Commands of the start the interface times (src/services/ipc.ts). */
+const START_COMMANDS = ['ui_state', 'library_status', 'documents_list', 'structure_state', 'media_list'];
+
+/**
+ * When Rust began its setup and when the library was open, in ms after the
+ * process start, from the app log (Phase 22); "–" when the log lacks them.
+ */
+function rustStartFromLog(startedAt: number): { setup: string; ready: string } {
+  let log = '';
+  try {
+    log = fs.readFileSync(path.join(appDirs, 'logs', 'project-write.log'), 'utf8');
+  } catch {
+    // No log: both unknown.
+  }
+  const at = (pattern: RegExp) => {
+    const stamp = [...log.matchAll(pattern)].at(-1)?.[1];
+    const ms = stamp === undefined ? Number.NaN : Date.parse(stamp) - startedAt;
+    return Number.isFinite(ms) ? `${ms.toFixed(0)} ms` : '–';
+  };
+  return {
+    setup: at(/^(\S+) INFO +project_write_lib: Project Write \S+ starting/gm),
+    ready: at(/^(\S+) INFO +project_write_lib::services::session: library housekeeping at start/gm),
   };
 }
 
@@ -301,6 +353,7 @@ export async function measureStartAndIdleMemory(label: string, options = { memor
   measured(
     `Cold start to input (${process.platform}, ${label}): ${start.ms.toFixed(0)} ms (target ≤ ${String(COLD_START_TARGET_MS)} ms; page loading from ${start.page.toFixed(0)} ms, library opening from ${start.library.toFixed(0)} ms, tree from ${start.tree.toFixed(0)} ms, Explorer from ${start.explorer.toFixed(0)} ms, tabs from ${start.session.toFixed(0)} ms)`,
   );
+  measured(`Start in detail (${process.platform}, ${label}): ${start.details}`);
   const steps = openingStepsFromLog();
   if (steps !== undefined) {
     measured(`Opening the library in Rust (${process.platform}, ${label}): ${steps}`);

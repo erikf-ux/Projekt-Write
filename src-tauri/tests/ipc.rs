@@ -3406,3 +3406,49 @@ fn media_text_commands_check_their_input_and_need_a_library() {
         );
     }
 }
+
+/// ADR 0042: the app opens the library from the settings in the background;
+/// a request that comes meanwhile waits for it instead of seeing no library.
+#[test]
+fn requests_wait_for_the_library_that_opens_in_the_background() {
+    use project_write_lib::services::session::LibraryStatus;
+
+    let dir = common::temp_dir("pw-ipc-");
+    let first = app_at(dir.path(), None);
+    let choice = default_location(&first);
+    call(
+        &first,
+        "library_create",
+        json!({ "location": choice["token"], "acceptWarning": false }),
+    )
+    .unwrap();
+    first.shut_down();
+
+    // The next start as the app does it: everything but the library, then
+    // the opening reserved in the setup and done in its own task.
+    let picker = Arc::new(ScriptedPicker::default());
+    let state = Arc::new(
+        tauri::async_runtime::block_on(AppState::without_library(
+            dirs(dir.path()),
+            picker.clone(),
+            picker,
+            Arc::new(RecordingOpener::default()),
+            Generators::system(),
+        ))
+        .unwrap(),
+    );
+    let opening = tauri::async_runtime::block_on(state.session.reserve_configured_opening())
+        .expect("the settings name the library");
+    let asking = Arc::clone(&state);
+    let status = tauri::async_runtime::spawn(async move { asking.session.status().await });
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(
+        !status.inner().is_finished(),
+        "the request waits for the opening"
+    );
+
+    tauri::async_runtime::block_on(state.session.open_reserved(opening));
+    let status = tauri::async_runtime::block_on(status).unwrap();
+    assert!(matches!(status, LibraryStatus::Open { .. }), "{status:?}");
+    tauri::async_runtime::block_on(state.session.close());
+}

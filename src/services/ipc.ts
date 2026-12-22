@@ -458,15 +458,39 @@ export function normalizeError(raw: unknown): CommandError {
 }
 
 /** Calls an app command. Never throws. */
+/**
+ * Commands of the start whose answer the E2E test times (F-68): the first
+ * answer of each per page load becomes the measure `pw:call:<command>` on
+ * the performance timeline. Only these few and only once, so the timeline
+ * does not grow with the session.
+ */
+const MEASURED_COMMANDS: ReadonlySet<string> = new Set([
+  'ui_state',
+  'library_status',
+  'documents_list',
+  'structure_state',
+  'media_list',
+]);
+
+function measureAnswer(command: string, start: number): void {
+  const name = `pw:call:${command}`;
+  if (MEASURED_COMMANDS.has(command) && performance.getEntriesByName(name).length === 0) {
+    performance.measure(name, { start });
+  }
+}
+
 export async function call<C extends CommandName>(
   command: C,
   request: Commands[C]['request'],
 ): Promise<CommandResult<Commands[C]['response']>> {
+  const start = performance.now();
   try {
     const value = await invoke<Commands[C]['response']>(command, { request });
     return { ok: true, value };
   } catch (raw) {
     return { ok: false, error: normalizeError(raw) };
+  } finally {
+    measureAnswer(command, start);
   }
 }
 

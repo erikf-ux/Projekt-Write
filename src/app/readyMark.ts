@@ -23,6 +23,12 @@ export const READY_FOR_INPUT_MARK = 'pw:ready-for-input';
 export const TREE_LOADED_MARK = 'pw:tree-loaded';
 export const SESSION_RESTORED_MARK = 'pw:session-restored';
 
+/**
+ * The scripts of the page have run and React renders for the first time
+ * (Phase 22): set in `main.tsx`, after all imported modules were evaluated.
+ */
+export const SCRIPT_RUN_MARK = 'pw:script-run';
+
 /** About 10 s at 60 frames a second; a start that takes longer is not marked. */
 const MAX_FRAMES = 600;
 

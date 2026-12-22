@@ -65,7 +65,7 @@ pub fn run() {
             log::info!("Project Write {} starting", env!("CARGO_PKG_VERSION"));
             let picker = folder_picker(app.handle());
             #[allow(unused_mut)]
-            let mut state = tauri::async_runtime::block_on(AppState::initialize(
+            let mut state = tauri::async_runtime::block_on(AppState::without_library(
                 dirs,
                 picker,
                 file_picker(app.handle()),
@@ -116,7 +116,23 @@ pub fn run() {
                     &cwd,
                 ));
             }
+            // The library opens in the background (Phase 22, ADR 0042): the
+            // setup returns at once, so the window loads the page while the
+            // library opens. Reserved before the window can ask: every
+            // command that needs the library waits for the opening.
+            let opening =
+                tauri::async_runtime::block_on(state.session.reserve_configured_opening());
             app.manage(state);
+            if let Some(opening) = opening {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    handle
+                        .state::<AppState>()
+                        .session
+                        .open_reserved(opening)
+                        .await;
+                });
+            }
             Ok(())
         })
         .on_menu_event(|app, event| {

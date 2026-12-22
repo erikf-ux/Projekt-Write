@@ -155,7 +155,10 @@ export function App() {
         }))
     : [];
 
-  if (uiState === null) {
+  // Until the settings are known and, at start, until Rust has opened the
+  // library from the settings (it opens in the background, ADR 0042): the
+  // start screen would otherwise show for a moment.
+  if (uiState === null || status === null) {
     return (
       <main className="flex h-full items-center justify-center bg-surface text-muted">
         <p role="status" className="text-ui">

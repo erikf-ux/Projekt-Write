@@ -69,6 +69,21 @@ impl AppState {
         links: Arc<dyn LinkOpener>,
         generators: Generators,
     ) -> Result<Self, DatabaseError> {
+        let state = Self::without_library(dirs, picker, files, links, generators).await?;
+        state.session.open_configured().await;
+        Ok(state)
+    }
+
+    /// Everything but the library from the app settings: the app opens it in
+    /// the background ([`LibrarySession::reserve_configured_opening`],
+    /// Phase 22, ADR 0042).
+    pub async fn without_library(
+        dirs: AppDirs,
+        picker: Arc<dyn FolderPicker>,
+        files: Arc<dyn FilePicker>,
+        links: Arc<dyn LinkOpener>,
+        generators: Generators,
+    ) -> Result<Self, DatabaseError> {
         // The registries first: everything below may look a format up.
         let extensions = Arc::clone(extensions::shared());
         let probe = Database::open_in_memory().await?;
@@ -86,7 +101,6 @@ impl AppState {
         ))));
         let language_tool = Arc::new(LanguageTool::new(Arc::clone(&settings)));
         let session = LibrarySession::new(dirs, generators, settings, &outcome);
-        session.open_configured().await;
         Ok(Self {
             session,
             ui,
