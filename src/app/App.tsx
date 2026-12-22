@@ -25,6 +25,8 @@ import { currentBindings } from './bindings';
 import { shortcutText, syncNativeMenu } from './nativeMenu';
 import { ClosePrompt } from './ClosePrompt';
 import { PromptDialog } from '@/components/prompt/PromptDialog';
+import { AiPreviewDialog } from '@/modules/ai/AiPreviewDialog';
+import { useAi } from '@/modules/ai/aiStore';
 import { requestQuit } from './lifecycle';
 import { StartScreen } from './StartScreen';
 import { Workbench } from './Workbench';
@@ -65,6 +67,7 @@ export function App() {
   useEffect(() => {
     void useUi.getState().load();
     void useLibrary.getState().load();
+    void useAi.getState().load();
   }, []);
 
   // Menu clicks and close requests from Rust.
@@ -185,6 +188,7 @@ export function App() {
         <CommandPalette entries={paletteEntries} onRun={(id) => void runCommand(id)} onClose={closePalette} />
       ) : null}
       {settingsSection !== null ? <SettingsDialog /> : null}
+      <AiPreviewDialog />
       {closePrompt ? <ClosePrompt /> : null}
       <PromptDialog />
       <NoticeBar notice={shownNotice} onClose={closeNotice} />

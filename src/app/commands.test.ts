@@ -283,6 +283,7 @@ describe('command availability (the palette shows only working commands)', () =>
       'media.import': true,
       'media.importFolder': true,
       'mesh.open': true,
+      'ai.focus': true,
     };
     const ids = new Set(commands.map((command) => command.id));
     for (const id of Object.keys(menu)) {

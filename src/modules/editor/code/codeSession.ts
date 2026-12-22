@@ -217,6 +217,10 @@ export class CodeSession implements CodeSurface {
     return this.view.state.doc.toString();
   }
 
+  readableText(): string {
+    return this.text();
+  }
+
   saveRequest(): SaveRequest {
     return { kind: 'text', text: this.text() };
   }

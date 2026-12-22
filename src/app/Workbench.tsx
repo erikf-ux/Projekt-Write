@@ -5,6 +5,7 @@
  * surface.
  */
 import {
+  Bot,
   Files,
   Network,
   FilePlus,
@@ -65,6 +66,8 @@ import { MediaImportDialog } from '@/modules/media/MediaImportDialog';
 import { MediaPanels } from '@/modules/media/MediaPanels';
 import { mediaById, useMedia } from '@/modules/media/mediaStore';
 import { SearchPanel } from '@/modules/search/SearchPanel';
+import { AiPanel } from '@/modules/ai/AiPanel';
+import { useAi } from '@/modules/ai/aiStore';
 import { useSearch } from '@/modules/search/searchStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { Breadcrumbs } from '@/modules/structure/Breadcrumbs';
@@ -99,6 +102,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
   const settings = useUi((state) => state.state?.settings);
   const focusMode = useUi((state) => state.focusMode);
   const sideView = useUi((state) => state.sideView);
+  const aiAllowed = useAi((state) => state.settings?.enabled === true);
   const update = useUi((state) => state.update);
   const openSettings = useUi((state) => state.openSettings);
   const workspace = useWorkspace();
@@ -315,6 +319,15 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
                 label: t('activity.mesh'),
                 pressed: workspace.active === MESH_TAB,
               }),
+              // Only while the cloud AI is allowed (ADR 0045, decision 1).
+              ...(aiAllowed
+                ? [
+                    item('ai.focus', Bot, {
+                      label: t('activity.ai'),
+                      pressed: settings.sidebar.visible && sideView === 'ai',
+                    }),
+                  ]
+                : []),
             ]}
             bottom={[item('settings.open', Settings)]}
           />
@@ -344,6 +357,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
               <Connections />
             </div>
             {sideView === 'search' ? <SearchPanel /> : null}
+            {sideView === 'ai' && aiAllowed ? <AiPanel /> : null}
           </Sidebar>
         ) : null}
         <main className="flex min-w-0 flex-1 flex-col" aria-label={t('main.label')}>

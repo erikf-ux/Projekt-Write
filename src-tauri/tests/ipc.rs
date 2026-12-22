@@ -3591,3 +3591,102 @@ fn reads_of_the_library_run_side_by_side_and_changes_wait_for_them() {
         ]
     );
 }
+
+/// The AI assistant (Phase 23, ADR 0045): off by default, and while off
+/// every command but those of its settings is refused.
+#[test]
+fn the_ai_assistant_is_off_until_allowed() {
+    let app = app();
+    let defaults = json!({
+        "enabled": false,
+        "provider": "claude",
+        "models": { "claude": null, "openai": null, "gemini": null }
+    });
+    assert_eq!(call(&app, "ai_settings_get", json!({})).unwrap(), defaults);
+    let token = json!({ "token": "0123456789abcdef0123456789abcdef" });
+    let question = json!({ "history": [], "question": { "text": "Hallo?", "attachment": null } });
+    for (command, request) in [
+        ("ai_key_status", json!({})),
+        ("ai_key_set", json!({ "provider": "claude", "key": "sk-1" })),
+        ("ai_key_delete", json!({ "provider": "openai" })),
+        ("ai_prepare", question.clone()),
+        ("ai_prepare_models", json!({ "provider": "gemini" })),
+        ("ai_send", token.clone()),
+        ("ai_cancel", json!({})),
+        ("ai_discard", token.clone()),
+    ] {
+        let error = call(&app, command, request).unwrap_err();
+        assert_error_code(&error, "AI_DISABLED");
+    }
+
+    let allowed = json!({
+        "enabled": true,
+        "provider": "openai",
+        "models": { "claude": null, "openai": "gpt-test", "gemini": null }
+    });
+    assert_eq!(
+        call(&app, "ai_settings_set", json!({ "settings": allowed })).unwrap(),
+        allowed
+    );
+    assert_eq!(call(&app, "ai_settings_get", json!({})).unwrap(), allowed);
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(app.path("config/settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(saved["ai"], allowed);
+    // Nothing is waiting under an unknown token; nothing runs.
+    let error = call(&app, "ai_send", token.clone()).unwrap_err();
+    assert_error_code(&error, "AI_REQUEST_EXPIRED");
+    assert_eq!(call(&app, "ai_discard", token).unwrap(), Value::Null);
+    assert_eq!(call(&app, "ai_cancel", json!({})).unwrap(), Value::Null);
+
+    for (command, request, field) in [
+        (
+            "ai_settings_set",
+            json!({ "settings": { "enabled": true } }),
+            "request",
+        ),
+        (
+            "ai_settings_set",
+            json!({ "settings": {
+                "enabled": true, "provider": "claude",
+                "models": { "claude": "two words", "openai": null, "gemini": null }
+            }}),
+            "models",
+        ),
+        (
+            "ai_key_set",
+            json!({ "provider": "claude", "key": "with space" }),
+            "key",
+        ),
+        (
+            "ai_key_set",
+            json!({ "provider": "other", "key": "k" }),
+            "request",
+        ),
+        ("ai_send", json!({ "token": "../settings.json" }), "token"),
+        (
+            "ai_prepare",
+            json!({ "history": [], "question": { "text": " ", "attachment": null } }),
+            "question",
+        ),
+        (
+            "ai_prepare",
+            json!({ "history": [], "question": { "text": "x", "attachment": { "kind": "selection", "text": "" } } }),
+            "attachment",
+        ),
+        (
+            "ai_prepare",
+            json!({ "question": { "text": "x" } }),
+            "request",
+        ),
+    ] {
+        let error = call(&app, command, request).unwrap_err();
+        assert_uniform_error(&error, field);
+    }
+
+    let off = json!({ "settings": defaults });
+    assert_eq!(call(&app, "ai_settings_set", off).unwrap(), defaults);
+    let error = call(&app, "ai_cancel", json!({})).unwrap_err();
+    assert_error_code(&error, "AI_DISABLED");
+    app.shut_down();
+}

@@ -53,6 +53,8 @@ export type CommandId =
   | 'app.quit'
   | 'sidebar.toggle'
   | 'explorer.focus'
+  | 'ai.focus'
+  | 'ai.newConversation'
   | 'document.print'
   | 'export.txt'
   | 'export.markdown'

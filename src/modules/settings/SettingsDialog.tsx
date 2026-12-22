@@ -1,12 +1,14 @@
 /**
- * Settings: general, language check, shortcuts, library, advanced (section
- * 11; language check from Phase 12, advanced from Phase 13).
+ * Settings: general, language check, shortcuts, library, print, AI
+ * assistant, advanced (section 11; language check from Phase 12, advanced
+ * from Phase 13, the AI assistant from Phase 23).
  */
 import { useCallback, useMemo } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { useT, type MessageKey } from '@/i18n';
 import { effectiveKeybindings } from '@/modules/commands/keymap';
 import { allCommands } from '@/modules/commands/registry';
+import { AiSettingsSection } from '@/modules/ai/AiSettings';
 import { LibraryPanel } from '@/modules/library/LibraryPanel';
 import { AdvancedSettings } from './AdvancedSettings';
 import { GeneralSettings } from './GeneralSettings';
@@ -22,6 +24,7 @@ const sections: { id: SettingsSection; key: MessageKey }[] = [
   { id: 'shortcuts', key: 'settings.shortcuts' },
   { id: 'library', key: 'settings.library' },
   { id: 'print', key: 'settings.print' },
+  { id: 'ai', key: 'settings.ai' },
   { id: 'advanced', key: 'settings.advanced' },
 ];
 
@@ -119,6 +122,7 @@ export function SettingsDialog() {
           </>
         ) : null}
         {section === 'print' ? <PrintPreferences /> : null}
+        {section === 'ai' ? <AiSettingsSection /> : null}
         {section === 'advanced' ? <AdvancedSettings /> : null}
       </div>
     </Dialog>

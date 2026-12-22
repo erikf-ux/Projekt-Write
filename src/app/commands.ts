@@ -31,6 +31,7 @@ import { useStructureDialogs } from '@/modules/structure/dialogStore';
 import { useStructure } from '@/modules/structure/structureStore';
 import { rebuildSearchIndex } from '@/modules/search/rebuild';
 import { useBackup } from '@/modules/backup/backupStore';
+import { aiEnabled, useAi } from '@/modules/ai/aiStore';
 import { importPack } from '@/modules/export/exportActions';
 import { registries } from '@/extensions/registries';
 import { useSearch } from '@/modules/search/searchStore';
@@ -712,6 +713,30 @@ export function createAppCommands(): CommandDefinition[] {
         }
         ui().setSideView('search');
         useSearch.getState().requestFocus();
+      },
+    },
+    {
+      id: 'ai.focus',
+      category: 'view',
+      titleKey: 'command.ai.focus',
+      // Only while the cloud AI is allowed (ADR 0045, decision 1).
+      isAvailable: () => libraryOpen() && aiEnabled() && settings() !== null && !ui().focusMode,
+      run: async () => {
+        const current = settings();
+        if (current && !current.sidebar.visible) {
+          await ui().update({ sidebar: { ...current.sidebar, visible: true } });
+        }
+        ui().setSideView('ai');
+        useAi.getState().requestFocus();
+      },
+    },
+    {
+      id: 'ai.newConversation',
+      category: 'app',
+      titleKey: 'command.ai.newConversation',
+      isAvailable: () => libraryOpen() && aiEnabled() && useAi.getState().conversation.length > 0,
+      run: () => {
+        useAi.getState().newConversation();
       },
     },
     {

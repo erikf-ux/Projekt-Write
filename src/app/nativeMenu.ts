@@ -5,6 +5,7 @@
  * changes.
  */
 import { useLocale } from '@/i18n';
+import { useAi } from '@/modules/ai/aiStore';
 import { useBackup } from '@/modules/backup/backupStore';
 import { formatChord } from '@/modules/commands/keymap';
 import { findCommand } from '@/modules/commands/registry';
@@ -82,6 +83,7 @@ const MENU_COMMANDS: Record<MenuCommand, true> = {
   'media.import': true,
   'media.importFolder': true,
   'mesh.open': true,
+  'ai.focus': true,
 };
 
 /** Text editing the webview does itself (reserved chords, ADR 0012). */
@@ -132,6 +134,8 @@ export function syncNativeMenu(): () => void {
   sync();
   const unsubscribe = [
     useUi.subscribe(sync),
+    // "KI-Assistent" follows the switch of the cloud AI.
+    useAi.subscribe(sync),
     useWorkspace.subscribe(sync),
     useLibrary.subscribe(sync),
     useLocale.subscribe(sync),

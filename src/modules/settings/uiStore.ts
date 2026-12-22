@@ -16,7 +16,7 @@ export const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2;
 
-export type SettingsSection = 'general' | 'language' | 'shortcuts' | 'library' | 'print' | 'advanced';
+export type SettingsSection = 'general' | 'language' | 'shortcuts' | 'library' | 'print' | 'ai' | 'advanced';
 
 /** A short message at the bottom of the window. */
 export interface Notice {
@@ -28,8 +28,8 @@ export interface Notice {
   action?: { labelKey: MessageKey; run: () => void };
 }
 
-/** What the side bar shows (section 11: Explorer or Suche). */
-export type SideView = 'explorer' | 'search';
+/** What the side bar shows (section 11: Explorer or Suche; the AI assistant, ADR 0045). */
+export type SideView = 'explorer' | 'search' | 'ai';
 
 interface UiStore {
   state: UiState | null;

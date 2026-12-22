@@ -60,8 +60,6 @@ export interface CodeSurface extends TextSession {
   placeCursorAt(x: number, y: number): boolean;
   /** Where the cursor is on screen (the context menu from the keyboard). */
   cursorCoords(): { x: number; y: number } | null;
-  /** Puts `text` in place of the selection (the menu's "Einfügen"). */
-  insertText(text: string): void;
   /** Deletes the selection (cut when the webview cannot cut itself). */
   deleteSelection(): void;
   selectAll(): void;

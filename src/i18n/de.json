@@ -1374,5 +1374,7 @@
   "error.aiProviderUnavailable": "Der Anbieter ist gerade nicht erreichbar oder überlastet. Bitte später erneut versuchen.",
   "error.aiResponseTooLarge": "Die Antwort ist größer als 4 MB und wurde verworfen.",
   "error.aiResponseInvalid": "Die Antwort des Anbieters ließ sich nicht lesen.",
-  "error.aiConversationTooLong": "Die Unterhaltung ist zu lang. Bitte eine neue Unterhaltung beginnen."
+  "error.aiConversationTooLong": "Die Unterhaltung ist zu lang. Bitte eine neue Unterhaltung beginnen.",
+  "ai.panel.emptyDocument": "Das aktive Dokument ist leer.",
+  "ai.panel.attachmentTooLong": "Der mitgesendete Text ist zu lang: höchstens 200 000 Zeichen."
 }

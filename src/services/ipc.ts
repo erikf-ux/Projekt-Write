@@ -165,6 +165,15 @@ import type { SettingsApplyRequest } from '@/types/generated/SettingsApplyReques
 import type { SettingsImportPreview } from '@/types/generated/SettingsImportPreview';
 import type { SettingsResetRequest } from '@/types/generated/SettingsResetRequest';
 import type { StorageLocations } from '@/types/generated/StorageLocations';
+import type { AiKeyRequest } from '@/types/generated/AiKeyRequest';
+import type { AiKeyStatus } from '@/types/generated/AiKeyStatus';
+import type { AiPrepareRequest } from '@/types/generated/AiPrepareRequest';
+import type { AiPreview } from '@/types/generated/AiPreview';
+import type { AiProviderRequest } from '@/types/generated/AiProviderRequest';
+import type { AiResult } from '@/types/generated/AiResult';
+import type { AiSettings } from '@/types/generated/AiSettings';
+import type { AiSettingsRequest } from '@/types/generated/AiSettingsRequest';
+import type { AiTokenRequest } from '@/types/generated/AiTokenRequest';
 
 /** Every app command with its request and response type. */
 export interface Commands {
@@ -336,6 +345,16 @@ export interface Commands {
   settings_reset: { request: SettingsResetRequest; response: SettingsApplied };
   system_locations: { request: EmptyRequest; response: StorageLocations };
   system_open_location: { request: OpenLocationRequest; response: null };
+  ai_settings_get: { request: EmptyRequest; response: AiSettings };
+  ai_settings_set: { request: AiSettingsRequest; response: AiSettings };
+  ai_key_status: { request: EmptyRequest; response: AiKeyStatus };
+  ai_key_set: { request: AiKeyRequest; response: AiKeyStatus };
+  ai_key_delete: { request: AiProviderRequest; response: AiKeyStatus };
+  ai_prepare: { request: AiPrepareRequest; response: AiPreview };
+  ai_prepare_models: { request: AiProviderRequest; response: AiPreview };
+  ai_send: { request: AiTokenRequest; response: AiResult };
+  ai_cancel: { request: EmptyRequest; response: null };
+  ai_discard: { request: AiTokenRequest; response: null };
 }
 
 /** Commands that report progress through a channel argument `onProgress`. */
@@ -438,6 +457,27 @@ const errorCodes: Record<ErrorCode, true> = {
   SETTINGS_VALUE_INVALID: true,
   SETTINGS_IMPORT_EXPIRED: true,
   FOLDER_OPEN_FAILED: true,
+  AI_DISABLED: true,
+  AI_KEY_STORE_UNAVAILABLE: true,
+  AI_KEY_STORE_FAILED: true,
+  AI_KEY_MISSING: true,
+  AI_MODEL_MISSING: true,
+  AI_REQUEST_EXPIRED: true,
+  AI_BUSY: true,
+  AI_CANCELLED: true,
+  AI_CONNECTION_FAILED: true,
+  AI_TIMEOUT: true,
+  AI_KEY_INVALID: true,
+  AI_ACCESS_DENIED: true,
+  AI_LIMIT_REACHED: true,
+  AI_MODEL_UNKNOWN: true,
+  AI_REQUEST_TOO_LARGE: true,
+  AI_REQUEST_REJECTED: true,
+  AI_REFUSED: true,
+  AI_PROVIDER_UNAVAILABLE: true,
+  AI_RESPONSE_TOO_LARGE: true,
+  AI_RESPONSE_INVALID: true,
+  AI_CONVERSATION_TOO_LONG: true,
 };
 
 export const IPC_REJECTED: CommandError = { code: 'IPC_REJECTED', messageKey: 'error.ipcRejected' };

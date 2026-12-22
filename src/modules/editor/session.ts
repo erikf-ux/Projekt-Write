@@ -76,6 +76,14 @@ export interface TextSession {
   restoreSelection(anchor: number, head: number): void;
   /** The selected text ('' if nothing is selected). */
   selectedText(): string;
+  /**
+   * The document as readable text (what the AI assistant sends along,
+   * ADR 0045): the file text of Markdown, plain text and code, the text of
+   * `.pwrite` with blank lines between blocks.
+   */
+  readableText(): string;
+  /** Puts `text` in place of the selection, as pasting it would. */
+  insertText(text: string): void;
   search(request: SearchRequest): void;
   clearSearch(): void;
   searchResults(): SearchResults;
@@ -266,6 +274,37 @@ export class EditorSession implements TextSession {
       .setTextSelection({ from: clamp(anchor), to: clamp(head) })
       .scrollIntoView()
       .run();
+  }
+
+  readableText(): string {
+    if (this.format === 'pwrite') {
+      return this.editor.getText({ blockSeparator: '\n\n' });
+    }
+    return this.text();
+  }
+
+  /**
+   * Pastes `text` at the selection through the paste handling of the view,
+   * as `Ctrl+V` would: Markdown becomes formatting in rich text.
+   */
+  insertText(text: string): void {
+    const editor = this.editor;
+    if (!editor.isEditable) {
+      return;
+    }
+    const view = editor.view;
+    view.focus();
+    const plain = text.replace(/\r\n?/g, '\n');
+    if (typeof DataTransfer === 'function' && typeof ClipboardEvent === 'function') {
+      const data = new DataTransfer();
+      data.setData('text/plain', plain);
+      const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true });
+      if (event.clipboardData) {
+        view.dom.dispatchEvent(event);
+        return;
+      }
+    }
+    view.pasteText(plain);
   }
 
   /** The text of the current view, as it would be saved (`.pwrite`: the content as JSON). */
