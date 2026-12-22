@@ -1,6 +1,6 @@
 # ADR 0040 – Start messen und den Suchindex zusammenführen
 
-- Status: angenommen
+- Status: angenommen; Entscheidung 2 geändert durch ADR 0041
 - Datum: 18. Dezember 2026
 - Ergänzt: ADR 0020 (Suche), ADR 0039 (Referenzbibliothek)
 
