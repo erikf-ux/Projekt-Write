@@ -37,3 +37,10 @@ Werte aus CI unter Linux (Kaltstart mit der Referenzbibliothek; „Oberfläche�
 - Keine neue Abhängigkeit, keine Migration.
 - Das Zusammenführen schreibt den Index nicht mehr nach jeder Änderung neu.
 - Alle Prüfungen lokal und in CI grün, Bericht `docs/bericht-phase-21.md`, danach Stopp.
+
+## Stand nach CI-Lauf 144
+
+- Die neuen Zeitmarken zeigen unter Linux und Windows dieselbe größte Etappe: das Laden des Baums (Dokumente, Subnetze, Tags), unter Linux 1,25 s, unter Windows 1,4–1,7 s. Rust öffnet die Bibliothek in 0,36–0,57 s.
+- Zwischen Lauf 141 und 142 hat sich am Code der Oberfläche nichts geändert. Die Kaltstarts unter Windows schwanken zwischen den Läufen 142, 143 und 144 um bis zu 1,5 s, ohne passende Codeänderung. Ein großer Teil von F-68 ist damit Schwankung der CI-Rechner.
+- Unabhängig davon ist das Laden des Baums schneller geworden: Die Datenbank fasst Subnetze und Tags aller Elemente zusammen. Statt 47 000 werden 15 000 Zeilen gelesen; der Befehl braucht in Rust 150–190 statt rund 400 ms. Lokal dauert die Etappe jetzt 0,64–0,82 statt 1,0 s.
+- Lauf 144 schlug unter Linux im E2E-Test der Suche fehl: Treffer des alten Suchtexts erschienen unter dem neuen (F-70). Behoben.
