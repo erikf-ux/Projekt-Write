@@ -28,6 +28,8 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 21 – Start unter Linux** (Plan `docs/plan-phase-21.md`): vom Auftraggeber gewählt am 21. Dezember 2026. Zeitmarken der Oberfläche beim Start (Baum, Explorer, Tabs) in den E2E-Messwerten. F-69 aus Phase 20 gefunden und behoben: Das Zusammenführen schrieb den ganzen Suchindex nach jeder Änderung neu; jetzt erst nach einem Zehntel Wachstum der Datenbank (ADR 0041). Generator-Version 5. Der Baum liest Subnetze und Tags aller Elemente jetzt gruppiert aus der Datenbank (15 000 statt 47 000 Zeilen in der Referenzbibliothek). F-70 behoben (veraltete Suchtreffer). CI-Lauf 145 grün; Kaltstart unter Linux 1,70 s (Ziel erreicht), unter Windows 3,17 s. Bericht in `docs/bericht-phase-21.md`. Vom Auftraggeber am 22. Dezember 2026 freigegeben.
 
+**Phase 22 – Start unter Windows** (Plan `docs/plan-phase-22.md`): vom Auftraggeber gewählt am 22. Dezember 2026 („Windows-Start“).
+
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
 Entscheidungen: ADR 0021 (Export, Drucken, Backup, Wiederherstellung Stufe 5), ADR 0022 (Mesh), ADR 0023 (Prüfwerk `spellbook`), ADR 0024 (Wörterbücher), ADR 0025 (Sprachprüfung), ADR 0026 (LanguageTool über eine vorhandene Installation), ADR 0027 (Erweiterungen: Register, kein fremder Code, Einstellungen übertragen), ADR 0028 (Lizenz, unsigniert, keine Updates, Windows und Linux), ADR 0029 (Mesh als ein Netz mit Physik), ADR 0030 (Kopf- und Fußzeilen, Druckvorlagen), ADR 0031 (Bildgröße, PDF-Verweise und -Seiten), ADR 0032 (Kontextmenü, Links, Zeilenbreite, Tags).
@@ -308,7 +310,9 @@ Entschieden am 18. November 2026 (ADR 0028): D4 Lizenz MIT OR Apache-2.0; D11 vo
 
 ## Nächster Schritt
 
-Stand 22. Dezember 2026: Phase 21 ist freigegeben. Die nächste Phase wählt der Auftraggeber; bis dahin ruht die Arbeit.
+Stand 22. Dezember 2026: Phase 22 (Start unter Windows, F-68) ist in Arbeit.
+
+Wunsch des Auftraggebers (22. Dezember 2026) für die nächste Phase (23): KI-Agenten für Fragen nutzen können, unter anderem Claude, ChatGPT und Gemini. **Offen, Entscheidung des Auftraggebers nötig:** Das widerspricht der Grundvorgabe, dass die App keine Netzwerkverbindungen aufbaut, und bräuchte Zugangsdaten (API-Schlüssel). Vorgeschlagene Wege: (1) Ausnahme mit Zustimmung (standardmäßig aus, eigener Schlüssel im Schlüsselbund des Systems, nur ausdrücklich Abgeschicktes wird gesendet; neue ADR), (2) über den Browser (die App bereitet die Frage vor, kopiert sie oder öffnet die Seite des Anbieters; die App selbst verbindet sich nie), (3) nur lokale Modelle über localhost (ohne Claude, ChatGPT, Gemini).
 
 Phase 16 ist abgeschlossen (CI-Lauf 133 grün). Der Auftraggeber testet den Installer unter Windows (`docs/anleitung-windows.md`).
 
