@@ -21,24 +21,24 @@ export function summary(values: number[]): string {
 /**
  * Types `text` at the end of the middle paragraph (rich text) or line
  * (source view), one key press after the other, and returns the latency of
- * each.
+ * each. In a code file (`surface` 'code', ADR 0044) it types where the
+ * cursor already is, for instance after Ctrl+G.
  */
-export async function measureTyping(id: string, text: string): Promise<number[]> {
+export async function measureTyping(
+  id: string,
+  text: string,
+  surface: 'editor' | 'code' = 'editor',
+): Promise<number[]> {
   return browser.execute(
-    async (documentId: string, keys: string) => {
+    async (documentId: string, keys: string, kind: 'editor' | 'code') => {
       const panel = document.getElementById(`pw-panel-${documentId}`);
-      const editor = [...(panel?.querySelectorAll<HTMLElement>('[data-testid="editor"]') ?? [])].find(
-        (element) => element.getClientRects().length > 0,
-      );
+      const editor = [
+        ...(panel?.querySelectorAll<HTMLElement>(
+          kind === 'code' ? '[data-testid="code-editor"]' : '[data-testid="editor"]',
+        ) ?? []),
+      ].find((element) => element.getClientRects().length > 0);
       if (!editor) {
         throw new Error('no visible writing surface');
-      }
-      const blocks = [...editor.querySelectorAll(':scope > p, :scope > [data-pw-line]')].filter(
-        (block) => block.textContent.trim() !== '',
-      );
-      const target = blocks[Math.floor(blocks.length / 2)];
-      if (!target) {
-        throw new Error('no paragraph');
       }
       const frame = () =>
         new Promise<void>((resolve) => {
@@ -58,14 +58,26 @@ export async function measureTyping(id: string, text: string): Promise<number[]>
             channel.port2.postMessage(null);
           });
         });
-      target.scrollIntoView({ block: 'center' });
-      editor.focus();
-      const range = document.createRange();
-      range.selectNodeContents(target);
-      range.collapse(false);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
+      if (kind === 'code') {
+        // CodeMirror puts its own cursor back into the page on focus.
+        editor.focus();
+      } else {
+        const blocks = [...editor.querySelectorAll(':scope > p, :scope > [data-pw-line]')].filter(
+          (block) => block.textContent.trim() !== '',
+        );
+        const target = blocks[Math.floor(blocks.length / 2)];
+        if (!target) {
+          throw new Error('no paragraph');
+        }
+        target.scrollIntoView({ block: 'center' });
+        editor.focus();
+        const range = document.createRange();
+        range.selectNodeContents(target);
+        range.collapse(false);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
       await frame();
       await frame();
 
@@ -101,5 +113,6 @@ export async function measureTyping(id: string, text: string): Promise<number[]>
     },
     id,
     text,
+    surface,
   );
 }

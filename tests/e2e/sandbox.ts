@@ -41,6 +41,10 @@ export const pickedFiles = {
   unchanged: path.join(ownFiles, 'unveraendert.txt'),
   outside: path.join(ownFiles, 'aussen.txt'),
   draft: path.join(ownFiles, 'entwurf.txt'),
+  /** Code files (Phase 23, ADR 0044): opened, created, measured. */
+  codePython: path.join(ownFiles, 'rechner.py'),
+  codeNew: path.join(ownFiles, 'werkzeug.sh'),
+  codeLarge: path.join(ownFiles, 'gross.ts'),
 };
 
 /** Originals of the media import (Phase 8), outside the library. */

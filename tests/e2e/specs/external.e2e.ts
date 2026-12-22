@@ -11,6 +11,13 @@
  * * A second start of the app with a file (what a double-click or "Öffnen
  *   mit" does while the app runs) opens it in the running app and ends.
  *
+ * Code files (Phase 23, ADR 0044) open in the code editor: colours, line
+ * numbers, language, indentation and position in the status bar, Ctrl+/
+ * comments, Ctrl+G goes to a line, Alt+Z wraps lines, the find bar finds
+ * and replaces, Ctrl+S keeps encoding and line endings. A new code file is
+ * created empty; the library does not take code files. Typing in a file of
+ * 10,000 lines is measured like typing in the manuscript (section 6).
+ *
  * The e2e build answers the file dialog from `PW_E2E_PICK_FILES`
  * (`pickedFiles` in sandbox.ts, ADR 0008); the files lie in the test folder.
  * Runs last, in the library the earlier files left.
@@ -19,8 +26,12 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { $, $$, browser, expect } from '@wdio/globals';
+import { ariaProblems } from '../a11y';
+import { runFromPalette } from '../editing';
+import { measured } from '../measurements';
 import { application, pickedFiles, secondStartFile } from '../sandbox';
 import { closeSettings, pinMainWindow } from '../session';
+import { measureTyping, percentile, summary, TYPING_LIMIT_MS, TYPING_TARGET_MS } from '../typing';
 
 const BOM_UTF8 = Buffer.from([0xef, 0xbb, 0xbf]);
 const BOM_UTF16LE = Buffer.from([0xff, 0xfe]);
@@ -180,6 +191,76 @@ async function closeActiveTab() {
   await browser.keys(['Control', 'w']);
 }
 
+/** The code editor of the active tab (ADR 0044). */
+const codeEditor = () => $('[role="tabpanel"]:not([hidden]) [data-testid="code-editor"]');
+
+/** Ctrl+O with a code file next in `pickedFiles`: it opens in the code editor. */
+async function openCode(file: string) {
+  const name = path.basename(file);
+  await browser.keys(['Control', 'o']);
+  const tab = $(tabSelector(name));
+  await tab.waitForExist({ timeout: 20_000, timeoutMsg: `${name} did not open` });
+  await browser.waitUntil(async () => (await tab.getAttribute('aria-selected')) === 'true');
+  await codeEditor().waitForDisplayed({ timeout: 20_000, timeoutMsg: `${name} shows no code editor` });
+  return tab;
+}
+
+/** The lines CodeMirror shows; in a short file, all of them. */
+async function codeLines(): Promise<string[]> {
+  return browser.execute(() =>
+    [
+      ...document.querySelectorAll('[role="tabpanel"]:not([hidden]) [data-testid="code-editor"] .cm-line'),
+    ].map((line) => line.textContent),
+  );
+}
+
+async function statusText(testId: string): Promise<string> {
+  return (await $(`[data-testid="${testId}"]`).getText()).trim();
+}
+
+/** Ctrl+G, then `target` (line or line:column) and Enter. */
+async function goToLine(target: string) {
+  await browser.keys(['Control', 'g']);
+  const input = $('[data-testid="go-to-line-input"]');
+  await input.waitForDisplayed({ timeoutMsg: 'Ctrl+G opened no dialog' });
+  await input.setValue(target);
+  await browser.keys('Enter');
+  await $('[data-testid="go-to-line-dialog"]').waitForExist({ reverse: true });
+}
+
+const PYTHON =
+  '# Rechner für Summen\ndef summe(werte):\n    gesamt = 0\n    for wert in werte:\n' +
+  '        gesamt += wert\n    return gesamt\n\n\nprint(summe([1, 2, 3]))\n';
+
+/** About 10,000 lines of TypeScript for the typing measurement. */
+function largeTypeScript(): string {
+  const parts = ['// Viele Funktionen, um das Tippen in langen Dateien zu messen.'];
+  for (let index = 0; index < 1_250; index += 1) {
+    parts.push(
+      `export function rechne${String(index)}(werte: number[]): number {`,
+      '  let summe = 0;',
+      '  for (const wert of werte) {',
+      `    summe += wert * ${String(index % 7)};`,
+      '  }',
+      '  return summe;',
+      '}',
+      '',
+    );
+  }
+  return `${parts.join('\n')}\n`;
+}
+
+/**
+ * Typed into the large file at the top level. Each line ends with a sign,
+ * so no completion is open at Enter; brackets typed after their
+ * automatically closed partner step over it, so the file gets these lines.
+ */
+const CODE_TYPED =
+  'const gesamt = rechne1([1, 2, 3]) + rechne2([4, 5]);\n' +
+  'const doppelt = gesamt * 2;\n' +
+  'console.log(gesamt, doppelt);\n' +
+  'export const fertig = doppelt > 10;\n';
+
 describe('External files (Phase 5)', () => {
   before(async () => {
     await pinMainWindow();
@@ -289,5 +370,179 @@ describe('External files (Phase 5)', () => {
     await browser.waitUntil(async () => (await recent.length) >= 5, {
       timeoutMsg: 'external files are missing in "Zuletzt verwendet"',
     });
+  });
+
+  it('opens a code file in the code editor with colours, line numbers and its language', async () => {
+    fs.writeFileSync(pickedFiles.codePython, crlf(PYTHON), 'utf8');
+    await openCode(pickedFiles.codePython);
+    // The language loads with the file; then keywords have their colour.
+    await browser.waitUntil(
+      async () =>
+        browser.execute(() => {
+          const content = document.querySelector(
+            '[role="tabpanel"]:not([hidden]) [data-testid="code-editor"]',
+          );
+          const keyword = [...(content?.querySelectorAll('.cm-line span') ?? [])].find(
+            (span) => span.textContent === 'def',
+          );
+          if (!keyword) {
+            return false;
+          }
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--pw-color-cluster-violet)';
+          document.body.append(probe);
+          const violet = getComputedStyle(probe).color;
+          probe.remove();
+          return getComputedStyle(keyword).color === violet;
+        }),
+      { timeout: 20_000, timeoutMsg: 'the Python syntax is not coloured' },
+    );
+    const colours = await browser.execute(() => {
+      const spans = document.querySelectorAll(
+        '[role="tabpanel"]:not([hidden]) [data-testid="code-editor"] .cm-line span',
+      );
+      return new Set([...spans].map((span) => getComputedStyle(span).color)).size;
+    });
+    expect(colours).toBeGreaterThanOrEqual(3);
+    expect(
+      await $$('[role="tabpanel"]:not([hidden]) .cm-lineNumbers .cm-gutterElement').length,
+    ).toBeGreaterThanOrEqual(10);
+    expect(await codeLines()).toEqual(PYTHON.split('\n'));
+    // No language check in code (ADR 0044): no marks, no spelling of the webview.
+    expect(await codeEditor().getAttribute('spellcheck')).toBe('false');
+    expect(await $$('[role="tabpanel"]:not([hidden]) [class*="pw-check"]').length).toBe(0);
+
+    expect(await statusText('status-code-language')).toBe('Python');
+    expect(await statusText('status-code-indentation')).toBe('Leerzeichen: 4');
+    expect(await statusText('status-code-position')).toBe('Z. 1, Sp. 1');
+    expect(await $('[data-testid="status-encoding"]').getValue()).toBe('utf8');
+    expect(await $('[data-testid="status-line-ending"]').getValue()).toBe('crlf');
+    expect(await ariaProblems('[role="tabpanel"]:not([hidden])')).toEqual([]);
+  });
+
+  it('comments with Ctrl+/, goes to a line with Ctrl+G and saves with encoding and line endings kept', async () => {
+    await codeEditor().click();
+    await goToLine('3');
+    await browser.waitUntil(async () => (await statusText('status-code-position')) === 'Z. 3, Sp. 1', {
+      timeoutMsg: 'Ctrl+G did not go to line 3',
+    });
+    // In the code editor Ctrl+/ comments; it does not switch a view.
+    await browser.keys(['Control', '/']);
+    await browser.waitUntil(async () => (await codeLines())[2] === '    # gesamt = 0', {
+      timeoutMsg: 'Ctrl+/ did not comment line 3',
+    });
+    // The end of the last line, through line:column.
+    await goToLine('9:24');
+    await browser.waitUntil(async () => (await statusText('status-code-position')) === 'Z. 9, Sp. 24');
+    await typeText('  # sechs');
+    const name = path.basename(pickedFiles.codePython);
+    await browser.waitUntil(
+      async () => (await $(tabSelector(name)).getAttribute('data-unsaved')) === 'true',
+      {
+        timeoutMsg: 'the code tab does not show its change',
+      },
+    );
+    // Code files save on Ctrl+S, as other files outside the library.
+    expect(fs.readFileSync(pickedFiles.codePython, 'utf8')).toBe(crlf(PYTHON));
+    const expected = PYTHON.replace('    gesamt = 0', '    # gesamt = 0').replace(
+      'print(summe([1, 2, 3]))',
+      'print(summe([1, 2, 3]))  # sechs',
+    );
+    await saveAndWait(pickedFiles.codePython, Buffer.from(crlf(expected), 'utf8'));
+  });
+
+  it('wraps long lines with Alt+Z and finds and replaces with the find bar', async () => {
+    const wrapping = () => $('[role="tabpanel"]:not([hidden]) .cm-content.cm-lineWrapping');
+    await codeEditor().click();
+    await browser.keys(['Alt', 'z']);
+    await wrapping().waitForExist({ timeoutMsg: 'Alt+Z did not wrap lines' });
+    await browser.keys(['Alt', 'z']);
+    await wrapping().waitForExist({ reverse: true, timeoutMsg: 'Alt+Z did not stop wrapping' });
+
+    await browser.keys(['Control', 'h']);
+    const term = $('[role="tabpanel"]:not([hidden]) [data-testid="find-term"]');
+    await term.waitForDisplayed({ timeoutMsg: 'Ctrl+H opened no find bar' });
+    await term.setValue('gesamt');
+    await expect($('[role="tabpanel"]:not([hidden]) [data-testid="find-count"]')).toHaveText('1 von 3');
+    // The hits are marked in the code like in other documents.
+    expect(await $$('[role="tabpanel"]:not([hidden]) .cm-content .find-and-replace-result').length).toBe(3);
+    await $('[role="tabpanel"]:not([hidden]) [data-testid="find-replacement"]').setValue('summe_alle');
+    await $('[role="tabpanel"]:not([hidden]) [data-testid="find-replace-all"]').click();
+    await browser.waitUntil(async () => (await codeLines()).join('\n').split('summe_alle').length === 4, {
+      timeoutMsg: 'Replace all did not replace the three hits',
+    });
+    await expect($('[role="tabpanel"]:not([hidden]) [data-testid="find-count"]')).toHaveText('Keine Treffer');
+    await browser.keys('Escape');
+    // Discarded: the file keeps what Ctrl+S wrote.
+    const saved = fs.readFileSync(pickedFiles.codePython);
+    await closeActiveTab();
+    await $('[data-testid="unsaved-prompt"]').waitForDisplayed();
+    await $('[data-testid="unsaved-prompt"] [data-choice="discard"]').click();
+    await $(tabSelector(path.basename(pickedFiles.codePython))).waitForExist({ reverse: true });
+    expect(fs.readFileSync(pickedFiles.codePython).equals(saved)).toBe(true);
+  });
+
+  it('creates a new code file, which the library does not take', async () => {
+    fs.rmSync(pickedFiles.codeNew, { force: true });
+    await runFromPalette('document.newCode');
+    const name = path.basename(pickedFiles.codeNew);
+    await $(tabSelector(name)).waitForExist({
+      timeout: 20_000,
+      timeoutMsg: 'the new code file did not open',
+    });
+    await codeEditor().waitForDisplayed();
+    expect(fs.readFileSync(pickedFiles.codeNew, 'utf8')).toBe('');
+    expect(await statusText('status-code-language')).toBe('Shell');
+    await browser.waitUntil(
+      async () => browser.execute(() => document.activeElement?.closest('.cm-editor') !== null),
+      {
+        timeoutMsg: 'the new code file did not get the focus',
+      },
+    );
+    await typeText('echo "Hallo"');
+    await saveAndWait(pickedFiles.codeNew, Buffer.from('echo "Hallo"', 'utf8'));
+
+    await browser.keys(['Control', 'Shift', 'p']);
+    await $('[data-testid="command-palette"] [data-command="code.goToLine"]').waitForExist();
+    expect(
+      await $('[data-testid="command-palette"] [data-command="document.takeIntoLibrary"]').isExisting(),
+    ).toBe(false);
+    expect(await $('[data-testid="command-palette"] [data-command="editor.toggleSource"]').isExisting()).toBe(
+      false,
+    );
+    await browser.keys('Escape');
+    await $('[data-testid="command-palette"]').waitForExist({ reverse: true });
+    await closeActiveTab();
+    await $(tabSelector(name)).waitForExist({ reverse: true });
+  });
+
+  it('keeps the typing latency within the target in a code file of 10,000 lines', async () => {
+    const source = largeTypeScript();
+    fs.writeFileSync(pickedFiles.codeLarge, source, 'utf8');
+    const started = Date.now();
+    await openCode(pickedFiles.codeLarge);
+    await browser.waitUntil(async () => (await statusText('status-code-language')) === 'TypeScript');
+    const opened = Date.now() - started;
+    const id = (await $(tabSelector(path.basename(pickedFiles.codeLarge))).getAttribute('data-tab')) ?? '';
+    await goToLine('5001');
+    // Numbers are formatted for the language of the interface.
+    await browser.waitUntil(async () => (await statusText('status-code-position')) === 'Z. 5.001, Sp. 1');
+    await browser.setTimeout({ script: 180_000 });
+    const latencies = await measureTyping(id, CODE_TYPED, 'code');
+    expect(latencies).toHaveLength(CODE_TYPED.length);
+    const lines = source.split('\n').length - 1;
+    measured(
+      `Code-Datei (${process.platform}, ${String(lines)} Zeilen): Öffnen bis Sprache ${String(opened)} ms`,
+    );
+    measured(
+      `Code-Datei (${process.platform}): Tippen, ${String(latencies.length)} Anschläge (Ziel: 95 % ≤ ${String(TYPING_TARGET_MS)} ms): ${summary(latencies)}`,
+    );
+    // Everything typed arrived, in this order, at line 5001.
+    const typedLines = CODE_TYPED.split('\n').slice(0, -1);
+    const expected = source.split('\n');
+    expected.splice(5000, 0, ...typedLines);
+    await saveAndWait(pickedFiles.codeLarge, Buffer.from(expected.join('\n'), 'utf8'));
+    expect(percentile(latencies, 0.95)).toBeLessThan(TYPING_LIMIT_MS);
+    await closeActiveTab();
   });
 });

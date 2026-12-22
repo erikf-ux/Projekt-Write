@@ -99,6 +99,14 @@ function GoToLineForm({ tab, lines }: { tab: string; lines: number }) {
               setValue(event.target.value);
               setInvalid(false);
             }}
+            // Enter goes, also when the key press is not the browser's own
+            // (the embedded WebDriver dispatches it, ADR 0003).
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                go();
+              }
+            }}
           />
         </label>
         <p

@@ -33,7 +33,7 @@ Die beiden ADRs halten die Ausnahmen fest.
   - Kodierung und Zeilenenden bleiben erhalten.
   - Änderungen von außen werden erkannt.
   - Ein Recovery-Entwurf entsteht spätestens 2 s nach der letzten Eingabe.
-  - Schreibgeschützte Dateien lassen sich nicht bearbeiten.
+  - Ist die Datei schreibgeschützt, bietet die App „Speichern unter“ an (Abschnitt 9), wie bei Textdateien.
 - **Bearbeiten:**
   - Einrücken mit `Tab` und `Shift + Tab`, automatische Einrückung bei `Enter`.
   - Klammern und Anführungszeichen schließen sich selbst, zusammengehörige Klammern werden hervorgehoben.

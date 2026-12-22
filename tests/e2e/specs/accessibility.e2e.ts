@@ -74,6 +74,8 @@ const HIDDEN_HERE: Record<string, string> = {
   'mesh.layout': 'only in the Mesh tab',
   'mesh.layoutAll': 'only in the Mesh tab',
   'find.next': 'only with the find bar open',
+  'code.goToLine': 'only for a code file (ADR 0044)',
+  'code.toggleWrap': 'only for a code file (ADR 0044)',
   'find.previous': 'only with the find bar open',
   'tab.closeOthers': 'only with more than one tab',
   'tab.next': 'only with more than one tab',
