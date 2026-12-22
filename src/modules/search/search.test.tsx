@@ -142,6 +142,36 @@ describe('search store and panel', () => {
     expect(useSearch.getState().hits.map((entry) => entry.id)).toEqual(['new']);
   });
 
+  it('drops the answer of a refresh once the text changed, before the new search starts', async () => {
+    let release: (() => void) | null = null;
+    mockIPC(async (command, args) => {
+      if (command !== 'search_query') {
+        return null;
+      }
+      const request = (args as { request: SearchRequest }).request;
+      if (request.query === 'Häuser') {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return [hit('old', 'Altstadt')];
+      }
+      return [hit('new', 'Studie')];
+    });
+    useSearch.setState({ query: 'Häuser' });
+    // A refresh (the text of a PDF was read) is on its way …
+    const refresh = useSearch.getState().refresh();
+    // … when the user types; the new search waits for the pause.
+    useSearch.getState().setQuery('Gletscher');
+    await act(async () => {
+      release?.();
+      await refresh;
+    });
+    expect(useSearch.getState().hits).toEqual([]);
+    expect(useSearch.getState().status).not.toBe('done');
+    await settle();
+    expect(useSearch.getState().hits.map((entry) => entry.id)).toEqual(['new']);
+  });
+
   it('shows nothing and asks nothing for an empty field', async () => {
     useSearch.getState().setQuery('   ');
     await settle();

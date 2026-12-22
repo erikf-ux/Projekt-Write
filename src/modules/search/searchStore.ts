@@ -172,6 +172,10 @@ export const useSearch = create<SearchStore>((set, get) => {
     selected: -1,
     focusRequest: 0,
     setQuery: (query) => {
+      // An answer still on its way belongs to the old text: it is dropped,
+      // so no hits of the old text appear under the new one (for example
+      // from a refresh after the text of a PDF was read).
+      sequence += 1;
       set({ query });
       later();
     },
