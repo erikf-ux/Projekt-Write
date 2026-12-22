@@ -4,6 +4,19 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 21 – Start unter Linux
+
+#### Behoben
+
+- Das Zusammenführen im Hintergrund schrieb den ganzen Suchindex neu, sobald sich etwas geändert hatte (F-69). Es wartet jetzt, bis die Datenbank seit dem letzten Zusammenführen um ein Zehntel gewachsen ist, mindestens um 8 MiB (ADR 0041).
+- Die Suche zeigte kurz Treffer des alten Suchtexts unter einem neuen, wenn während des Tippens eine Auffrischung lief (F-70).
+
+#### Geändert
+
+- Der Baum liest Subnetze und Tags aller Elemente beim Start gruppiert aus der Datenbank; das Laden des Baums dauert in der Referenzbibliothek deutlich kürzer (F-68).
+- Die E2E-Messung des Kaltstarts nennt die Etappen der Oberfläche: Baum geladen, Explorer steht, Tabs zurück.
+- Die Referenzbibliothek (Generator-Version 5) merkt sich die Größe nach dem Zusammenführen.
+
 ### Phase 20 – Start und Suchindex
 
 #### Behoben
