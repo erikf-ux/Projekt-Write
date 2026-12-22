@@ -92,3 +92,5 @@ F-69, Zusammenführen nach dem ersten Öffnen der frischen Referenzbibliothek: v
 ## Nächster Schritt
 
 Phase 21 ist fertig. Ich warte auf die Freigabe. Vorschlag für danach: den Start unter Windows angehen (F-68, Windows), zuerst die 1,15 s zwischen Laden der Seite und erstem Befehl, dann `documents_list` und die Größe der Antworten beim Laden des Baums.
+
+Vom Auftraggeber am 22. Dezember 2026 freigegeben.
