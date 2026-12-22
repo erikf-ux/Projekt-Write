@@ -337,10 +337,13 @@ describe('Context menu, links, line width and tags (Phase 15, ADR 0032)', () => 
     const before = await tabIds();
     await rightClickOn(`pwrite://${target}`);
     await choose('linkOpen');
-    await browser.waitUntil(async () => (await activeDocumentId()) === target);
-    const after = await tabIds();
-    expect(after).not.toContain(source);
-    expect(after.indexOf(target)).toBe(before.indexOf(source));
+    // The linked document is shown at once and takes the place of the
+    // current tab only once it is read (links.ts, openInPlace).
+    await browser.waitUntil(
+      async () => (await activeDocumentId()) === target && !(await tabIds()).includes(source),
+      { timeoutMsg: '"Link öffnen" did not replace the current tab' },
+    );
+    expect((await tabIds()).indexOf(target)).toBe(before.indexOf(source));
   });
 
   it('opens a web link in the system browser', async () => {

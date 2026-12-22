@@ -46,6 +46,10 @@ CI-Lauf 147 (Commit `8b258c7`): alle acht Jobs grün. Kaltstart mit der Referenz
 
 Die Versionsregeln neben den Listen dauerten gut doppelt so lange wie vorher, und unter Linux wurden die Listen nicht schneller. Der Auftraggeber hat deshalb vor der Freigabe eine Nachbesserung gewählt („Erst nachbessern“): Die Versionsregeln laufen jetzt 5 s nach dem Öffnen (ADR 0042, Entscheidung 9). CI-Lauf 148 prüft das.
 
+## Stand nach CI-Lauf 148
+
+CI-Lauf 148 (Commit `05117fd`): Kaltstart mit der Referenzbibliothek unter Windows 1,64–1,65 s, unter Linux 1,43 s. Die Versionsregeln dauerten 5 s nach dem Öffnen 57–70 ms (Windows) bzw. 31 ms (Linux). Unter Linux sind die Listen des Starts jetzt gut 100 ms schneller als in Lauf 146. Rot war nur der Linux-Testjob: Der Test „Link öffnen“ las die Tabs zu früh (F-75, behoben). CI-Lauf 149 prüft die Korrektur.
+
 ## Abnahme
 
 - Keine neue Abhängigkeit, keine Migration.

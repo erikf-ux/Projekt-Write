@@ -19,7 +19,7 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 #### Behoben
 
 - Beim Wischen auf dem Touchpad oder dem Bildschirm bewegte sich die ganze Seite mit den Seitenleisten, auch bei Dialogen (F-71). Jetzt scrollt nur noch der Bereich unter dem Finger, und nichts federt nach.
-- Zwei Fehler der E2E-Tests: Die Such-Spec konnte Treffer einer früheren Suche lesen (F-73), und die Speichermessung unter Windows zählte über wiederverwendete Prozess-IDs fremde Prozesse mit (F-74).
+- Drei Fehler der E2E-Tests: Die Such-Spec konnte Treffer einer früheren Suche lesen (F-73), die Speichermessung unter Windows zählte über wiederverwendete Prozess-IDs fremde Prozesse mit (F-74), und der Test „Link öffnen“ las die Tabs, bevor das Linkziel den aktuellen Tab ersetzt hatte (F-75).
 
 ### Phase 21 – Start unter Linux
 
