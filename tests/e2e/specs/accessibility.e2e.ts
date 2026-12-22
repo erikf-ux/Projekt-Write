@@ -114,7 +114,7 @@ const DIALOGS: { command: string; dialog: string }[] = [
   { command: 'language.document', dialog: 'language-profile' },
 ];
 
-const SETTINGS_SECTIONS = ['general', 'language', 'shortcuts', 'print', 'library', 'advanced'];
+const SETTINGS_SECTIONS = ['general', 'language', 'shortcuts', 'print', 'library', 'ai', 'advanced'];
 
 /** What has the focus, as a short description. */
 async function focused(): Promise<string> {
