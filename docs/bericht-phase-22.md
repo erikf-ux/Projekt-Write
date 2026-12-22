@@ -74,6 +74,7 @@ Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselb
   - `a_word_that_only_lacks_its_capital_is_corrected` und ein Korpustest: 691 kleingeschriebene Substantive werden korrigiert, kein Wort falsch.
 - Lizenzliste neu erzeugt: unverändert.
 - E2E lokal (Linux) mit frisch erzeugter Referenzbibliothek: 24 Specs mit Netzwerkaufzeichnung, keine Verbindung nach außen. Kaltstart mit der Referenzbibliothek 1,35 s. Dazu einzelne Wiederholungen der Referenz-Spec für die Messungen oben.
+- Nach der Nachbesserung erneut alle Prüfungen: 1 011 Vitest-Tests, 708 Rust-Tests, 24 E2E-Specs, keine Verbindung nach außen. Der Kaltstart mit der Referenzbibliothek lag in diesem Lauf bei 2,93 s, denn die Prüfung beim Öffnen brauchte 1,89 statt 0,31 s. Die 670 MB große Datenbank war nach dem Rust-Build nicht mehr im Seitencache und wurde von der Platte gelesen. Ein zweiter Lauf der beiden Referenz-Specs: 1,37 s, Versionsregeln nach dem Start 124 ms.
 - CI-Lauf 147: alle acht Jobs grün, 24 Specs unter Linux und Windows, beide Netzwerktests sauber.
 
 ## Was konnte nicht getestet werden und warum?
