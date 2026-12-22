@@ -28,7 +28,7 @@ Diese Datei ist das Arbeitsgedächtnis. Zu Beginn jeder Sitzung lesen, am Ende a
 
 **Phase 21 – Start unter Linux** (Plan `docs/plan-phase-21.md`): vom Auftraggeber gewählt am 21. Dezember 2026. Zeitmarken der Oberfläche beim Start (Baum, Explorer, Tabs) in den E2E-Messwerten. F-69 aus Phase 20 gefunden und behoben: Das Zusammenführen schrieb den ganzen Suchindex nach jeder Änderung neu; jetzt erst nach einem Zehntel Wachstum der Datenbank (ADR 0041). Generator-Version 5. Der Baum liest Subnetze und Tags aller Elemente jetzt gruppiert aus der Datenbank (15 000 statt 47 000 Zeilen in der Referenzbibliothek). F-70 behoben (veraltete Suchtreffer). CI-Lauf 145 grün; Kaltstart unter Linux 1,70 s (Ziel erreicht), unter Windows 3,17 s. Bericht in `docs/bericht-phase-21.md`. Vom Auftraggeber am 22. Dezember 2026 freigegeben.
 
-**Phase 22 – Start unter Windows** (Plan `docs/plan-phase-22.md`): vom Auftraggeber gewählt am 22. Dezember 2026 („Windows-Start“).
+**Phase 22 – Start unter Windows** (Plan `docs/plan-phase-22.md`): vom Auftraggeber gewählt am 22. Dezember 2026 („Windows-Start“). Die Bibliothek öffnet beim Start im Hintergrund, Befehle warten auf sie; die Listen des Starts lesen nebeneinander (ADR 0042). Neue Zeile „Start in detail“ in den E2E-Messwerten. Während der Phase gemeldet und behoben: F-71 (Wischen bewegte die ganze Seite) und F-72 (Autokorrektur bei klein geschriebenen Substantiven, ADR 0043). Lokal alle Prüfungen grün bis auf Zeitgrenzen im Container; CI-Lauf mit Windows-Zahlen steht aus.
 
 Zweig: weiterhin `claude/project-write-phase-1-6sh7n2` (die Sitzung erlaubt nur diesen Zweig).
 
