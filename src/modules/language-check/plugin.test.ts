@@ -207,7 +207,8 @@ describe('autocorrect', () => {
     target.commands.setTextSelection(1);
     type(target, 'Das Fesnter ');
     await vi.advanceTimersByTimeAsync(10);
-    expect(calls.autocorrect.map((c) => c.word)).toEqual(['Fesnter']);
+    // `Das` is asked too (three letters, F-72); Rust finds it correct.
+    expect(calls.autocorrect.map((c) => c.word)).toEqual(['Das', 'Fesnter']);
     expect(target.state.doc.textContent).toBe('Das Fenster ');
     expect(target.view.dom.querySelector('.pw-check-corrected')?.textContent).toBe('Fenster');
     await vi.advanceTimersByTimeAsync(2000);
@@ -256,13 +257,20 @@ describe('autocorrect', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.autocorrect).toEqual([]);
     settings(true);
-    type(target, 'Hsu ');
+    type(target, 'Ei ');
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.autocorrect).toEqual([]);
+    // Three letters are asked: `uhr` only lacks its capital (F-72).
+    type(target, 'uhr ');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(calls.autocorrect).toEqual([{ word: 'uhr', span: 'text' }]);
     target.commands.setTextSelection(target.state.doc.content.size - 2);
     type(target, 'Fesnter.');
     await vi.advanceTimersByTimeAsync(10);
-    expect(calls.autocorrect).toEqual([{ word: 'Fesnter', span: 'quote' }]);
+    expect(calls.autocorrect).toEqual([
+      { word: 'uhr', span: 'text' },
+      { word: 'Fesnter', span: 'quote' },
+    ]);
     target.destroy();
   });
 

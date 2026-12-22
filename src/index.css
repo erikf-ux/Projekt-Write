@@ -37,6 +37,21 @@
     touch-action: pan-x pan-y;
   }
 
+  /*
+   * The page itself never scrolls and never bounces: a swipe on the touchpad
+   * or the screen moves only the panel under it, never the whole window with
+   * its side bars and dialogs (F-71). Every panel scrolls on its own, and
+   * none hands a swipe on to the panel around it or bounces at its end.
+   */
+  html,
+  body {
+    overflow: hidden;
+  }
+
+  * {
+    overscroll-behavior: none;
+  }
+
   body {
     background-color: var(--pw-color-surface);
     color: var(--pw-color-text);

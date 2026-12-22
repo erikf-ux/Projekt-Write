@@ -170,3 +170,67 @@ fn every_shipped_dictionary_loads() {
         }));
     }
 }
+
+/// F-72 (reported 22 December 2026): a word written small that is correct
+/// only with a capital, like `baum` for `Baum`, is corrected, although other
+/// words are as close (`Raum`, `Saum`, `Bau`). From three letters on.
+#[test]
+fn a_word_that_only_lacks_its_capital_is_corrected() {
+    let service = service();
+    for (typed, right) in [
+        ("baum", "Baum"),
+        ("haus", "Haus"),
+        ("uhr", "Uhr"),
+        ("tür", "Tür"),
+        ("zug", "Zug"),
+        ("auto", "Auto"),
+        ("tisch", "Tisch"),
+        ("stuhl", "Stuhl"),
+        ("fenster", "Fenster"),
+    ] {
+        assert_eq!(
+            autocorrect(&service, typed).as_deref(),
+            Ok(right),
+            "{typed}"
+        );
+    }
+    // Correct in small letters (`schule`: ich schule), unchanged.
+    for word in [
+        "laufen", "schnell", "ihnen", "unter", "schule", "weg", "aus",
+    ] {
+        assert_eq!(autocorrect(&service, word), Err(Blocked::Correct), "{word}");
+    }
+    // Two letters stay alone.
+    assert_eq!(autocorrect(&service, "ei"), Err(Blocked::TooShort));
+}
+
+/// F-72 on the corpus: each noun of the correct words written small is
+/// either correct as it stands (`essen`) or becomes that noun, never another
+/// word.
+#[test]
+fn the_nouns_of_the_corpus_written_small_become_the_noun() {
+    let service = service();
+    let mut corrected = 0;
+    let mut wrong = Vec::new();
+    for noun in lines("de-richtig.txt") {
+        let mut chars = noun.chars();
+        let Some(first) = chars.next() else { continue };
+        if !first.is_uppercase()
+            || noun.chars().count() < 3
+            || !noun.chars().all(char::is_alphabetic)
+            || noun.chars().skip(1).any(char::is_uppercase)
+        {
+            continue;
+        }
+        let small: String = first.to_lowercase().chain(chars).collect();
+        match autocorrect(&service, &small) {
+            Ok(correction) if correction == noun => corrected += 1,
+            Ok(correction) => wrong.push(format!("{small} -> {correction}")),
+            Err(Blocked::Correct) => {}
+            Err(other) => wrong.push(format!("{small}: {other:?}")),
+        }
+    }
+    println!("nouns written small and corrected: {corrected}");
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(corrected >= 650, "{corrected}");
+}

@@ -500,7 +500,9 @@ class Checker {
     }
     const offset = end - $end.start();
     const found = wordBefore(block.text, offset);
-    if (!found || found.word.length < 4) {
+    // The shortest word the autocorrect changes: `uhr` for `Uhr` (Rust
+    // MIN_LENGTH_CAPITAL, F-72). The rule itself runs in Rust.
+    if (!found || found.word.length < 3) {
       return;
     }
     const part = block.parts.find((p) => p.offset <= found.start && found.start < p.offset + p.text.length);

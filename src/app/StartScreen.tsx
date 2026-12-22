@@ -62,9 +62,10 @@ export function StartScreen() {
   return (
     <main
       aria-labelledby="app-title"
-      className="flex min-h-full flex-col items-center justify-center bg-surface px-6 py-6 text-fg"
+      className="flex h-full flex-col items-center overflow-y-auto bg-surface px-6 py-6 text-fg"
     >
-      <div className="w-full max-w-[560px]">
+      {/* Scrolls itself in a small window: the page does not (F-71). */}
+      <div className="my-auto w-full max-w-[560px]">
         <header className="mb-8 flex items-center gap-4">
           <Logo className="size-12 shrink-0" />
           <div>

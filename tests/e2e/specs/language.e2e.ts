@@ -168,6 +168,13 @@ describe('Language check (Phase 12)', () => {
     await typeText('und Zimemr und Fesnter und Mitter ');
     await browser.pause(1500);
     expect(await text()).toBe('Das Zimemr und Zimemr und Fesnter und Mitter');
+    // F-72: a word that only lacks its capital is corrected, although Raum,
+    // Saum and Bau are as close, and from three letters on.
+    await typeText('und baum und uhr ');
+    await browser.waitUntil(
+      async () => (await text()) === 'Das Zimemr und Zimemr und Fesnter und Mitter und Baum und Uhr',
+      { timeout: 10_000, timeoutMsg: 'baum and uhr were not corrected to Baum and Uhr' },
+    );
   });
 
   it('turns the language check off and on', async () => {

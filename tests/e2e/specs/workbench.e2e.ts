@@ -200,6 +200,31 @@ describe('Project Write – Phase 3 workbench', () => {
     );
   });
 
+  it('keeps the whole page in place when swiping (F-71)', async () => {
+    // A swipe on the touchpad or the screen scrolls the panel under it, never
+    // the page with its side bars and dialogs, and nothing bounces.
+    const styles = await browser.execute(() =>
+      ['html', 'body', '#pw-explorer-list'].map((selector) => {
+        const element = document.querySelector(selector);
+        const style = element ? getComputedStyle(element) : null;
+        return [selector, style?.overflowY, style?.overscrollBehaviorX, style?.overscrollBehaviorY].join(' ');
+      }),
+    );
+    // The Explorer list scrolls itself (auto), and its end does not bounce.
+    expect(styles).toEqual([
+      'html hidden none none',
+      'body hidden none none',
+      '#pw-explorer-list auto none none',
+    ]);
+    // Nothing sticks out of the window either, so the page has nothing to
+    // scroll even by a script or a focus.
+    const page = await browser.execute(() => {
+      const root = document.documentElement;
+      return { wide: root.scrollWidth - root.clientWidth, high: root.scrollHeight - root.clientHeight };
+    });
+    expect(page).toEqual({ wide: 0, high: 0 });
+  });
+
   it('creates a document with Ctrl+N and saves the text 1 s after typing', async () => {
     await $('[data-testid="explorer"] [role="tree"]').click();
     await browser.keys(['Control', 'n']);

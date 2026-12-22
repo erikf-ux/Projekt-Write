@@ -11,7 +11,12 @@
 //!    space or a hyphen do not count. An umlaut or ß spelling (`ue` for
 //!    `ü`, `ss` for `ß`) also counts as one step: otherwise `Muetter` would
 //!    become `Mutter` although `Mütter` is as close (corpus, phase 12).
-//! 4. The word has at least 4 characters.
+//!    A word that only lacks its capital, like `baum` for `Baum`, is unique
+//!    too: the same word with a capital first letter is correct, so the
+//!    word meant is clear although `Raum`, `Saum` and `Bau` are as close
+//!    (F-72, wish of the client of 22 December 2026, ADR 0043).
+//! 4. The word has at least 4 characters; one that only lacks its capital
+//!    at least 3 (`uhr` for `Uhr`, F-72).
 //! 5. It contains no digits, no capital inside the word and none of `@`,
 //!    `/`, `_` or `.`, and it is not all capitals.
 //! 6. It is not in code, a link, a quotation or a section marked with
@@ -89,6 +94,11 @@ impl Blocked {
 
 pub const MIN_LENGTH: usize = 4;
 
+/// Condition 4 for a word that only lacks its capital (F-72): it has one
+/// meaning, so the shorter `uhr` and `tür` are corrected too. Two letters
+/// stay alone: units, abbreviations and parts of names.
+pub const MIN_LENGTH_CAPITAL: usize = 3;
+
 /// Returns the correction, or the first condition that blocks it. The
 /// cheap conditions are checked before the dictionaries are asked;
 /// `rejected(word, correction)` answers condition 7.
@@ -101,7 +111,8 @@ pub fn correction(
     if !candidate.enabled {
         return Err(Blocked::Disabled);
     }
-    if word.chars().count() < MIN_LENGTH {
+    let length = word.chars().count();
+    if length < MIN_LENGTH_CAPITAL {
         return Err(Blocked::TooShort);
     }
     if !plain_word(word) {
@@ -113,13 +124,31 @@ pub fn correction(
     if lexicon.is_correct(word) {
         return Err(Blocked::Correct);
     }
-    let correction = unique_suggestion(word, &lexicon.suggestions(word))
-        .ok_or(Blocked::NotUnique)?
-        .to_owned();
+    let correction = match capitalized(word).filter(|capital| lexicon.is_correct(capital)) {
+        Some(capital) => capital,
+        None if length < MIN_LENGTH => return Err(Blocked::TooShort),
+        None => unique_suggestion(word, &lexicon.suggestions(word))
+            .ok_or(Blocked::NotUnique)?
+            .to_owned(),
+    };
     if rejected(word, &correction) {
         return Err(Blocked::Rejected);
     }
     Ok(correction)
+}
+
+/// The word with a capital first letter, if it starts with a small one
+/// (condition 3, F-72): `baum` gives `Baum`.
+pub fn capitalized(word: &str) -> Option<String> {
+    let mut chars = word.chars();
+    let first = chars.next()?;
+    let mut upper = first.to_uppercase();
+    // `ß` has no single capital (`SS`): no such word starts with it.
+    let capital = upper.next()?;
+    if !first.is_lowercase() || upper.next().is_some() {
+        return None;
+    }
+    Some(std::iter::once(capital).chain(chars).collect())
 }
 
 /// Condition 5.
@@ -241,8 +270,11 @@ mod tests {
     }
 
     const WORDS: Words = Words {
-        correct: &["Haus", "Mutter", "Fenster"],
+        correct: &["Haus", "Mutter", "Fenster", "Baum", "laufen", "Uhr"],
         suggestions: &[
+            ("baum", &["Baum", "Raum", "Saum", "Bau"]),
+            ("haus", &["Haus", "Maus", "aus"]),
+            ("raum", &["Raum", "Baum", "Saum"]),
             ("Fesnter", &["Fenster", "Fenster-", "Fest er"]),
             ("Hasu", &["Haus", "Hase u"]),
             ("Mitter", &["Mutter", "Mittler", "Ritter"]),
@@ -276,6 +308,31 @@ mod tests {
         assert_eq!(check(text("Fesnter")).as_deref(), Ok("Fenster"));
         assert_eq!(check(text("Fenstr")).as_deref(), Ok("Fenster"));
         assert_eq!(check(text("Hasu")).as_deref(), Ok("Haus"));
+    }
+
+    #[test]
+    fn a_word_that_only_lacks_its_capital_is_unique() {
+        assert_eq!(check(text("baum")).as_deref(), Ok("Baum"));
+        assert_eq!(check(text("haus")).as_deref(), Ok("Haus"));
+        // `Raum` is not in this dictionary: several suggestions, no capital.
+        assert_eq!(check(text("raum")), Err(Blocked::NotUnique));
+        // Three letters are enough here, two are not.
+        assert_eq!(check(text("uhr")).as_deref(), Ok("Uhr"));
+        let with_ei = Words {
+            correct: &["Ei"],
+            suggestions: &[],
+        };
+        assert_eq!(
+            correction(text("ei"), &with_ei, &never),
+            Err(Blocked::TooShort)
+        );
+        // Correct in small letters, or three letters without a capital
+        // form: unchanged.
+        assert_eq!(check(text("laufen")), Err(Blocked::Correct));
+        assert_eq!(check(text("bau")), Err(Blocked::TooShort));
+        assert_eq!(capitalized("über").as_deref(), Some("Über"));
+        assert_eq!(capitalized("Baum"), None);
+        assert_eq!(capitalized("ßa"), None);
     }
 
     #[test]

@@ -4,6 +4,19 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 22 – Start unter Windows
+
+#### Geändert
+
+- Die Bibliothek öffnet beim Start im Hintergrund. Die Oberfläche lädt dadurch sofort; Befehle, die die Bibliothek brauchen, warten auf sie, und bis dahin steht die Ladeanzeige (F-68, ADR 0042).
+- Die Listen beim Start (Dokumente, Struktur, Medien und beide Papierkörbe) lesen die Bibliothek gleichzeitig statt nacheinander. Ändernde Befehle bleiben exklusiv (ADR 0042).
+- Die E2E-Messung des Kaltstarts hat eine neue Zeile „Start in detail“: Einrichtung und Öffnen in Rust, Laden von `index.html` und Skripten, Start des Skripts und die Befehle des Starts.
+- Die Autokorrektur korrigiert jetzt auch Wörter, denen nur der große Anfangsbuchstabe fehlt, etwa `baum` zu `Baum` oder `uhr` zu `Uhr`, ab 3 Zeichen (F-72, ADR 0043).
+
+#### Behoben
+
+- Beim Wischen auf dem Touchpad oder dem Bildschirm bewegte sich die ganze Seite mit den Seitenleisten, auch bei Dialogen (F-71). Jetzt scrollt nur noch der Bereich unter dem Finger, und nichts federt nach.
+
 ### Phase 21 – Start unter Linux
 
 #### Behoben
