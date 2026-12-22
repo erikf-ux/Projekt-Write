@@ -1,9 +1,15 @@
 /**
  * The one place where shortcuts are handled: a key listener on the window
  * (capture phase), so shortcuts work wherever the focus is.
+ *
+ * In a code file a few chords belong to the code editor while it has the
+ * focus (ADR 0044): `Ctrl + /` comments lines instead of switching the
+ * Markdown view, `Alt + ←/→` move by syntax instead of being swallowed.
+ * The editor handles them in the bubble phase; what it leaves, the window
+ * still keeps from the webview afterwards.
  */
 import type { Platform } from '@/types/generated/Platform';
-import { chordFromKey, commandForChord, suppressedBrowserChords } from './keymap';
+import { chordFromKey, codeEditorChords, commandForChord, suppressedBrowserChords } from './keymap';
 import { runCommand } from './registry';
 import type { CommandId } from './types';
 
@@ -15,11 +21,13 @@ export interface ShortcutOptions {
   onConflict: (chord: string) => void;
 }
 
-export function handleKeyDown(event: KeyboardEvent, options: ShortcutOptions): void {
-  if (event.defaultPrevented || event.isComposing || options.isRecording()) {
-    return;
-  }
-  const chord = chordFromKey(
+/** Whether the key press goes to a focused code editor (CodeMirror). */
+export function inCodeEditor(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.cm-editor') !== null;
+}
+
+function chordOf(event: KeyboardEvent, platform: Platform): string | null {
+  return chordFromKey(
     {
       key: event.key,
       ctrlKey: event.ctrlKey,
@@ -28,9 +36,19 @@ export function handleKeyDown(event: KeyboardEvent, options: ShortcutOptions): v
       metaKey: event.metaKey,
       altGraph: event.getModifierState('AltGraph'),
     },
-    options.platform(),
+    platform,
   );
+}
+
+export function handleKeyDown(event: KeyboardEvent, options: ShortcutOptions): void {
+  if (event.defaultPrevented || event.isComposing || options.isRecording()) {
+    return;
+  }
+  const chord = chordOf(event, options.platform());
   if (chord === null) {
+    return;
+  }
+  if (codeEditorChords.has(chord) && inCodeEditor(event.target)) {
     return;
   }
   const command = commandForChord(options.bindings(), chord);
@@ -50,13 +68,29 @@ export function handleKeyDown(event: KeyboardEvent, options: ShortcutOptions): v
   }
 }
 
-/** Installs the listener; returns the function that removes it. */
+/** After the code editor: browser functions it left alone stay suppressed. */
+export function handleKeyDownAfterEditor(event: KeyboardEvent, platform: Platform): void {
+  if (event.defaultPrevented || !inCodeEditor(event.target)) {
+    return;
+  }
+  const chord = chordOf(event, platform);
+  if (chord !== null && codeEditorChords.has(chord) && suppressedBrowserChords.has(chord)) {
+    event.preventDefault();
+  }
+}
+
+/** Installs the listeners; returns the function that removes them. */
 export function installShortcuts(options: ShortcutOptions, target: Window = window): () => void {
   const listener = (event: KeyboardEvent) => {
     handleKeyDown(event, options);
   };
+  const after = (event: KeyboardEvent) => {
+    handleKeyDownAfterEditor(event, options.platform());
+  };
   target.addEventListener('keydown', listener, { capture: true });
+  target.addEventListener('keydown', after);
   return () => {
     target.removeEventListener('keydown', listener, { capture: true });
+    target.removeEventListener('keydown', after);
   };
 }

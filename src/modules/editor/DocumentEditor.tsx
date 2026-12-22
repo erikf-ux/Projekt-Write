@@ -10,6 +10,10 @@
  * add notes for a postponed change from outside, a read-only file, mixed
  * line endings and failed saves with the way out ("Speichern unter",
  * "Als UTF-8 speichern").
+ *
+ * Code files (ADR 0044) get a code session in CodeMirror instead, loaded
+ * with the first code tab; they have no sheet, no app context menu for
+ * rich text and no language check.
  */
 import { FilePlus, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -33,7 +37,9 @@ import { setPdfReferenceHost } from './schema/pdfReferenceView';
 import { pdfPageSource } from '@/modules/media/pdfPages';
 import { openLink } from './links';
 import { takePendingSelection } from '@/modules/documents/sessionTabs';
-import { getSession, linkAt, openSession } from './session';
+import { getSession, linkAt, openSession, takeFocusRequest } from './session';
+import { getCodeSession, loadCodeEditor, type CodeSurface } from './code/codeSurface';
+import { openCodeMenuAt, openCodeMenuAtCursor } from './code/codeMenu';
 import { openEditorMenuAt, openEditorMenuAtCursor } from './EditorMenu';
 import './editor.css';
 
@@ -204,6 +210,10 @@ function DocumentPanel({
   );
   const host = useRef<HTMLDivElement>(null);
   const { id, loaded, generation } = document;
+  // A code file (ADR 0044): CodeMirror instead of Tiptap, for the life of the tab.
+  const language = document.external?.language ?? null;
+  const fileName = document.external?.name ?? document.title;
+  const [codeFailed, setCodeFailed] = useState(false);
   // The library is not writable, or the file is of a newer format version.
   const readOnly = libraryReadOnly || document.readOnly;
   const find = useFind((state) => state.bars[document.id]);
@@ -259,6 +269,43 @@ function DocumentPanel({
     return session;
   });
 
+  const attachCode = useEffectEvent(
+    (element: HTMLDivElement, open: Awaited<ReturnType<typeof loadCodeEditor>>['openCodeSession']) => {
+      if (language === null) {
+        return null;
+      }
+      const session: CodeSurface = open({
+        id,
+        text: document.loadedText,
+        language,
+        fileName,
+        label,
+        editable: !readOnly,
+        onChange: () => {
+          useWorkspace.getState().edit(id);
+        },
+        onBlur: () => {
+          void useWorkspace.getState().flush(id);
+        },
+      });
+      setDocumentSource(id, session);
+      element.append(session.root);
+      const restored = takePendingSelection(id);
+      if (restored) {
+        try {
+          session.restoreSelection(restored.anchor, restored.head);
+        } catch {
+          // A selection that no longer fits stays at the start.
+        }
+      }
+      useWorkspace.getState().attachView(id, 'plain', []);
+      if (takeFocusRequest(id)) {
+        session.focus();
+      }
+      return session;
+    },
+  );
+
   // A tab gets its writing surface when it is first shown, not when it
   // opens behind others (restored session, ADR 0036); then it keeps it.
   const [shown, setShown] = useState(!hidden);
@@ -271,11 +318,40 @@ function DocumentPanel({
     if (!loaded || !shown || !element) {
       return;
     }
+    if (language !== null) {
+      let cancelled = false;
+      let session: CodeSurface | null = null;
+      loadCodeEditor().then(
+        ({ openCodeSession }) => {
+          if (!cancelled) {
+            session = attachCode(element, openCodeSession);
+          }
+        },
+        () => {
+          if (!cancelled) {
+            setCodeFailed(true);
+          }
+        },
+      );
+      return () => {
+        cancelled = true;
+        session?.root.remove();
+      };
+    }
     const session = attach(element);
     return () => {
       session.root.remove();
     };
+    // The language of a tab never changes from code to text or back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, loaded, shown, generation]);
+
+  // "Speichern unter" may give a code file another language.
+  useEffect(() => {
+    if (language !== null) {
+      getCodeSession(id)?.setLanguage(language, fileName);
+    }
+  }, [id, language, fileName]);
 
   useEffect(() => {
     getSession(id)?.setEditable(!readOnly);
@@ -327,11 +403,27 @@ function DocumentPanel({
         />
       ) : null}
       {find && loaded ? <FindBar id={id} state={find} view={document.view} readOnly={readOnly} /> : null}
+      {codeFailed ? (
+        <p role="alert" className="text-ui p-6 text-danger" data-testid="code-load-error">
+          {t('code.loadFailed')}
+        </p>
+      ) : null}
       {loaded ? (
         <div
           ref={host}
           // The menu of the app replaces the webview's (ADR 0032).
           onContextMenu={(event) => {
+            if (language !== null) {
+              if (
+                getCodeSession(id) &&
+                event.target instanceof Node &&
+                host.current?.contains(event.target)
+              ) {
+                event.preventDefault();
+                openCodeMenuAt(id, event.clientX, event.clientY);
+              }
+              return;
+            }
             const view = getSession(id)?.editor.view;
             if (!view || !(event.target instanceof Node) || !view.dom.contains(event.target)) {
               return;
@@ -341,6 +433,13 @@ function DocumentPanel({
           }}
           onKeyDown={(event) => {
             if (!isContextMenuKey(event)) {
+              return;
+            }
+            if (language !== null) {
+              if (openCodeMenuAtCursor(id)) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
               return;
             }
             const view = getSession(id)?.editor.view;
@@ -367,11 +466,16 @@ function DocumentPanel({
               void openLink(href, 'newTab', id);
             }
           }}
-          className="min-h-0 flex-1 overflow-auto"
-          data-limit-width={limitLineWidth}
+          className={language !== null ? 'min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'}
+          data-limit-width={language !== null ? false : limitLineWidth}
           data-focus-mode={focusMode}
-          data-surface={surface?.style ?? 'none'}
-          style={{ '--pw-line-width': String(lineWidth), ...sheet } as CSSProperties}
+          data-surface={language !== null ? 'none' : (surface?.style ?? 'none')}
+          data-code={language ?? undefined}
+          style={
+            language !== null
+              ? undefined
+              : ({ '--pw-line-width': String(lineWidth), ...sheet } as CSSProperties)
+          }
         />
       ) : (
         <p role="status" className="text-ui p-6 text-muted">

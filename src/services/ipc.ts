@@ -318,6 +318,7 @@ export interface Commands {
   theme_import: { request: ImportThemeRequest; response: UiState };
   theme_remove: { request: RemoveThemeRequest; response: UiState };
   external_open: { request: OpenExternalRequest; response: ExternalFileInfo | null };
+  external_new_code: { request: OpenExternalRequest; response: ExternalFileInfo | null };
   external_read: { request: ExternalFileRequest; response: ExternalText };
   external_check: { request: ExternalFileRequest; response: FileCheck };
   external_keep_mine: { request: ExternalFileRequest; response: null };

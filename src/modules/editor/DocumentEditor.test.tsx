@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useLocale } from '@/i18n';
 import { useWorkspace, type OpenDocument } from '@/modules/documents/workspaceStore';
 import { DocumentEditor } from './DocumentEditor';
-import { closeAllSessions, getSession } from './session';
+import { closeAllSessions, getSession, getTextSession } from './session';
+import { getCodeSession } from './code/codeSurface';
 
 function openDocument(
   id: string,
@@ -105,5 +106,40 @@ describe('DocumentEditor', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
     });
     expect(useWorkspace.getState().open['a']?.losses).toEqual([]);
+  });
+
+  // ADR 0044: a code file gets CodeMirror, loaded with its first tab.
+  it('shows a code file in the code editor, without sheet and language check', async () => {
+    const code = openDocument('ext:py', 'txt', 'def f():\n    return 1\n', {
+      title: 'rechner.py',
+      external: {
+        fileId: 'py',
+        name: 'rechner.py',
+        folder: 'C:\\Projekte',
+        language: 'python',
+        encoding: 'utf8',
+        lineEnding: 'lf',
+        savedEncoding: 'utf8',
+        savedLineEnding: 'lf',
+        mixedLineEndings: false,
+        fileReadOnly: false,
+        outside: null,
+        outsideDeferred: false,
+        differsFromFile: false,
+      },
+    });
+    const { container } = renderEditor([code], 'ext:py');
+    const editor = await screen.findByTestId('code-editor');
+    expect(editor).toHaveAttribute('aria-label', 'Schreibfläche: rechner.py');
+    expect(editor).toHaveAttribute('spellcheck', 'false');
+    expect(getSession('ext:py')).toBeUndefined();
+    const session = getCodeSession('ext:py');
+    expect(session?.text()).toBe('def f():\n    return 1\n');
+    expect(getTextSession('ext:py')).toBe(session);
+    expect(container.querySelector('[data-code="python"]')).toHaveAttribute('data-surface', 'none');
+    expect(container.querySelector('.pw-check-spelling')).toBeNull();
+    await waitFor(() => {
+      expect(useWorkspace.getState().open['ext:py']?.view).toBe('plain');
+    });
   });
 });

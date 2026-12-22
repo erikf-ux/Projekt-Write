@@ -17,7 +17,9 @@ import {
 } from '@/modules/documents/workspaceStore';
 import { useFind } from '@/modules/editor/find/findStore';
 import { useHistory } from '@/modules/history/HistoryDialog';
-import { getSession } from '@/modules/editor/session';
+import { getSession, getTextSession } from '@/modules/editor/session';
+import { getCodeSession } from '@/modules/editor/code/codeSurface';
+import { useGoToLine } from '@/modules/editor/code/GoToLineDialog';
 import { useStatistics } from '@/modules/editor/statisticsStore';
 import { openPartDialog, openProfileDialog } from '@/modules/language-check/DocumentLanguageDialog';
 import { useLibrary } from '@/modules/library/libraryStore';
@@ -101,6 +103,21 @@ const activeSession = () => {
   return id ? getSession(id) : undefined;
 };
 
+/** The writing surface of the active tab, text or code. */
+const activeTextSession = () => {
+  const id = workspace().active;
+  return id ? getTextSession(id) : undefined;
+};
+
+/** The code session of the active tab (ADR 0044). */
+const activeCode = () => {
+  const id = workspace().active;
+  return id ? getCodeSession(id) : undefined;
+};
+
+/** The active tab shows a code file (its editor may still be loading). */
+const activeIsCode = () => (activeDocument(workspace())?.external?.language ?? null) !== null;
+
 const findOpen = () => {
   const id = workspace().active;
   return id !== null && useFind.getState().bars[id] !== undefined;
@@ -109,12 +126,11 @@ const findOpen = () => {
 /** Opens the find bar; a short selection on one line becomes the search term. */
 function openFind(replace: boolean): void {
   const id = workspace().active;
-  const session = activeSession();
+  const session = activeTextSession();
   if (!id || !session) {
     return;
   }
-  const { from, to, empty } = session.editor.state.selection;
-  const selected = empty ? '' : session.editor.state.doc.textBetween(from, to, '\n');
+  const selected = session.selectedText();
   const term = selected !== '' && selected.length <= 200 && !selected.includes('\n') ? selected : undefined;
   useFind.getState().open(id, replace, term);
 }
@@ -194,6 +210,17 @@ export function createAppCommands(): CommandDefinition[] {
       },
     },
     {
+      id: 'document.newCode',
+      category: 'document',
+      titleKey: 'command.document.newCode',
+      isAvailable: () => true,
+      run: async () => {
+        if (await workspace().newCodeFile(text('external.dialog.newCode'))) {
+          focusEditor();
+        }
+      },
+    },
+    {
       id: 'document.saveAs',
       category: 'document',
       titleKey: 'command.document.saveAs',
@@ -212,7 +239,8 @@ export function createAppCommands(): CommandDefinition[] {
       id: 'document.takeIntoLibrary',
       category: 'document',
       titleKey: 'command.document.takeIntoLibrary',
-      isAvailable: () => libraryOpen() && activeExternal() !== null,
+      // The library has no code documents (ADR 0044, decision 2).
+      isAvailable: () => libraryOpen() && activeExternal() !== null && !activeIsCode(),
       run: async () => {
         const document = activeExternal();
         if (document) {
@@ -719,6 +747,27 @@ export function createAppCommands(): CommandDefinition[] {
       },
     },
     {
+      id: 'code.goToLine',
+      category: 'edit',
+      titleKey: 'command.code.goToLine',
+      isAvailable: () => activeCode() !== undefined,
+      run: () => {
+        const id = workspace().active;
+        if (id && getCodeSession(id)) {
+          useGoToLine.getState().open(id);
+        }
+      },
+    },
+    {
+      id: 'code.toggleWrap',
+      category: 'view',
+      titleKey: 'command.code.toggleWrap',
+      isAvailable: () => activeCode() !== undefined,
+      run: () => {
+        activeCode()?.toggleWrap();
+      },
+    },
+    {
       id: 'find.show',
       category: 'edit',
       titleKey: 'command.find.show',
@@ -742,7 +791,7 @@ export function createAppCommands(): CommandDefinition[] {
       titleKey: 'command.find.next',
       isAvailable: () => findOpen(),
       run: () => {
-        activeSession()?.findNext();
+        activeTextSession()?.findNext();
       },
     },
     {
@@ -751,7 +800,7 @@ export function createAppCommands(): CommandDefinition[] {
       titleKey: 'command.find.previous',
       isAvailable: () => findOpen(),
       run: () => {
-        activeSession()?.findPrevious();
+        activeTextSession()?.findPrevious();
       },
     },
     {

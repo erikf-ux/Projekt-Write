@@ -56,6 +56,10 @@ import { MediaPicker } from '@/modules/editor/MediaPicker';
 import { StatisticsDialog } from '@/modules/editor/StatisticsDialog';
 import { readingMinutes } from '@/modules/editor/statistics';
 import { useStatistics } from '@/modules/editor/statisticsStore';
+import { useCodeStatus } from '@/modules/editor/code/codeSurface';
+import { CodeMenu } from '@/modules/editor/code/codeMenu';
+import { GoToLineDialog } from '@/modules/editor/code/GoToLineDialog';
+import { CODE_LANGUAGE_NAMES } from '@/modules/editor/code/languageNames';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { MediaImportDialog } from '@/modules/media/MediaImportDialog';
 import { MediaPanels } from '@/modules/media/MediaPanels';
@@ -103,6 +107,8 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
   const current = activeDocument(workspace);
   const statistics = useStatistics((state) => (current ? state.byDocument[current.id] : undefined));
   const statisticsOpen = useStatistics((state) => state.dialogOpen);
+  const codeStatus = useCodeStatus((state) => (current ? state.byTab[current.id] : undefined));
+  const codeLanguage = current?.external?.language ?? null;
   // Read the profile so the status bar follows a change of it.
   useLanguage((state) => (current ? state.profiles[current.id] : undefined));
   const toolStatus = useLanguageTool((state) => state.status);
@@ -423,6 +429,15 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
                 }
               : null
           }
+          code={
+            current?.loaded && codeLanguage !== null
+              ? {
+                  language: CODE_LANGUAGE_NAMES[codeLanguage],
+                  status: codeStatus ?? null,
+                  onGoToLine: () => void runCommand('code.goToLine'),
+                }
+              : null
+          }
           language={
             current?.loaded && current.external === null
               ? { tag: languageTag, off: !settings.languageCheck.enabled }
@@ -464,6 +479,8 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       <HistoryDialog />
       <RecoveryDialog />
       <EditorMenu />
+      <CodeMenu />
+      <GoToLineDialog />
       <DocumentLanguageDialog />
       <PartLanguageDialog />
       <VersionNameDialog />

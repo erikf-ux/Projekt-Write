@@ -39,6 +39,8 @@ export const defaultKeybindings: Readonly<Partial<Record<CommandId, readonly str
   'document.print': ['Ctrl+P'],
   'focus.toggle': ['F11'],
   'editor.toggleSource': ['Ctrl+/'],
+  'code.goToLine': ['Ctrl+G'],
+  'code.toggleWrap': ['Alt+Z'],
   'find.show': ['Ctrl+F'],
   'replace.show': ['Ctrl+H'],
   'find.next': ['F3'],
@@ -107,6 +109,12 @@ export const suppressedBrowserChords: ReadonlySet<string> = new Set([
   'Alt+ArrowRight',
   'Alt+Home',
 ]);
+
+/**
+ * Chords a focused code editor handles itself (ADR 0044): comment lines,
+ * and move by syntax. They reach no command while the focus is in code.
+ */
+export const codeEditorChords: ReadonlySet<string> = new Set(['Ctrl+/', 'Alt+ArrowLeft', 'Alt+ArrowRight']);
 
 const NAMED_KEYS = new Set([
   'Space',

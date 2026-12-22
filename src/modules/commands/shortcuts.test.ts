@@ -70,4 +70,44 @@ describe('installShortcuts', () => {
     expect(press({ key: 'a' }).defaultPrevented).toBe(false);
     expect(press({ key: 'c', ctrlKey: true }).defaultPrevented).toBe(false);
   });
+
+  // ADR 0044: in a focused code editor, Ctrl+/ comments lines instead of
+  // switching the Markdown view; Alt+←/→ move by syntax.
+  it('leaves the chords of a focused code editor to it', () => {
+    const toggle = vi.fn();
+    registerCommands([command('editor.toggleSource', toggle)]);
+    remove = installShortcuts({
+      platform: () => 'windows',
+      bindings: () => effectiveKeybindings(['editor.toggleSource'], {}),
+      isRecording: () => false,
+      onConflict: vi.fn(),
+    });
+    const editor = document.createElement('div');
+    editor.className = 'cm-editor';
+    const content = document.createElement('div');
+    editor.append(content);
+    document.body.append(editor);
+    const inEditor = (init: KeyboardEventInit, handle?: (event: KeyboardEvent) => void) => {
+      const listener = (event: Event) => {
+        handle?.(event as KeyboardEvent);
+      };
+      content.addEventListener('keydown', listener);
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+      content.dispatchEvent(event);
+      content.removeEventListener('keydown', listener);
+      return event;
+    };
+    // The editor handles Ctrl+/ itself; the command does not run.
+    const comment = inEditor({ key: '/', ctrlKey: true }, (event) => {
+      event.preventDefault();
+    });
+    expect(comment.defaultPrevented).toBe(true);
+    expect(toggle).not.toHaveBeenCalled();
+    // What the editor leaves of a browser function stays suppressed afterwards.
+    expect(inEditor({ key: 'ArrowLeft', altKey: true }).defaultPrevented).toBe(true);
+    // Outside the code editor Ctrl+/ is the app's again.
+    press({ key: '/', ctrlKey: true });
+    expect(toggle).toHaveBeenCalledTimes(1);
+    editor.remove();
+  });
 });

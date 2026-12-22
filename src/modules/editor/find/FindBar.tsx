@@ -12,7 +12,7 @@ import { ArrowDown, ArrowUp, CaseSensitive, Regex, WholeWord, X } from 'lucide-r
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useT } from '@/i18n';
 import type { DocumentView } from '@/modules/documents/workspaceStore';
-import { getSession, type SearchResults } from '../session';
+import { getTextSession, type SearchResults } from '../session';
 import { useFind, type FindState } from './findStore';
 
 interface FindBarProps {
@@ -42,20 +42,16 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
 
   // Run the search in the editor and follow its results while the text changes.
   useEffect(() => {
-    const session = getSession(id);
+    const session = getTextSession(id);
     if (!session) {
       return;
     }
-    const editor = session.editor;
     session.search({ term, replacement, caseSensitive, wholeWord, regex });
     const update = () => {
       setResults(session.searchResults());
     };
     update();
-    editor.on('transaction', update);
-    return () => {
-      editor.off('transaction', update);
-    };
+    return session.subscribe(update);
   }, [id, view, term, replacement, caseSensitive, wholeWord, regex]);
 
   // Focus the search field when the bar opens or is asked for again (Ctrl+F).
@@ -68,9 +64,9 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
     useFind.getState().change(id, update);
   };
   const close = () => {
-    getSession(id)?.clearSearch();
+    getTextSession(id)?.clearSearch();
     useFind.getState().close(id);
-    getSession(id)?.focus();
+    getTextSession(id)?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>, onEnter: () => void) => {
     if (event.key === 'Escape') {
@@ -80,7 +76,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (event.shiftKey) {
-        getSession(id)?.findPrevious();
+        getTextSession(id)?.findPrevious();
       } else {
         onEnter();
       }
@@ -117,7 +113,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
             change({ term: event.target.value });
           }}
           onKeyDown={(event) => {
-            onKeyDown(event, () => getSession(id)?.findNext());
+            onKeyDown(event, () => getTextSession(id)?.findNext());
           }}
         />
         <span
@@ -174,7 +170,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
           title={t('find.previous')}
           disabled={none}
           data-testid="find-previous"
-          onClick={() => getSession(id)?.findPrevious()}
+          onClick={() => getTextSession(id)?.findPrevious()}
         >
           <ArrowUp aria-hidden="true" className="size-4" />
         </button>
@@ -185,7 +181,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
           title={t('find.next')}
           disabled={none}
           data-testid="find-next"
-          onClick={() => getSession(id)?.findNext()}
+          onClick={() => getTextSession(id)?.findNext()}
         >
           <ArrowDown aria-hidden="true" className="size-4" />
         </button>
@@ -213,7 +209,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
               change({ replacement: event.target.value });
             }}
             onKeyDown={(event) => {
-              onKeyDown(event, () => getSession(id)?.replaceCurrent());
+              onKeyDown(event, () => getTextSession(id)?.replaceCurrent());
             }}
           />
           <button
@@ -221,7 +217,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
             className={TEXT_BUTTON}
             disabled={none || readOnly}
             data-testid="find-replace"
-            onClick={() => getSession(id)?.replaceCurrent()}
+            onClick={() => getTextSession(id)?.replaceCurrent()}
           >
             {t('find.replace')}
           </button>
@@ -230,7 +226,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
             className={TEXT_BUTTON}
             disabled={none || readOnly}
             data-testid="find-replace-all"
-            onClick={() => getSession(id)?.replaceAll()}
+            onClick={() => getTextSession(id)?.replaceAll()}
           >
             {t('find.replaceAll')}
           </button>

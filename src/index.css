@@ -190,6 +190,16 @@
   white-space: pre-wrap;
 }
 
+/* A code file prints whole, line by line, in a fixed-width font (ADR 0044). */
+#pw-print .pw-print-code {
+  font-family: var(--font-mono);
+  font-size: 9pt;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
 /* Web addresses printed after their link text. */
 #pw-print a[href^='http']::after {
   content: ' (' attr(href) ')';

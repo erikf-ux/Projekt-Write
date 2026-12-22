@@ -35,6 +35,8 @@ pub enum MenuCommand {
     DocumentSave,
     #[serde(rename = "document.openFile")]
     DocumentOpenFile,
+    #[serde(rename = "document.newCode")]
+    DocumentNewCode,
     #[serde(rename = "document.saveAs")]
     DocumentSaveAs,
     #[serde(rename = "document.print")]
@@ -73,6 +75,10 @@ pub enum MenuCommand {
     SearchFocus,
     #[serde(rename = "editor.toggleSource")]
     EditorToggleSource,
+    #[serde(rename = "code.goToLine")]
+    CodeGoToLine,
+    #[serde(rename = "code.toggleWrap")]
+    CodeToggleWrap,
     #[serde(rename = "statistics.show")]
     StatisticsShow,
     #[serde(rename = "format.bold")]
@@ -150,10 +156,11 @@ pub enum MenuCommand {
 }
 
 impl MenuCommand {
-    pub const ALL: [MenuCommand; 59] = [
+    pub const ALL: [MenuCommand; 62] = [
         MenuCommand::DocumentNew,
         MenuCommand::DocumentSave,
         MenuCommand::DocumentOpenFile,
+        MenuCommand::DocumentNewCode,
         MenuCommand::DocumentSaveAs,
         MenuCommand::DocumentPrint,
         MenuCommand::ExportPdf,
@@ -173,6 +180,8 @@ impl MenuCommand {
         MenuCommand::ReplaceShow,
         MenuCommand::SearchFocus,
         MenuCommand::EditorToggleSource,
+        MenuCommand::CodeGoToLine,
+        MenuCommand::CodeToggleWrap,
         MenuCommand::StatisticsShow,
         MenuCommand::FormatBold,
         MenuCommand::FormatItalic,
@@ -218,6 +227,7 @@ impl MenuCommand {
             MenuCommand::DocumentNew => "document.new",
             MenuCommand::DocumentSave => "document.save",
             MenuCommand::DocumentOpenFile => "document.openFile",
+            MenuCommand::DocumentNewCode => "document.newCode",
             MenuCommand::DocumentSaveAs => "document.saveAs",
             MenuCommand::DocumentPrint => "document.print",
             MenuCommand::ExportPdf => "export.pdf",
@@ -237,6 +247,8 @@ impl MenuCommand {
             MenuCommand::ReplaceShow => "replace.show",
             MenuCommand::SearchFocus => "search.focus",
             MenuCommand::EditorToggleSource => "editor.toggleSource",
+            MenuCommand::CodeGoToLine => "code.goToLine",
+            MenuCommand::CodeToggleWrap => "code.toggleWrap",
             MenuCommand::StatisticsShow => "statistics.show",
             MenuCommand::FormatBold => "format.bold",
             MenuCommand::FormatItalic => "format.italic",
@@ -361,6 +373,7 @@ const LAYOUT: [(&str, &[Option<MenuCommand>]); 5] = [
         &[
             Some(MenuCommand::DocumentNew),
             Some(MenuCommand::DocumentOpenFile),
+            Some(MenuCommand::DocumentNewCode),
             None,
             Some(MenuCommand::DocumentSave),
             Some(MenuCommand::DocumentSaveAs),
@@ -388,6 +401,9 @@ const LAYOUT: [(&str, &[Option<MenuCommand>]); 5] = [
             None,
             Some(MenuCommand::EditorToggleSource),
             Some(MenuCommand::StatisticsShow),
+            None,
+            Some(MenuCommand::CodeGoToLine),
+            Some(MenuCommand::CodeToggleWrap),
         ],
     ),
     (

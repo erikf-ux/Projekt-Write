@@ -41,3 +41,17 @@ if (typeof globalThis.ClipboardEvent !== 'function') {
   }
   Object.defineProperty(globalThis, 'ClipboardEvent', { configurable: true, value: ClipboardEventStub });
 }
+
+// jsdom has no layout for ranges either; CodeMirror measures text with them
+// (code files, ADR 0044). Empty rectangles are enough without layout.
+if (typeof Range.prototype.getClientRects !== 'function') {
+  Range.prototype.getClientRects = function getClientRects() {
+    const rects: DOMRect[] = [];
+    return Object.assign(rects, { item: (index: number) => rects[index] ?? null });
+  };
+}
+if (typeof Range.prototype.getBoundingClientRect !== 'function') {
+  Range.prototype.getBoundingClientRect = function getBoundingClientRect() {
+    return new DOMRect(0, 0, 0, 0);
+  };
+}

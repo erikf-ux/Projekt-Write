@@ -32,12 +32,19 @@ import { convertContent, needsConfirmation, type Conversion } from '@/modules/ed
 import { LOSS_KEYS } from '@/modules/editor/markdown/lossKeys';
 import type { Loss } from '@/modules/editor/markdown/losses';
 import type { ProbeIssue } from '@/modules/editor/markdown/probe';
-import { closeAllSessions, closeSession, getSession, type SaveRequest } from '@/modules/editor/session';
+import {
+  closeAllSessions,
+  closeSession,
+  getSession,
+  getTextSession,
+  type SaveRequest,
+} from '@/modules/editor/session';
 import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { setDocumentReloader, useStructure } from '@/modules/structure/structureStore';
 import { documentsFromColumns } from './documentColumns';
 import { call, type CommandResult } from '@/services/ipc';
+import type { CodeLanguage } from '@/types/generated/CodeLanguage';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
@@ -71,6 +78,8 @@ export interface ExternalState {
   name: string;
   /** Display text only. */
   folder: string;
+  /** A code file (ADR 0044): shown in the code editor; null for text documents. */
+  language: CodeLanguage | null;
   /** What the next save writes. */
   encoding: TextEncoding;
   lineEnding: LineEnding;
@@ -197,6 +206,8 @@ interface WorkspaceStore {
   recentFiles: RecentFileEntry[];
   /** Shows the open dialog and opens the chosen file. */
   openFile: (dialogTitle: string) => Promise<boolean>;
+  /** "Neue Code-Datei …": the save dialog, then the new empty file in a tab (ADR 0044). */
+  newCodeFile: (dialogTitle: string) => Promise<boolean>;
   /**
    * Opens a file Rust registered (dialog, recent list, start argument). With
    * `draftText` the tab shows that text as an unsaved change (stage 2).
@@ -326,6 +337,7 @@ function newExternalState(info: ExternalFileInfo): ExternalState {
     fileId: info.id,
     name: info.name,
     folder: info.folder,
+    language: info.language,
     encoding: 'utf8',
     lineEnding: 'lf',
     savedEncoding: 'utf8',
@@ -592,7 +604,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     if (!document?.loaded || document.readOnly) {
       return;
     }
-    const text = getSession(id)?.text();
+    const text = getTextSession(id)?.text();
     if (text === undefined || !hasUnsavedChanges(document)) {
       return;
     }
@@ -996,6 +1008,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return result.value ? get().openExternal(result.value) : false;
     },
 
+    newCodeFile: async (dialogTitle) => {
+      const result = await call('external_new_code', { title: dialogTitle });
+      if (!result.ok) {
+        set({ lastError: result.error });
+        return false;
+      }
+      return result.value ? get().openExternal(result.value) : false;
+    },
+
     openExternal: async (info, draftText, options) => {
       const activate = options?.activate ?? true;
       const tab = externalTabId(info.id);
@@ -1150,6 +1171,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       patchExternal(id, {
         name: info.name,
         folder: info.folder,
+        language: info.language,
         savedEncoding: encoding,
         savedLineEnding: lineEnding,
         mixedLineEndings: false,

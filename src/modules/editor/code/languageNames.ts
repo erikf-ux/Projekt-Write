@@ -1,0 +1,31 @@
+/** Names of the code languages as the status bar shows them (ADR 0044, decision 3). */
+import type { CodeLanguage } from '@/types/generated/CodeLanguage';
+
+export const CODE_LANGUAGE_NAMES: Readonly<Record<CodeLanguage, string>> = {
+  javascript: 'JavaScript',
+  typescript: 'TypeScript',
+  python: 'Python',
+  html: 'HTML',
+  css: 'CSS',
+  scss: 'SCSS',
+  json: 'JSON',
+  xml: 'XML',
+  yaml: 'YAML',
+  toml: 'TOML',
+  rust: 'Rust',
+  go: 'Go',
+  c: 'C',
+  cpp: 'C++',
+  csharp: 'C#',
+  java: 'Java',
+  kotlin: 'Kotlin',
+  swift: 'Swift',
+  php: 'PHP',
+  ruby: 'Ruby',
+  lua: 'Lua',
+  sql: 'SQL',
+  shell: 'Shell',
+  powershell: 'PowerShell',
+  ini: 'INI',
+  diff: 'Diff',
+};

@@ -5,7 +5,7 @@
  * same library. Saving starts only after the restore, so the empty
  * workbench of a start never overwrites the last session.
  */
-import { getSession } from '@/modules/editor/session';
+import { getTextSession } from '@/modules/editor/session';
 import { call } from '@/services/ipc';
 import type { SessionTabRequest } from '@/types/generated/SessionTabRequest';
 import type { TabView } from '@/types/generated/TabView';
@@ -70,7 +70,7 @@ function tabRequests(): { tabs: SessionTabRequest[]; active: number | null } {
     }
     const waiting = pending.get(id);
     let selection = waiting ?? { anchor: 1, head: 1 };
-    const session = getSession(id);
+    const session = getTextSession(id);
     if (session && !waiting) {
       try {
         selection = session.selection();

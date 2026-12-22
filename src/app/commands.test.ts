@@ -6,6 +6,7 @@ import { useUi } from '@/modules/settings/uiStore';
 import type { MenuCommand } from '@/types/generated/MenuCommand';
 import type { UiState } from '@/types/generated/UiState';
 import { createAppCommands } from './commands';
+import { closeSession } from '@/modules/editor/session';
 import { createFormatCommands } from './formatCommands';
 import { menuItems, syncNativeMenu } from './nativeMenu';
 import { registerCommands } from '@/modules/commands/registry';
@@ -130,6 +131,61 @@ describe('command availability (the palette shows only working commands)', () =>
     expect(available()).not.toContain('tab.moveRight');
   });
 
+  // ADR 0044: code files are external files the library does not take.
+  it('offers the code commands for code files and keeps them out of the library', async () => {
+    useLibrary.setState({ status: openLibrary });
+    const external = {
+      fileId: 'py',
+      name: 'rechner.py',
+      folder: '/x',
+      language: 'python' as const,
+      encoding: 'utf8' as const,
+      lineEnding: 'lf' as const,
+      savedEncoding: 'utf8' as const,
+      savedLineEnding: 'lf' as const,
+      mixedLineEndings: false,
+      fileReadOnly: false,
+      outside: null,
+      outsideDeferred: false,
+      differsFromFile: false,
+    };
+    openDocument('ext:txt');
+    const open = useWorkspace.getState().open;
+    const base = open['ext:txt'];
+    if (!base) {
+      throw new Error('tab missing');
+    }
+    useWorkspace.setState({
+      open: {
+        ...open,
+        'ext:txt': { ...base, format: 'txt', view: 'plain', external: { ...external, language: null } },
+      },
+    });
+    expect(available()).toContain('document.takeIntoLibrary');
+    expect(available()).toContain('document.newCode');
+    expect(available()).not.toContain('code.goToLine');
+    useWorkspace.setState({
+      open: { ...open, 'ext:txt': { ...base, format: 'txt', view: 'plain', external } },
+    });
+    expect(available()).not.toContain('document.takeIntoLibrary');
+    // The code commands need the editor, which loads with the tab.
+    expect(available()).not.toContain('code.goToLine');
+    const { openCodeSession } = await import('@/modules/editor/code/codeSession');
+    const session = openCodeSession({
+      id: 'ext:txt',
+      text: 'x = 1\n',
+      language: 'python',
+      fileName: 'rechner.py',
+      label: 'rechner.py',
+      editable: true,
+      onChange: vi.fn(),
+      onBlur: vi.fn(),
+    });
+    expect(available()).toEqual(expect.arrayContaining(['code.goToLine', 'code.toggleWrap', 'find.show']));
+    expect(available()).not.toContain('editor.toggleSource');
+    closeSession(session.id);
+  });
+
   it('hides settings that are already in effect', () => {
     expect(available()).not.toContain('zoom.reset');
     expect(available()).not.toContain('theme.system');
@@ -168,6 +224,7 @@ describe('command availability (the palette shows only working commands)', () =>
       'document.new': true,
       'document.save': true,
       'document.openFile': true,
+      'document.newCode': true,
       'document.saveAs': true,
       'document.print': true,
       'export.pdf': true,
@@ -187,6 +244,8 @@ describe('command availability (the palette shows only working commands)', () =>
       'replace.show': true,
       'search.focus': true,
       'editor.toggleSource': true,
+      'code.goToLine': true,
+      'code.toggleWrap': true,
       'statistics.show': true,
       'format.bold': true,
       'format.italic': true,

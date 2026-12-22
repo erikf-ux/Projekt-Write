@@ -16,6 +16,7 @@ import { activeDocument, conversionDetails, useWorkspace } from '@/modules/docum
 import { convertContent, needsConfirmation, type ConversionSource } from '@/modules/editor/convert';
 import { panelElementId } from '@/modules/editor/DocumentEditor';
 import { getSession } from '@/modules/editor/session';
+import { getCodeSession } from '@/modules/editor/code/codeSurface';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useMedia } from '@/modules/media/mediaStore';
 import { preparePrintCopy } from '@/modules/media/pdfPages';
@@ -370,6 +371,23 @@ export async function printActive(asPdf: boolean): Promise<boolean> {
   return printWithTemplate(asPdf, template);
 }
 
+/**
+ * The print copy of a code file: CodeMirror draws only the visible lines,
+ * so the copy is made from the text, one block per line (pages break
+ * between lines), without colours.
+ */
+export function codePrintCopy(text: string): HTMLElement {
+  const copy = window.document.createElement('div');
+  copy.className = 'pw-print-code';
+  copy.setAttribute('data-testid', 'editor');
+  for (const line of text.split('\n')) {
+    const block = window.document.createElement('div');
+    block.textContent = line === '' ? '\u00a0' : line;
+    copy.append(block);
+  }
+  return copy;
+}
+
 /** Prints the active document with `template`, without asking. */
 export async function printWithTemplate(asPdf: boolean, template: PrintTemplate): Promise<boolean> {
   const workspace = useWorkspace.getState();
@@ -379,10 +397,13 @@ export async function printWithTemplate(asPdf: boolean, template: PrintTemplate)
   }
   await workspace.flush(document.id);
   const panel = window.document.getElementById(panelElementId(document.id));
+  const code = getCodeSession(document.id);
   // The view not in use sits in a hidden host (session.ts).
-  const surface = [...(panel?.querySelectorAll<HTMLElement>('[data-testid="editor"]') ?? [])].find(
-    (element) => element.closest('[hidden]') === null,
-  );
+  const surface = code
+    ? codePrintCopy(code.text())
+    : [...(panel?.querySelectorAll<HTMLElement>('[data-testid="editor"]') ?? [])].find(
+        (element) => element.closest('[hidden]') === null,
+      );
   if (!surface) {
     return false;
   }
@@ -401,7 +422,7 @@ export async function printWithTemplate(asPdf: boolean, template: PrintTemplate)
   const title = window.document.createElement('p');
   title.className = 'pw-print-title';
   title.textContent = document.title;
-  const copy = surface.cloneNode(true) as HTMLElement;
+  const copy = code ? surface : (surface.cloneNode(true) as HTMLElement);
   stripScreenMarks(copy);
   // Shown PDF pages are drawn for print, references become links (ADR 0031).
   if (copy.querySelector('.pw-pdf-page') !== null) {

@@ -57,6 +57,40 @@ export type EditorView = 'rich' | 'source';
 /** What saving would write, or why it must ask first. */
 export type SaveRequest = { kind: 'text'; text: string } | { kind: 'blocked'; losses: Loss[] };
 
+/**
+ * What every writing surface of a tab offers the rest of the app: saving,
+ * drafts, the find bar, the session file and the focus. Rich and plain text
+ * are an `EditorSession` (Tiptap), code files a code session (CodeMirror,
+ * `code/codeSession.ts`, ADR 0044).
+ */
+export interface TextSession {
+  readonly kind: 'editor' | 'code';
+  readonly id: string;
+  /** The element the panel of the tab shows. */
+  readonly root: HTMLDivElement;
+  /** The text as it would be saved. */
+  text(): string;
+  saveRequest(): SaveRequest;
+  acceptLosses(losses: readonly Loss[]): void;
+  selection(): { anchor: number; head: number };
+  restoreSelection(anchor: number, head: number): void;
+  /** The selected text ('' if nothing is selected). */
+  selectedText(): string;
+  search(request: SearchRequest): void;
+  clearSearch(): void;
+  searchResults(): SearchResults;
+  findNext(): void;
+  findPrevious(): void;
+  replaceCurrent(): void;
+  replaceAll(): void;
+  /** Calls `listener` after each change of text, selection or results; returns the unsubscribe. */
+  subscribe(listener: () => void): () => void;
+  setEditable(editable: boolean): void;
+  focus(): void;
+  setLabel(label: string): void;
+  destroy(): void;
+}
+
 export interface SessionOptions {
   id: string;
   format: DocumentFormat;
@@ -118,7 +152,8 @@ export interface ViewSwitch {
 
 const SURFACE_CLASS = 'pw-surface';
 
-export class EditorSession {
+export class EditorSession implements TextSession {
+  readonly kind = 'editor';
   readonly id: string;
   readonly format: DocumentFormat;
   /** How the format is read and written (the document format registry). */
@@ -205,6 +240,20 @@ export class EditorSession {
   selection(): { anchor: number; head: number } {
     const { anchor, head } = this.editor.state.selection;
     return { anchor, head };
+  }
+
+  selectedText(): string {
+    const { from, to, empty } = this.editor.state.selection;
+    return empty ? '' : this.editor.state.doc.textBetween(from, to, '\n');
+  }
+
+  /** Follows the editor of the current view (the find bar subscribes again after a view switch). */
+  subscribe(listener: () => void): () => void {
+    const editor = this.editor;
+    editor.on('transaction', listener);
+    return () => {
+      editor.off('transaction', listener);
+    };
   }
 
   /** Puts the selection back where it was; positions beyond the end go to the end. */
@@ -665,21 +714,61 @@ export function checkBlock(block: JSONContent): Loss[] {
   return named.length > 0 ? named : [{ kind: 'changed', block: 0, excerpt: excerpt(block) }];
 }
 
-const sessions = new Map<string, EditorSession>();
+/** The writing surfaces of the open tabs: editor sessions and code sessions. */
+const sessions = new Map<string, TextSession>();
 
+/** The Tiptap session of a tab; `undefined` for code files and tabs without one. */
 export function getSession(id: string): EditorSession | undefined {
+  const session = sessions.get(id);
+  return session instanceof EditorSession ? session : undefined;
+}
+
+/** The writing surface of a tab, whatever its editor. */
+export function getTextSession(id: string): TextSession | undefined {
   return sessions.get(id);
 }
 
 /** The session of an open document, created on first use. */
 export function openSession(options: SessionOptions): EditorSession {
   const existing = sessions.get(options.id);
-  if (existing) {
+  if (existing instanceof EditorSession) {
     return existing;
   }
+  existing?.destroy();
   const session = new EditorSession(options);
   sessions.set(options.id, session);
   return session;
+}
+
+/** A tab whose writing surface was asked for the focus before it existed. */
+let focusRequest: string | null = null;
+
+/**
+ * Puts the focus into the writing surface of a tab. A code tab may still
+ * be loading CodeMirror: it takes the focus when it is ready.
+ */
+export function focusTextSession(id: string): void {
+  const session = sessions.get(id);
+  focusRequest = session ? null : id;
+  session?.focus();
+}
+
+/** Whether the focus was asked for while the surface of `id` was loading (asked once). */
+export function takeFocusRequest(id: string): boolean {
+  if (focusRequest !== id) {
+    return false;
+  }
+  focusRequest = null;
+  return true;
+}
+
+/** Registers the writing surface of a code file (`code/codeSession.ts`). */
+export function addTextSession(session: TextSession): void {
+  const existing = sessions.get(session.id);
+  if (existing && existing !== session) {
+    existing.destroy();
+  }
+  sessions.set(session.id, session);
 }
 
 export function closeSession(id: string): void {

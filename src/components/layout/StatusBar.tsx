@@ -3,10 +3,13 @@
  * "Speichert …" or "Fehler beim Speichern" (section 9). External files
  * show "Nicht gespeichert" while they have changes, their folder, and
  * their encoding and line endings, which can be changed here (ADR 0015).
+ * Code files add the cursor position (a click opens "Gehe zu Zeile"), the
+ * indentation and the language instead of words (ADR 0044).
  */
 import { CircleAlert, FileText, Keyboard, Languages, Library, Lock, TriangleAlert } from 'lucide-react';
 import { useLocale, useT } from '@/i18n';
 import type { DocumentView, SaveState } from '@/modules/documents/workspaceStore';
+import type { CodeStatus } from '@/modules/editor/code/codeSurface';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import type { LibraryInfo } from '@/types/generated/LibraryInfo';
 import type { LineEnding } from '@/types/generated/LineEnding';
@@ -49,6 +52,8 @@ interface StatusBarProps {
   statistics: { words: number; selectedWords: number | null; minutes: number | null } | null;
   /** Set while the active tab shows an external file. */
   external: ExternalStatus | null;
+  /** Set while the active tab shows a code file. */
+  code?: { language: string; status: CodeStatus | null; onGoToLine: () => void } | null;
   /** The main language of the active document; `off` when the check is off. */
   language?: { tag: string; off: boolean } | null;
   /** The LanguageTool add-on, when it is set up and on. */
@@ -74,6 +79,7 @@ export function StatusBar({
   conflicts,
   statistics,
   external,
+  code = null,
   language = null,
   languageTool = null,
   onLanguage,
@@ -85,8 +91,9 @@ export function StatusBar({
   const t = useT();
   const locale = useLocale((state) => state.locale);
   const number = new Intl.NumberFormat(locale);
-  const formatLabel =
-    format === 'md'
+  const formatLabel = code
+    ? code.language
+    : format === 'md'
       ? t(view === 'source' ? 'status.formatMarkdown' : 'status.formatMarkdownRich')
       : format === 'txt'
         ? t('status.formatText')
@@ -203,6 +210,30 @@ export function StatusBar({
               : ''}
           </button>
         ) : null}
+        {code?.status ? (
+          <>
+            <button
+              type="button"
+              className={BUTTON}
+              data-testid="status-code-position"
+              title={t('command.code.goToLine')}
+              onClick={code.onGoToLine}
+            >
+              {t('status.codePosition', {
+                line: number.format(code.status.line),
+                column: number.format(code.status.column),
+              })}
+              {code.status.selected > 0
+                ? ` ${t('status.codeSelected', { count: number.format(code.status.selected) })}`
+                : ''}
+            </button>
+            <span className={ITEM} data-testid="status-code-indentation">
+              {code.status.indentation.unit === 'tab'
+                ? t('status.indentTabs', { size: code.status.indentation.size })
+                : t('status.indentSpaces', { size: code.status.indentation.size })}
+            </span>
+          </>
+        ) : null}
         {external?.textFile ? (
           <>
             <select
@@ -239,7 +270,11 @@ export function StatusBar({
             </select>
           </>
         ) : null}
-        {formatLabel ? <span className={ITEM}>{formatLabel}</span> : null}
+        {formatLabel ? (
+          <span className={ITEM} data-testid={code ? 'status-code-language' : undefined}>
+            {formatLabel}
+          </span>
+        ) : null}
         {Math.abs(zoom - 1) > 1e-9 ? (
           <button
             type="button"
