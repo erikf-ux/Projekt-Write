@@ -3,6 +3,7 @@
 Stand: 22. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 - **Anlass:** Nach der Freigabe von Phase 21 hat der Auftraggeber „Windows-Start“ gewählt. Der Kaltstart mit der Referenzbibliothek dauerte unter Windows in CI-Lauf 145 3,17 s, Ziel sind höchstens 2 s (F-68). Plan in `docs/plan-phase-22.md`, Entscheidungen in ADR 0042.
+- **Nachbesserung vor der Freigabe:** Nach dem ersten Bericht (CI-Lauf 147) hat der Auftraggeber „Erst nachbessern“ gewählt: Die Versionsregeln laufen jetzt erst 5 s nach dem Öffnen statt neben den Listen des Starts. CI-Lauf 148 prüft das.
 - **Während der Phase gemeldet:** F-71 (Wischen bewegt die ganze Seite) und F-72 (Autokorrektur bei kurzen Wörtern wie `baum`). Beide behoben, F-72 mit ADR 0043.
 - **Arbeitsweise:** ohne parallele Agenten.
 - **Keine neue Abhängigkeit, keine Migration.**
@@ -23,7 +24,7 @@ Stand: 22. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 | Lesen nebeneinander (ADR 0042, 3)      | Der Zugriff auf die Bibliothek ist eine Lese-Schreib-Sperre. Die Listen des Starts lesen gleichzeitig, ändernde Befehle bleiben exklusiv.                                                                                                                                                                                                      |
 | Öffnen vor dem Fenster (ADR 0042, 6)   | Das Öffnen beginnt, bevor Rust das Fenster anlegt, und läuft parallel dazu. Eine neue Protokollzeile misst, wann das Fenster steht.                                                                                                                                                                                                            |
 | Kleinere Antworten (ADR 0042, 7 und 8) | `documents_list` und `media_list` kommen Feld für Feld statt als ein Objekt je Eintrag. `structure_state` nennt Subnetze und Tags je Element über ihre Stelle in den Listen derselben Antwort. Die Oberfläche baut daraus dieselben Objekte wie bisher.                                                                                        |
-| Aufräumen in zwei Teilen (ADR 0042, 9) | Der Papierkorb wird vor den Listen geleert, denn sie zeigen ihn. Die Aufbewahrungsregeln der Versionen laufen danach neben den Listen. Ändernde Befehle warten auf beides.                                                                                                                                                                     |
+| Aufräumen in zwei Teilen (ADR 0042, 9) | Der Papierkorb wird vor den Listen geleert, denn sie zeigen ihn. Die Aufbewahrungsregeln der Versionen laufen 5 s nach dem Öffnen unter der Lesesperre; ändernde Befehle warten so lange wie bei jeder Änderung. Zuerst liefen sie direkt neben den Listen (Nachbesserung, siehe unten).                                                       |
 | Listen früher abfragen (ADR 0042, 10)  | Die Oberfläche fragt die drei Listen ab, sobald Rust die Bibliothek als offen meldet, und nicht erst nach dem ersten Zeichnen der Werkbank. Die Werkbank übernimmt die Antworten einmal, nur für dieselbe Bibliothek und höchstens 10 s lang.                                                                                                  |
 | Ladeanzeige (ADR 0042, 4)              | Bis Oberflächenzustand und Stand der Bibliothek da sind, steht „Project Write wird gestartet“. Sonst blitzte kurz der Startbildschirm auf.                                                                                                                                                                                                     |
 | Zeitmarken (ADR 0042, 5)               | Neue Zeile „Start in detail“ im E2E-Test: Einrichtung, Fenster und Öffnen aus dem Protokoll der App, Laden von `index.html` und Skripten, Start des Skripts, Beginn und Ende der fünf Befehle des Starts.                                                                                                                                      |
@@ -59,7 +60,7 @@ Größe der Antworten beim Start, Referenzbibliothek (Debug-Build, Serialisieren
 | `structure_state` | 2,8 MB, 62–66 ms | 0,8 MB, 34–47 ms |
 | `media_list`      | 1,9 MB, 49 ms    | 1,0 MB, 22 ms    |
 
-Aufräumen beim Start, lokal: 76–89 ms, davon 9–15 ms für den Papierkorb vor den Listen; der Rest läuft neben ihnen.
+Aufräumen beim Start, lokal: 76–89 ms, davon 9–15 ms für den Papierkorb vor den Listen. Der Rest, die Versionsregeln, läuft seit der Nachbesserung 5 s nach dem Öffnen.
 
 Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselben Stands um bis zu 0,2 s. Gemessen: 1,48–1,55 s mit dem Stand von Lauf 146, 1,31–1,54 s nachher. Die einzelnen Schritte sind dort nicht sauber zu trennen; maßgeblich sind die CI-Zahlen unter Windows.
 
@@ -67,7 +68,7 @@ Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselb
 
 - `npm run check`: Typprüfung, ESLint, Prettier, 1 011 Vitest-Tests. Neu unter anderem: Spalten von Dokumenten und Medien hin und zurück, Stellen der Struktur, frühe Listen (einmal, nur dieselbe Bibliothek, höchstens 10 s), die Marke der Suche mit ihrem Suchtext (schlägt ohne die Korrektur fehl), Autokorrektur mit 3 Zeichen.
 - Rust: rustfmt, Clippy mit und ohne `--features e2e`, 708 Tests. Neu unter anderem:
-  - `requests_wait_for_the_library_that_opens_in_the_background`: Anfragen warten auf das Öffnen; ein abgelaufener Papierkorb-Eintrag ist schon weg, wenn die erste Anfrage die Bibliothek bekommt.
+  - `requests_wait_for_the_library_that_opens_in_the_background`: Anfragen warten auf das Öffnen; ein abgelaufener Papierkorb-Eintrag ist schon weg, wenn die erste Anfrage die Bibliothek bekommt. Alte Versionen sind dann noch da und verschwinden wenige Sekunden später. Laufen die Versionsregeln wieder vor der Freigabe, schlägt der Test fehl (geprüft).
   - `reads_of_the_library_run_side_by_side_and_changes_wait_for_them`.
   - `placements_name_subnets_and_tags_by_position_in_their_order`, `media_columns_keep_each_medium_at_the_same_index`.
   - `a_word_that_only_lacks_its_capital_is_corrected` und ein Korpustest: 691 kleingeschriebene Substantive werden korrigiert, kein Wort falsch.
@@ -110,9 +111,9 @@ Im Container (Debug, Linux) schwankt der Kaltstart zwischen zwei Läufen desselb
 
 Phase 22 ist fertig. Ich warte auf die Freigabe.
 
-Für Phase 23 liegen zwei Wünsche vor, die beide einer Regel des Masterprompts widersprechen. Ich frage deshalb vorher nach:
+Für Phase 23 hat der Auftraggeber am 22. Dezember 2026 entschieden. Beide Wünsche weichen von einer Regel des Masterprompts ab; je eine neue ADR hält die Ausnahme fest:
 
-- **KI-Agenten (Claude, ChatGPT, Gemini):** Der Masterprompt erlaubt Netzverbindungen nur für Updateprüfung und Zusatzpakete; Cloud-KI soll optional sein und je Aktion eine Zustimmung brauchen. Dazu kommen API-Schlüssel.
-- **Code schreiben wie in VS Code:** Eine zweite Editor-Bibliothek ist laut Masterprompt nur erlaubt, wenn der Leistungstest sonst scheitert.
+- **KI-Agenten (Claude, ChatGPT, Gemini): Opt-in mit eigenem API-Schlüssel.** Standardmäßig aus. Der Schlüssel liegt im Schlüsselbund des Systems. Jede Anfrage zeigt vorher, was gesendet wird, und braucht eine Bestätigung. Abweichung: Der Masterprompt erlaubt Netzverbindungen nur für Updateprüfung und Zusatzpakete; Cloud-KI sieht er für später vor, immer optional und mit Zustimmung je Aktion.
+- **Code schreiben wie in VS Code: CodeMirror 6** (MIT-Lizenz) für Code-Dateien. Abweichung: Eine zweite Editor-Bibliothek ist laut Masterprompt nur erlaubt, wenn der Leistungstest sonst scheitert. Code ausführen bleibt ausgeschlossen.
 
-Die Wege dafür stehen in `docs/status.md` unter „Nächster Schritt“. Keiner der beiden Wünsche ist umgesetzt.
+Keiner der beiden Wünsche ist umgesetzt; ich beginne damit erst nach der Freigabe von Phase 22.
