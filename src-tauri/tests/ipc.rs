@@ -3419,7 +3419,8 @@ fn media_text_commands_check_their_input_and_need_a_library() {
 
 /// ADR 0042: the app opens the library from the settings in the background;
 /// a request that comes meanwhile waits for it instead of seeing no library.
-/// The trash is cleaned up before the request gets the library.
+/// The trash is cleaned up before the request gets the library, the
+/// versions past the retention rules a few seconds later (decision 9).
 #[test]
 fn requests_wait_for_the_library_that_opens_in_the_background() {
     use project_write_lib::clock::{ManualClock, RandomIds, Timestamp};
@@ -3442,6 +3443,24 @@ fn requests_wait_for_the_library_that_opens_in_the_background() {
     .unwrap();
     let trashed = uuid::Uuid::parse_str(trashed["id"].as_str().unwrap()).unwrap();
     call(&first, "document_delete", json!({ "id": trashed })).unwrap();
+    // Four versions within a moment: 31 days later the newest stays and of
+    // the other three only the newest of each week, at most two.
+    let versioned = call(
+        &first,
+        "document_create",
+        json!({ "title": "Fassungen", "format": "md" }),
+    )
+    .unwrap();
+    let versioned = uuid::Uuid::parse_str(versioned["id"].as_str().unwrap()).unwrap();
+    for text in ["Eins\n", "Zwei\n", "Drei\n", "Vier\n"] {
+        call(
+            &first,
+            "document_save",
+            json!({ "id": versioned, "text": text }),
+        )
+        .unwrap();
+        call(&first, "document_version_close", json!({ "id": versioned })).unwrap();
+    }
     first.shut_down();
 
     // The next start as the app does it, 31 days later: everything but the
@@ -3461,7 +3480,8 @@ fn requests_wait_for_the_library_that_opens_in_the_background() {
         .unwrap(),
     );
     let opening = tauri::async_runtime::block_on(state.session.reserve_configured_opening())
-        .expect("the settings name the library");
+        .expect("the settings name the library")
+        .with_retention_delay(std::time::Duration::from_secs(2));
     let asking = Arc::clone(&state);
     let status = tauri::async_runtime::spawn(async move { asking.session.status().await });
     std::thread::sleep(std::time::Duration::from_millis(200));
@@ -3487,6 +3507,26 @@ fn requests_wait_for_the_library_that_opens_in_the_background() {
     assert!(
         !tauri::async_runtime::block_on(found).unwrap(),
         "the document past the 30 days of the trash is gone"
+    );
+
+    let versions = || {
+        tauri::async_runtime::block_on(state.session.read_documents(|documents| async move {
+            Ok(documents.history().list(versioned).await.unwrap().len())
+        }))
+        .unwrap()
+    };
+    assert_eq!(versions(), 4, "the retention waits until after the start");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while versions() == 4 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the retention of the versions ran a few seconds after the start"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(
+        versions() >= 2,
+        "the newest version stays, and one per week"
     );
     tauri::async_runtime::block_on(state.session.close());
 }

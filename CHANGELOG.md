@@ -11,7 +11,7 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 - Die Bibliothek öffnet beim Start im Hintergrund, schon während das Fenster entsteht. Die Oberfläche lädt dadurch sofort; Befehle, die die Bibliothek brauchen, warten auf sie, und bis dahin steht die Ladeanzeige (F-68, ADR 0042).
 - Die Listen beim Start (Dokumente, Struktur, Medien und beide Papierkörbe) lesen die Bibliothek gleichzeitig statt nacheinander. Ändernde Befehle bleiben exklusiv (ADR 0042).
 - Die Antworten beim Start sind kleiner: Dokument- und Medienliste kommen Feld für Feld (in der Referenzbibliothek 1,5 statt 2,7 MB und 1,0 statt 1,9 MB), die Struktur nennt Subnetze und Tags über ihre Stelle (0,8 statt 2,8 MB; ADR 0042).
-- Das Aufräumen beim Start leert den Papierkorb vor den Listen; die Aufbewahrungsregeln der Versionen laufen danach neben ihnen (ADR 0042).
+- Das Aufräumen beim Start leert den Papierkorb vor den Listen; die Aufbewahrungsregeln der Versionen laufen erst 5 s nach dem Öffnen (ADR 0042).
 - Die Oberfläche fragt die Listen des Starts ab, sobald die Bibliothek offen ist, und nicht erst nach dem ersten Zeichnen der Werkbank (ADR 0042).
 - Die E2E-Messung des Kaltstarts hat eine neue Zeile „Start in detail“: Einrichtung und Öffnen in Rust, Laden von `index.html` und Skripten, Start des Skripts und die Befehle des Starts.
 - Die Autokorrektur korrigiert jetzt auch Wörter, denen nur der große Anfangsbuchstabe fehlt, etwa `baum` zu `Baum` oder `uhr` zu `Uhr`, ab 3 Zeichen (F-72, ADR 0043).

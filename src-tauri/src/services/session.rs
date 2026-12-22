@@ -219,11 +219,28 @@ enum Slot {
     Moving,
 }
 
+/// How long after the opening at start the versions past the retention
+/// rules go (Phase 22, ADR 0042, decision 9): after the lists of the start.
+/// Beside them the retention shared the processor and took more than twice
+/// as long (CI run 147).
+pub const HISTORY_RETENTION_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The opening of the configured library, reserved at start (Phase 22,
 /// ADR 0042): while it is held, every request for the library waits.
 pub struct ReservedOpening {
     slot: tokio::sync::OwnedRwLockWriteGuard<Slot>,
     path: String,
+    retention_delay: std::time::Duration,
+}
+
+impl ReservedOpening {
+    /// Another wait before the retention of versions than
+    /// [`HISTORY_RETENTION_DELAY`] (tests).
+    #[must_use]
+    pub fn with_retention_delay(mut self, delay: std::time::Duration) -> Self {
+        self.retention_delay = delay;
+        self
+    }
 }
 
 struct Chosen {
@@ -304,7 +321,11 @@ impl LibrarySession {
     pub async fn reserve_configured_opening(&self) -> Option<ReservedOpening> {
         let path = self.configured_path()?;
         let slot = Arc::clone(&self.slot).write_owned().await;
-        Some(ReservedOpening { slot, path })
+        Some(ReservedOpening {
+            slot,
+            path,
+            retention_delay: HISTORY_RETENTION_DELAY,
+        })
     }
 
     /// Opens the reserved library; releases the waiting requests at the end.
@@ -312,9 +333,13 @@ impl LibrarySession {
     /// The housekeeping runs in two parts (Phase 22, ADR 0042): the trash
     /// before any request gets the library, since the lists of the start
     /// show it; the retention of versions, which no list of the start
-    /// shows, while reading requests already run. Changes wait for both.
+    /// shows, a few seconds later ([`HISTORY_RETENTION_DELAY`]).
     pub async fn open_reserved(&self, reserved: ReservedOpening) {
-        let ReservedOpening { mut slot, path } = reserved;
+        let ReservedOpening {
+            mut slot,
+            path,
+            retention_delay,
+        } = reserved;
         let result = Library::open(
             Path::new(&path),
             OpenOptions::default(),
@@ -326,6 +351,11 @@ impl LibrarySession {
             Ok((library, report)) => {
                 library.clean_up_trash().await;
                 self.start_automatic_backup(&library);
+                self.start_history_retention(&library, retention_delay);
+                log::info!(
+                    "library ready at start, trash cleaned up in {} ms",
+                    started.elapsed().as_millis()
+                );
                 Slot::Open {
                     notes: OpenNotes::from_report(&report),
                     library: Box::new(library),
@@ -338,20 +368,29 @@ impl LibrarySession {
                 }
             }
         };
-        let trash = started.elapsed();
-        // From here on reads may run side by side with the retention.
-        let slot = slot.downgrade();
-        if let Slot::Open { library, .. } = &*slot {
-            log::info!(
-                "library ready at start, trash cleaned up in {} ms",
-                trash.as_millis()
-            );
-            library.apply_history_retention().await;
-            log::info!(
-                "library housekeeping at start in {} ms",
-                started.elapsed().as_millis()
-            );
-        }
+    }
+
+    /// Applies the retention rules of the versions `delay` after the
+    /// opening at start, under the read lock: reads go on, changes wait, as
+    /// with any change. Nothing happens if another library is open by then;
+    /// if the app ends before, the next start does it (ADR 0042, decision 9).
+    fn start_history_retention(&self, library: &Library, delay: std::time::Duration) {
+        let slot = Arc::clone(&self.slot);
+        let id = library.manifest().id;
+        tokio::spawn(async move {
+            tokio::time::sleep(delay).await;
+            let slot = slot.read().await;
+            if let Slot::Open { library, .. } = &*slot
+                && library.manifest().id == id
+            {
+                let started = std::time::Instant::now();
+                library.apply_history_retention().await;
+                log::info!(
+                    "history retention after the start in {} ms",
+                    started.elapsed().as_millis()
+                );
+            }
+        });
     }
 
     /// Current state for the frontend.

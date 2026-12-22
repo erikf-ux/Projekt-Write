@@ -338,28 +338,48 @@ const IDLE_MEMORY_LIMIT_MB = 3 * IDLE_MEMORY_TARGET_MB;
 /** Idle: this long after the workbench took input, nothing touched in between. */
 export const IDLE_AFTER_START_MS = 10_000;
 
-/**
- * The step times of the last library opening and of the housekeeping after
- * it, from the app log (F-67, ADR 0040); `undefined` when the log has none.
- */
-export function openingStepsFromLog(): string | undefined {
+/** The last library opening in the app log and the log after it; `undefined` without one. */
+function lastOpeningInLog(): { steps: string; after: string } | undefined {
   let log: string;
   try {
     log = fs.readFileSync(path.join(appDirs, 'logs', 'project-write.log'), 'utf8');
   } catch {
     return undefined;
   }
-  const opened = [...log.matchAll(/library \S+ opened \([^)]*\) in (\d+ ms \([^)]*\))/g)].at(-1)?.[1];
-  if (opened === undefined) {
+  const opening = [...log.matchAll(/library \S+ opened \([^)]*\) in (\d+ ms \([^)]*\))/g)].at(-1);
+  const steps = opening?.[1];
+  if (opening === undefined || steps === undefined) {
     return undefined;
   }
-  const housekeeping = [...log.matchAll(/library housekeeping at start in (\d+) ms/g)].at(-1)?.[1];
-  // Of that, before the lists of the start could read (Phase 22).
-  const trash = [...log.matchAll(/library ready at start, trash cleaned up in (\d+) ms/g)].at(-1)?.[1];
-  if (housekeeping === undefined) {
-    return opened;
+  // Only what follows this opening, not the lines of an earlier start.
+  return { steps, after: log.slice(opening.index + opening[0].length) };
+}
+
+/**
+ * The step times of the last library opening and of the trash cleaned up
+ * before the lists of the start could read (Phase 22), from the app log
+ * (F-67, ADR 0040); `undefined` when the log has none.
+ */
+export function openingStepsFromLog(): string | undefined {
+  const opening = lastOpeningInLog();
+  if (opening === undefined) {
+    return undefined;
   }
-  return `${opened}; housekeeping ${housekeeping} ms${trash === undefined ? '' : ` (${trash} ms before the lists)`}`;
+  const trash = /library ready at start, trash cleaned up in (\d+) ms/.exec(opening.after)?.[1];
+  return trash === undefined
+    ? opening.steps
+    : `${opening.steps}; trash cleaned up in ${trash} ms before the lists`;
+}
+
+/**
+ * How long the retention of versions took that runs a few seconds after
+ * the last opening at start (ADR 0042, decision 9), in ms; `undefined`
+ * while it has not run.
+ */
+export function historyRetentionFromLog(): number | undefined {
+  const opening = lastOpeningInLog();
+  const ms = opening && /history retention after the start in (\d+) ms/.exec(opening.after)?.[1];
+  return ms === undefined ? undefined : Number(ms);
 }
 
 /**
@@ -389,6 +409,10 @@ export async function measureStartAndIdleMemory(label: string, options = { memor
     return performance.now() - (mark?.startTime ?? 0);
   });
   await browser.pause(Math.max(0, IDLE_AFTER_START_MS - elapsed));
+  const retention = historyRetentionFromLog();
+  if (retention !== undefined) {
+    measured(`History retention after the start (${process.platform}, ${label}): ${String(retention)} ms`);
+  }
   const memory = memorySummary(processTreeMemory(start.process.pid));
   measured(
     `Idle memory without LanguageTool (${process.platform}, ${label}, ${String(IDLE_AFTER_START_MS / 1000)} s after input was possible): ${memory.text} (target ≤ ${String(IDLE_MEMORY_TARGET_MB)} MB)`,
