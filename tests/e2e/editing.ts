@@ -24,13 +24,30 @@ export async function activeDocumentId(): Promise<string> {
   return (await $('[data-testid="tabs"] [role="tab"][aria-selected="true"]').getAttribute('data-tab')) ?? '';
 }
 
+/**
+ * The visible writing surface of the active tab. A new tab gets its editor
+ * a moment after the tab itself (CI run 155), so this waits for it.
+ */
 export async function activeEditor() {
-  for (const surface of await $$('[role="tabpanel"]:not([hidden]) [data-testid="editor"]').getElements()) {
-    if (await surface.isDisplayed()) {
-      return surface;
-    }
+  let found: WebdriverIO.Element | undefined;
+  await browser.waitUntil(
+    async () => {
+      for (const surface of await $$(
+        '[role="tabpanel"]:not([hidden]) [data-testid="editor"]',
+      ).getElements()) {
+        if (await surface.isDisplayed()) {
+          found = surface;
+          return true;
+        }
+      }
+      return false;
+    },
+    { timeout: 10_000, timeoutMsg: 'no visible writing surface' },
+  );
+  if (!found) {
+    throw new Error('no visible writing surface');
   }
-  throw new Error('no visible writing surface');
+  return found;
 }
 
 /** Types like the embedded WebDriver, without its legacy key codes (see editor.e2e.ts). */
