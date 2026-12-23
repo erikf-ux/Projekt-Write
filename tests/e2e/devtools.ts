@@ -230,17 +230,23 @@ function nativeStacks(): string {
     const parts = [
       `app ${pid}, main thread:\n${debuggerOutput(cdb, pid, symbols, '~0k 40; !runaway 3; qd')}`,
     ];
-    const renderers = execFileSync(
+    // Every WebView2 process as "pid type"; the renderers draw the page.
+    const processes = execFileSync(
       'powershell',
       [
         '-NoProfile',
         '-Command',
-        "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -like '*--type=renderer*' } | ForEach-Object { $_.ProcessId }",
+        "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' } | ForEach-Object { '{0} {1}' -f $_.ProcessId, ([regex]::Match([string]$_.CommandLine, '--type=([a-z-]+)').Groups[1].Value) }",
       ],
       { encoding: 'utf8', timeout: 60_000 },
     )
-      .split(/\s+/)
-      .filter((id) => /^\d+$/.test(id))
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => /^\d+/.test(line));
+    parts.push(`WebView2 processes: ${processes.join(', ') || 'none'}`);
+    const renderers = processes
+      .filter((line) => line.endsWith(' renderer'))
+      .map((line) => line.split(' ')[0] ?? '')
       .slice(0, 3);
     for (const renderer of renderers) {
       // Twice, 3 s apart: a loop moves, a wait stays.

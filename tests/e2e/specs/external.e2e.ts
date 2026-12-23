@@ -538,6 +538,27 @@ describe('External files (Phase 5)', () => {
     await $(tabSelector(path.basename(pickedFiles.codeShort))).waitForExist({ reverse: true });
   });
 
+  it('offers the words of the file at the top of a code file of 10,000 lines', async () => {
+    // F-78: the short file passed under Windows (CI run 157) and the large
+    // one hung at line 5001; this tells the size from the scrolled place.
+    const source = largeTypeScript();
+    fs.writeFileSync(pickedFiles.codeLargeTop, source, 'utf8');
+    await openCode(pickedFiles.codeLargeTop);
+    await browser.waitUntil(async () => (await statusText('status-code-language')) === 'TypeScript');
+    const id = (await $(tabSelector(path.basename(pickedFiles.codeLargeTop))).getAttribute('data-tab')) ?? '';
+    await browser.setTimeout({ script: 90_000 });
+    await measureTyping(id, 'rechne', 'code');
+    await browser.waitUntil(
+      async () => browser.execute(() => document.querySelectorAll('.cm-tooltip-autocomplete li').length > 0),
+      { timeoutMsg: 'no completion opened' },
+    );
+    await browser.keys('Escape');
+    await $('.cm-tooltip-autocomplete').waitForExist({ reverse: true });
+    await saveAndWait(pickedFiles.codeLargeTop, Buffer.from(`rechne${source}`, 'utf8'));
+    await closeActiveTab();
+    await $(tabSelector(path.basename(pickedFiles.codeLargeTop))).waitForExist({ reverse: true });
+  });
+
   it('keeps the typing latency within the target in a code file of 10,000 lines', async () => {
     const source = largeTypeScript();
     fs.writeFileSync(pickedFiles.codeLarge, source, 'utf8');

@@ -45,6 +45,7 @@ export const pickedFiles = {
   codePython: path.join(ownFiles, 'rechner.py'),
   codeNew: path.join(ownFiles, 'werkzeug.sh'),
   codeShort: path.join(ownFiles, 'kurz.ts'),
+  codeLargeTop: path.join(ownFiles, 'gross-oben.ts'),
   codeLarge: path.join(ownFiles, 'gross.ts'),
 };
 
