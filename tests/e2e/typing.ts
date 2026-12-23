@@ -38,12 +38,12 @@ export async function measureTyping(
 ): Promise<number[]> {
   // A page whose main thread never comes back (F-78, CI run 153) does not
   // even run the 5 s check above: then the stack is taken from outside.
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const watchdog = new Promise<'hung'>((resolve) => {
     timer = setTimeout(() => {
       resolve('hung');
     }, WATCHDOG_MS);
   });
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const measured = browser.execute(
     async (documentId: string, keys: string, kind: 'editor' | 'code') => {
       const panel = document.getElementById(`pw-panel-${documentId}`);
