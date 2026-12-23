@@ -8,6 +8,12 @@ import { pageStack } from './devtools';
 export const TYPING_TARGET_MS = 50;
 /** Far above the target: only a hang or a gross regression fails on CI. */
 export const TYPING_LIMIT_MS = 10 * TYPING_TARGET_MS;
+/**
+ * Longest a typing measurement may run: the longest one types for about
+ * 30 s, and the script time limits are higher, so the stack can be taken
+ * before WebdriverIO gives up.
+ */
+const WATCHDOG_MS = 75_000;
 
 export function percentile(values: number[], share: number): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -30,7 +36,15 @@ export async function measureTyping(
   text: string,
   surface: 'editor' | 'code' = 'editor',
 ): Promise<number[]> {
-  const result = await browser.execute(
+  // A page whose main thread never comes back (F-78, CI run 153) does not
+  // even run the 5 s check above: then the stack is taken from outside.
+  const watchdog = new Promise<'hung'>((resolve) => {
+    timer = setTimeout(() => {
+      resolve('hung');
+    }, WATCHDOG_MS);
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const measured = browser.execute(
     async (documentId: string, keys: string, kind: 'editor' | 'code') => {
       const panel = document.getElementById(`pw-panel-${documentId}`);
       const editor = [
@@ -131,6 +145,13 @@ export async function measureTyping(
     text,
     surface,
   );
+  const result = await Promise.race([measured, watchdog]);
+  clearTimeout(timer);
+  if (result === 'hung') {
+    throw new Error(
+      `the page did not answer for ${String(WATCHDOG_MS / 1000)} s while typing\nDevTools: ${await pageStack()}`,
+    );
+  }
   if (result.stalled !== null) {
     throw new Error(`${result.stalled}\nDevTools: ${await pageStack()}`);
   }

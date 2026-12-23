@@ -206,7 +206,15 @@ describe('Library documents (Phase 5 and 6)', () => {
     await browser.keys('End');
     expect(await explorerRow()).toEqual({ document: '', group: 'group:trash' });
     await browser.keys('ArrowRight');
-    await browser.keys('End');
+    // The group shows its documents once they are loaded; until then End
+    // stays on the group itself.
+    await browser.waitUntil(
+      async () => {
+        await browser.keys('End');
+        return (await explorerRow()).group === 'trash';
+      },
+      { timeoutMsg: 'the trash showed no document' },
+    );
     expect(await explorerRow()).toEqual({ document: linkSource, group: 'trash' });
     await browser.keys('Enter');
     const restore = $('[data-testid="context-menu"] [data-item="restore"]');
