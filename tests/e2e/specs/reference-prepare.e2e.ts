@@ -23,6 +23,12 @@ const REFERENCE_MEDIA = 5_000;
 /** `GENERATOR_VERSION` in src-tauri/examples/reference_library/generate.rs. */
 const REFERENCE_GENERATOR = 5;
 const library = path.join(referenceCache, `reference-library-${String(REFERENCE_DOCUMENTS)}`);
+/**
+ * The copy a run opens. The app writes into a library (the text of the
+ * PDFs it reads, new documents, versions), so the kept one stays as the
+ * generator left it and every run starts from a fresh copy.
+ */
+const working = `${library}-run`;
 
 /** Whether `library` holds a reference library of this size and seed (with media since Phase 8). */
 function usable(): boolean {
@@ -66,6 +72,8 @@ describe('Reference library for the Explorer (Phase 7)', () => {
       expect(output).toMatch(new RegExp(`documents: +${String(REFERENCE_DOCUMENTS)} `));
     }
     expect(usable()).toBe(true);
+    fs.rmSync(working, { recursive: true, force: true });
+    fs.cpSync(library, working, { recursive: true });
 
     // The app ends; its configuration then names the reference library.
     await browser.closeWindow().catch((error: unknown) => {
@@ -76,7 +84,7 @@ describe('Reference library for the Explorer (Phase 7)', () => {
     await waitUntilAppEnded();
     const file = path.join(appDirs, 'config', 'settings.json');
     const settings = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
-    settings['libraryPath'] = library;
+    settings['libraryPath'] = working;
     // The tabs belong to the other library.
     delete settings['session'];
     fs.writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
