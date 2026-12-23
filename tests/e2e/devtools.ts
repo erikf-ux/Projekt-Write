@@ -5,8 +5,11 @@
  * port. Used only to explain a hang in the CI log (F-78).
  */
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+
+import { root } from './sandbox';
 
 /** `E2E_DEVTOOLS_PORT` in src-tauri/src/lib.rs. */
 export const DEVTOOLS_PORT = 9229;
@@ -24,13 +27,21 @@ interface CallFrame {
 }
 
 /**
- * Pauses the page, returns its JavaScript stack and ends the script that
- * runs, so the page answers again. Without a running script it says so.
+ * What a hung page and the app are doing (F-78): the JavaScript stack if
+ * a script runs, else the page state and whether the app still answers
+ * the page; then the native stack of the app's main thread. Ends a
+ * running script, so the page answers again.
  */
-export async function pageStack(timeoutMs = 10_000): Promise<string> {
+export async function pageStack(): Promise<string> {
   if (process.platform !== 'win32') {
     return 'no DevTools port on this platform';
   }
+  const parts = [await javaScriptState()];
+  parts.push(`Native: ${nativeStacks()}`);
+  return parts.join('\n');
+}
+
+async function javaScriptState(): Promise<string> {
   const port = activePort() ?? DEVTOOLS_PORT;
   let targets: Target[];
   try {
@@ -44,48 +55,184 @@ export async function pageStack(timeoutMs = 10_000): Promise<string> {
     return `no page among ${String(targets.length)} DevTools targets`;
   }
   const socket = new WebSocket(page.webSocketDebuggerUrl);
-  let id = 0;
-  const send = (method: string, params: Record<string, unknown> = {}) => {
-    id += 1;
-    socket.send(JSON.stringify({ id, method, params }));
-  };
   try {
-    return await new Promise<string>((resolve) => {
-      const timer = setTimeout(() => {
-        resolve(`the page did not pause within ${String(timeoutMs)} ms (no JavaScript running?)`);
-      }, timeoutMs);
+    await new Promise<void>((resolve, reject) => {
       socket.addEventListener('open', () => {
-        send('Debugger.enable');
-        send('Debugger.pause');
-      });
-      socket.addEventListener('message', (event) => {
-        const message = JSON.parse(String(event.data)) as {
-          method?: string;
-          params?: { callFrames?: CallFrame[]; reason?: string };
-        };
-        if (message.method !== 'Debugger.paused') {
-          return;
-        }
-        clearTimeout(timer);
-        const frames = (message.params?.callFrames ?? []).slice(0, 30).map((frame) => {
-          const file = frame.url.split('/').pop() ?? frame.url;
-          return `  at ${frame.functionName || '(anonymous)'} (${file}:${String(frame.location.lineNumber + 1)}:${String(frame.location.columnNumber + 1)})`;
-        });
-        send('Runtime.terminateExecution');
-        send('Debugger.resume');
-        resolve(
-          frames.length > 0
-            ? `paused (${message.params?.reason ?? 'unknown'}):\n${frames.join('\n')}`
-            : 'paused without a JavaScript stack',
-        );
+        resolve();
       });
       socket.addEventListener('error', () => {
-        clearTimeout(timer);
-        resolve('the DevTools connection failed');
+        reject(new Error('the DevTools connection failed'));
       });
     });
+    const client = new Client(socket);
+    const lines: string[] = [];
+    void client.call('Debugger.enable');
+    const paused = client.event('Debugger.paused', 5_000);
+    void client.call('Debugger.pause');
+    const event = (await paused) as { callFrames?: CallFrame[]; reason?: string } | null;
+    if (event) {
+      const frames = (event.callFrames ?? []).slice(0, 30).map((frame) => {
+        const file = frame.url.split('/').pop() ?? frame.url;
+        return `  at ${frame.functionName || '(anonymous)'} (${file}:${String(frame.location.lineNumber + 1)}:${String(frame.location.columnNumber + 1)})`;
+      });
+      lines.push(`paused (${event.reason ?? 'unknown'}):`, ...frames);
+      void client.call('Runtime.terminateExecution');
+      await client.call('Debugger.resume', {}, 5_000);
+    } else {
+      lines.push('the page did not pause within 5 s: no JavaScript running');
+    }
+    lines.push(`page: ${await client.evaluate(PAGE_STATE)}`);
+    lines.push(`app: ${await client.evaluate(APP_PROBE)}`);
+    return lines.join('\n');
+  } catch (error) {
+    return String(error);
   } finally {
     socket.close();
+  }
+}
+
+/** What the page shows; evaluated through DevTools, not WebDriver. */
+const PAGE_STATE = `(() => {
+  const completion = document.querySelector('.cm-tooltip-autocomplete');
+  return JSON.stringify({
+    visibility: document.visibilityState,
+    focus: document.hasFocus(),
+    completion: completion ? completion.querySelectorAll('li').length : null,
+    active: document.activeElement ? document.activeElement.className : null,
+    lines: document.querySelectorAll('.cm-line').length,
+  });
+})()`;
+
+/**
+ * Whether the app still answers the page: on Windows the answers of
+ * commands and of WebDriver scripts pass its main thread.
+ */
+const APP_PROBE = `(async () => {
+  const start = performance.now();
+  const call = window.__TAURI_INTERNALS__.invoke('plugin:app|version').then(
+    () => 'answered',
+    (error) => 'refused (' + String(error) + ')',
+  );
+  const late = new Promise((resolve) => setTimeout(() => resolve('no answer'), 5000));
+  const outcome = await Promise.race([call, late]);
+  return outcome + ' after ' + Math.round(performance.now() - start) + ' ms';
+})()`;
+
+/** A small DevTools protocol client. */
+class Client {
+  private id = 0;
+  private readonly waiting = new Map<number, (result: unknown) => void>();
+  private readonly listeners = new Map<string, (params: unknown) => void>();
+
+  constructor(private readonly socket: WebSocket) {
+    socket.addEventListener('message', (event) => {
+      const message = JSON.parse(String(event.data)) as {
+        id?: number;
+        method?: string;
+        result?: unknown;
+        params?: unknown;
+      };
+      if (message.id !== undefined) {
+        this.waiting.get(message.id)?.(message.result ?? null);
+        this.waiting.delete(message.id);
+      } else if (message.method) {
+        this.listeners.get(message.method)?.(message.params ?? null);
+      }
+    });
+  }
+
+  call(method: string, params: Record<string, unknown> = {}, timeoutMs = 10_000): Promise<unknown> {
+    this.id += 1;
+    const id = this.id;
+    this.socket.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        resolve(null);
+      }, timeoutMs);
+      this.waiting.set(id, (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+    });
+  }
+
+  event(method: string, timeoutMs: number): Promise<unknown> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.listeners.delete(method);
+        resolve(null);
+      }, timeoutMs);
+      this.listeners.set(method, (params) => {
+        clearTimeout(timer);
+        this.listeners.delete(method);
+        resolve(params);
+      });
+    });
+  }
+
+  async evaluate(expression: string): Promise<string> {
+    const answer = (await this.call('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    })) as {
+      result?: { value?: unknown };
+      exceptionDetails?: { text?: string };
+    } | null;
+    if (!answer) {
+      return 'no answer from the page within 10 s';
+    }
+    if (answer.exceptionDetails) {
+      return `error: ${answer.exceptionDetails.text ?? 'unknown'}`;
+    }
+    return String(answer.result?.value);
+  }
+}
+
+/** The Windows debugger of the CI image (Windows SDK). */
+const CDB = [
+  'C:\\Program Files (x86)\\Windows Kits\\10\\Debuggers\\x64\\cdb.exe',
+  'C:\\Program Files\\Windows Kits\\10\\Debuggers\\x64\\cdb.exe',
+];
+
+/**
+ * The native stack of the app's main thread, read by cdb without stopping
+ * the app (-pv). Symbols come only from the folder of the debug build:
+ * no symbol server, no network. Without cdb, the states of its threads.
+ */
+function nativeStacks(): string {
+  try {
+    const list = execFileSync('tasklist', ['/FI', 'IMAGENAME eq project-write.exe', '/FO', 'CSV', '/NH'], {
+      encoding: 'utf8',
+    });
+    const pid = /"project-write\.exe","(\d+)"/.exec(list)?.[1];
+    if (!pid) {
+      return 'no project-write.exe running';
+    }
+    const cdb = CDB.find((file) => fs.existsSync(file));
+    if (cdb) {
+      const symbols = path.join(root, 'src-tauri', 'target', 'debug');
+      const output = execFileSync(cdb, ['-pv', '-p', pid, '-y', symbols, '-c', '~0k 60; !runaway 7; qd'], {
+        encoding: 'utf8',
+        timeout: 120_000,
+        env: { ...process.env, _NT_SYMBOL_PATH: symbols, _NT_ALT_SYMBOL_PATH: '' },
+      });
+      const start = output.indexOf('~0k');
+      return `cdb, main thread:\n${(start >= 0 ? output.slice(start) : output).slice(0, 12_000)}`;
+    }
+    const threads = execFileSync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-Command',
+        `foreach ($i in 1,2) { (Get-Process -Id ${pid}).Threads | Select-Object -First 8 Id,ThreadState,WaitReason,@{n='cpu';e={$_.TotalProcessorTime.TotalMilliseconds}} | Format-Table -AutoSize | Out-String; Start-Sleep -Seconds 2 }`,
+      ],
+      { encoding: 'utf8', timeout: 60_000 },
+    );
+    return `no cdb; threads of ${pid}, twice 2 s apart (first is the main thread):\n${threads}`;
+  } catch (error) {
+    return `failed: ${String(error).slice(0, 2_000)}`;
   }
 }
 
