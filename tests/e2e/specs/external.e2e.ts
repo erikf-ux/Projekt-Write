@@ -538,6 +538,38 @@ describe('External files (Phase 5)', () => {
     await $(tabSelector(path.basename(pickedFiles.codeShort))).waitForExist({ reverse: true });
   });
 
+  it('offers keywords and constants in a short code file', async () => {
+    // "con" brings keywords and constants of the language, whose marks
+    // CodeMirror draws with a fallback font; under Windows the page hung
+    // there (F-78). The marks are now letters of the code font.
+    const source = largeTypeScript().split('\n').slice(0, 25).join('\n') + '\n';
+    fs.writeFileSync(pickedFiles.codeKeywords, source, 'utf8');
+    await openCode(pickedFiles.codeKeywords);
+    await browser.waitUntil(async () => (await statusText('status-code-language')) === 'TypeScript');
+    const id = (await $(tabSelector(path.basename(pickedFiles.codeKeywords))).getAttribute('data-tab')) ?? '';
+    await browser.setTimeout({ script: 90_000 });
+    await measureTyping(id, 'con', 'code');
+    await browser.waitUntil(
+      async () =>
+        browser.execute(() =>
+          [...document.querySelectorAll('.cm-tooltip-autocomplete li')].some(
+            (item) => item.querySelector('.cm-completionIcon-keyword') !== null,
+          ),
+        ),
+      { timeoutMsg: 'no keyword offered' },
+    );
+    const mark = await browser.execute(() => {
+      const icon = document.querySelector('.cm-tooltip-autocomplete .cm-completionIcon-keyword');
+      return icon ? getComputedStyle(icon, '::after').content : '';
+    });
+    expect(mark).toBe('"kw"');
+    await browser.keys('Escape');
+    await $('.cm-tooltip-autocomplete').waitForExist({ reverse: true });
+    await saveAndWait(pickedFiles.codeKeywords, Buffer.from(`con${source}`, 'utf8'));
+    await closeActiveTab();
+    await $(tabSelector(path.basename(pickedFiles.codeKeywords))).waitForExist({ reverse: true });
+  });
+
   it('offers the words of the file at the top of a code file of 10,000 lines', async () => {
     // F-78: the short file passed under Windows (CI run 157) and the large
     // one hung at line 5001; this tells the size from the scrolled place.

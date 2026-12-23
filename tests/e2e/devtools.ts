@@ -198,10 +198,10 @@ const CDB = [
 
 /**
  * Native stacks read by cdb without stopping the processes (-pv): the
- * app's main thread with the symbols of the debug build, then the main
- * thread of each WebView2 renderer (Edge has no symbols here, so its
- * frames are module offsets; system calls still show whether it waits or
- * computes). Symbols come only from the build folder: no symbol server,
+ * app's main thread with the symbols of the debug build, then the
+ * WebView2 browser, GPU and renderer processes (Edge has no symbols here,
+ * so its frames are module offsets; system calls still show whether a
+ * thread waits or computes). Symbols come only from the build folder: no symbol server,
  * no network. Without cdb, the states of the app's threads.
  */
 function nativeStacks(): string {
@@ -244,25 +244,29 @@ function nativeStacks(): string {
       .map((line) => line.trim())
       .filter((line) => /^\d+/.test(line));
     parts.push(`WebView2 processes: ${processes.join(', ') || 'none'}`);
-    const renderers = processes
-      .filter((line) => line.endsWith(' renderer'))
-      .map((line) => line.split(' ')[0] ?? '')
-      .slice(0, 3);
-    for (const renderer of renderers) {
-      // Twice, 3 s apart: a loop moves, a wait stays.
-      for (const round of [1, 2]) {
-        parts.push(
-          `renderer ${renderer}, main thread (${String(round)}):\n${debuggerOutput(cdb, renderer, symbols, '~0k 25; !runaway 3; qd')}`,
-        );
-        if (round === 1) {
-          execFileSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 3'], {
-            timeout: 30_000,
-          });
-        }
+    // The browser process routes DevTools and input, the GPU process draws
+    // the frames, the renderer runs the page (CI run 158: its main thread
+    // waited idle for tasks). All threads of the first two, then CPU time
+    // again 3 s later: a loop moves, a wait stays.
+    const inspected = processes
+      .map((line) => {
+        const [pid = '', type = ''] = line.split(' ');
+        return { pid, type: type === '' ? 'browser' : type };
+      })
+      .filter(({ type }) => ['browser', 'gpu-process', 'renderer'].includes(type));
+    for (const round of [1, 2]) {
+      for (const { pid: child, type } of inspected) {
+        const commands =
+          round === 2
+            ? '!runaway 3; qd'
+            : type === 'renderer'
+              ? '~0k 25; !runaway 3; qd'
+              : '~*k 12; !runaway 3; qd';
+        parts.push(`${type} ${child} (${String(round)}):\n${debuggerOutput(cdb, child, symbols, commands)}`);
       }
-    }
-    if (renderers.length === 0) {
-      parts.push('no WebView2 renderer found');
+      if (round === 1) {
+        execFileSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 3'], { timeout: 30_000 });
+      }
     }
     return parts.join('\n');
   } catch (error) {
