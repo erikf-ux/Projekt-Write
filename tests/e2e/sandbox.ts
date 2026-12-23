@@ -44,6 +44,7 @@ export const pickedFiles = {
   /** Code files (Phase 23, ADR 0044): opened, created, measured. */
   codePython: path.join(ownFiles, 'rechner.py'),
   codeNew: path.join(ownFiles, 'werkzeug.sh'),
+  codeShort: path.join(ownFiles, 'kurz.ts'),
   codeLarge: path.join(ownFiles, 'gross.ts'),
 };
 

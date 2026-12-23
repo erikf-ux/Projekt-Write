@@ -516,6 +516,28 @@ describe('External files (Phase 5)', () => {
     await $(tabSelector(name)).waitForExist({ reverse: true });
   });
 
+  it('offers the words of the file while typing in a short code file', async () => {
+    // Under Windows the page hung in the large file once the completion
+    // opened (F-78); here the same completion opens in a short file.
+    const source = largeTypeScript().split('\n').slice(0, 25).join('\n') + '\n';
+    fs.writeFileSync(pickedFiles.codeShort, source, 'utf8');
+    await openCode(pickedFiles.codeShort);
+    await browser.waitUntil(async () => (await statusText('status-code-language')) === 'TypeScript');
+    const id = (await $(tabSelector(path.basename(pickedFiles.codeShort))).getAttribute('data-tab')) ?? '';
+    await browser.setTimeout({ script: 90_000 });
+    // At the start of line 1; "rechne0" to "rechne2" are words of the file.
+    await measureTyping(id, 'rechne', 'code');
+    await browser.waitUntil(
+      async () => browser.execute(() => document.querySelectorAll('.cm-tooltip-autocomplete li').length > 0),
+      { timeoutMsg: 'no completion opened' },
+    );
+    await browser.keys('Escape');
+    await $('.cm-tooltip-autocomplete').waitForExist({ reverse: true });
+    await saveAndWait(pickedFiles.codeShort, Buffer.from(`rechne${source}`, 'utf8'));
+    await closeActiveTab();
+    await $(tabSelector(path.basename(pickedFiles.codeShort))).waitForExist({ reverse: true });
+  });
+
   it('keeps the typing latency within the target in a code file of 10,000 lines', async () => {
     const source = largeTypeScript();
     fs.writeFileSync(pickedFiles.codeLarge, source, 'utf8');

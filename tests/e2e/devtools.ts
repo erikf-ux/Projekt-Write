@@ -197,9 +197,12 @@ const CDB = [
 ];
 
 /**
- * The native stack of the app's main thread, read by cdb without stopping
- * the app (-pv). Symbols come only from the folder of the debug build:
- * no symbol server, no network. Without cdb, the states of its threads.
+ * Native stacks read by cdb without stopping the processes (-pv): the
+ * app's main thread with the symbols of the debug build, then the main
+ * thread of each WebView2 renderer (Edge has no symbols here, so its
+ * frames are module offsets; system calls still show whether it waits or
+ * computes). Symbols come only from the build folder: no symbol server,
+ * no network. Without cdb, the states of the app's threads.
  */
 function nativeStacks(): string {
   try {
@@ -211,28 +214,70 @@ function nativeStacks(): string {
       return 'no project-write.exe running';
     }
     const cdb = CDB.find((file) => fs.existsSync(file));
-    if (cdb) {
-      const symbols = path.join(root, 'src-tauri', 'target', 'debug');
-      const output = execFileSync(cdb, ['-pv', '-p', pid, '-y', symbols, '-c', '~0k 60; !runaway 7; qd'], {
-        encoding: 'utf8',
-        timeout: 120_000,
-        env: { ...process.env, _NT_SYMBOL_PATH: symbols, _NT_ALT_SYMBOL_PATH: '' },
-      });
-      const start = output.indexOf('~0k');
-      return `cdb, main thread:\n${(start >= 0 ? output.slice(start) : output).slice(0, 12_000)}`;
+    if (!cdb) {
+      const threads = execFileSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-Command',
+          `foreach ($i in 1,2) { (Get-Process -Id ${pid}).Threads | Select-Object -First 8 Id,ThreadState,WaitReason,@{n='cpu';e={$_.TotalProcessorTime.TotalMilliseconds}} | Format-Table -AutoSize | Out-String; Start-Sleep -Seconds 2 }`,
+        ],
+        { encoding: 'utf8', timeout: 60_000 },
+      );
+      return `no cdb; threads of ${pid}, twice 2 s apart (first is the main thread):\n${threads}`;
     }
-    const threads = execFileSync(
+    const symbols = path.join(root, 'src-tauri', 'target', 'debug');
+    const parts = [
+      `app ${pid}, main thread:\n${debuggerOutput(cdb, pid, symbols, '~0k 40; !runaway 3; qd')}`,
+    ];
+    const renderers = execFileSync(
       'powershell',
       [
         '-NoProfile',
         '-Command',
-        `foreach ($i in 1,2) { (Get-Process -Id ${pid}).Threads | Select-Object -First 8 Id,ThreadState,WaitReason,@{n='cpu';e={$_.TotalProcessorTime.TotalMilliseconds}} | Format-Table -AutoSize | Out-String; Start-Sleep -Seconds 2 }`,
+        "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object { $_.CommandLine -like '*--type=renderer*' } | ForEach-Object { $_.ProcessId }",
       ],
       { encoding: 'utf8', timeout: 60_000 },
-    );
-    return `no cdb; threads of ${pid}, twice 2 s apart (first is the main thread):\n${threads}`;
+    )
+      .split(/\s+/)
+      .filter((id) => /^\d+$/.test(id))
+      .slice(0, 3);
+    for (const renderer of renderers) {
+      // Twice, 3 s apart: a loop moves, a wait stays.
+      for (const round of [1, 2]) {
+        parts.push(
+          `renderer ${renderer}, main thread (${String(round)}):\n${debuggerOutput(cdb, renderer, symbols, '~0k 25; !runaway 3; qd')}`,
+        );
+        if (round === 1) {
+          execFileSync('powershell', ['-NoProfile', '-Command', 'Start-Sleep -Seconds 3'], {
+            timeout: 30_000,
+          });
+        }
+      }
+    }
+    if (renderers.length === 0) {
+      parts.push('no WebView2 renderer found');
+    }
+    return parts.join('\n');
   } catch (error) {
     return `failed: ${String(error).slice(0, 2_000)}`;
+  }
+}
+
+/** What cdb prints for `commands`, from the first command up to its end. */
+function debuggerOutput(cdb: string, pid: string, symbols: string, commands: string): string {
+  try {
+    const output = execFileSync(cdb, ['-pv', '-p', pid, '-y', symbols, '-c', commands], {
+      encoding: 'utf8',
+      timeout: 120_000,
+      env: { ...process.env, _NT_SYMBOL_PATH: symbols, _NT_ALT_SYMBOL_PATH: '' },
+    });
+    const first = commands.split(';')[0] ?? commands;
+    const start = output.indexOf(first);
+    const end = output.indexOf('quit:');
+    return output.slice(start >= 0 ? start : 0, end > start ? end : undefined).slice(0, 8_000);
+  } catch (error) {
+    return `cdb failed: ${String(error).slice(0, 1_000)}`;
   }
 }
 
