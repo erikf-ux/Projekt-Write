@@ -92,7 +92,7 @@ function warn(message) {
 }
 
 /** Runs a program without a shell; arguments are never interpreted. */
-function run(command, args, { allowFailure = false, quiet = false, env, cwd } = {}) {
+function run(command, args, { allowFailure = false, quiet = false, env, cwd, live = false, timeoutMs } = {}) {
   if (!quiet) {
     console.log(`   $ ${[command, ...args].join(' ')}`);
   }
@@ -101,12 +101,22 @@ function run(command, args, { allowFailure = false, quiet = false, env, cwd } = 
     maxBuffer: 64 * 1024 * 1024,
     env: env ?? process.env,
     cwd,
+    // Live output shows where a long command stands (CI run 162: apt-get
+    // install hung for 29 minutes without a line).
+    stdio: live ? 'inherit' : 'pipe',
+    timeout: timeoutMs,
   });
+  if (result.error?.code === 'ETIMEDOUT') {
+    if (allowFailure) {
+      return result;
+    }
+    fail(`${command} did not end within ${String(Math.round(timeoutMs / 1000))} s`);
+  }
   if (result.error) {
     fail(`${command} could not be started: ${result.error.message}`);
   }
   if (result.status !== 0 && !allowFailure) {
-    fail(`${command} ended with ${result.status}\n${result.stdout}\n${result.stderr}`);
+    fail(`${command} ended with ${result.status}\n${result.stdout ?? ''}\n${result.stderr ?? ''}`);
   }
   return result;
 }
@@ -695,15 +705,28 @@ async function debTest(deb, { smoke }) {
   step('Silent installation (apt-get install)');
   // apt resolves the declared dependencies (webkit2gtk and the rest) from
   // the archive: on a fresh runner this proves the Depends field.
-  run('sudo', [
+  // A runner's apt can hang on a mirror or wait on the dpkg lock (CI run
+  // 162): each attempt has 10 minutes, the lock 5 of them, then one more.
+  const install = [
     'env',
     'DEBIAN_FRONTEND=noninteractive',
     'apt-get',
     'install',
     '-y',
     '--no-install-recommends',
+    '-o',
+    'DPkg::Lock::Timeout=300',
+    '-o',
+    'Acquire::Retries=3',
     path.resolve(deb),
-  ]);
+  ];
+  const first = run('sudo', install, { live: true, timeoutMs: 600_000, allowFailure: true });
+  if (first.status !== 0) {
+    console.log(
+      `   first attempt ended with ${String(first.status ?? first.signal ?? first.error?.code)}; once more`,
+    );
+    run('sudo', install, { live: true, timeoutMs: 600_000 });
+  }
   if (!debInstalled(pkg)) {
     fail(`${pkg} is not installed after apt-get install`);
   }
