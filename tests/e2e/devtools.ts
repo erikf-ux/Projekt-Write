@@ -92,6 +92,106 @@ async function javaScriptState(): Promise<string> {
   }
 }
 
+/** A running watch of the page's JavaScript heap; see `watchHeap`. */
+export interface HeapWatch {
+  /** Ends the watch: the largest heap seen, and the stack if it paused. */
+  stop(): Promise<string>;
+}
+
+/**
+ * Watches the JavaScript heap of the page through DevTools while a test
+ * types (F-78, CI run 160: WebView2's renderer died of a V8 out-of-memory
+ * error at line 5001). The heap is only reported between scripts, so a
+ * script that runs for 1 s without an answer, or a heap past
+ * `limitBytes`, makes it take the script's stack. Windows only; null
+ * elsewhere or without a page target.
+ */
+export async function watchHeap(limitBytes = 400_000_000): Promise<HeapWatch | null> {
+  if (process.platform !== 'win32') {
+    return null;
+  }
+  let socket: WebSocket;
+  try {
+    const response = await fetch(`http://127.0.0.1:${String(activePort() ?? DEVTOOLS_PORT)}/json/list`);
+    const page = ((await response.json()) as Target[]).find(
+      (target) => target.type === 'page' && target.webSocketDebuggerUrl,
+    );
+    if (!page?.webSocketDebuggerUrl) {
+      return null;
+    }
+    socket = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise<void>((resolve, reject) => {
+      socket.addEventListener('open', () => {
+        resolve();
+      });
+      socket.addEventListener('error', () => {
+        reject(new Error('the DevTools connection failed'));
+      });
+    });
+  } catch {
+    return null;
+  }
+  const client = new Client(socket);
+  await client.call('Debugger.enable');
+  // Written by the loop and by `stop`, so kept in one object.
+  const state: { largest: number; report: string | null; running: boolean } = {
+    largest: 0,
+    report: null,
+    running: true,
+  };
+  // Up to three stacks 300 ms apart, each time letting the script go on:
+  // a script that only runs long finishes; one that fills the heap shows
+  // where.
+  const pause = async (why: string) => {
+    const samples: string[] = [why];
+    for (const round of [1, 2, 3]) {
+      const paused = client.event('Debugger.paused', 3_000);
+      void client.call('Debugger.pause');
+      const event = (await paused) as { callFrames?: CallFrame[] } | null;
+      if (!event) {
+        samples.push(`stack ${String(round)}: the page did not pause within 3 s`);
+        break;
+      }
+      const frames = (event.callFrames ?? []).slice(0, 40).map((frame) => {
+        const file = frame.url.split('/').pop() ?? frame.url;
+        return `  at ${frame.functionName || '(anonymous)'} (${file}:${String(frame.location.lineNumber + 1)}:${String(frame.location.columnNumber + 1)})`;
+      });
+      samples.push(`stack ${String(round)}:`, ...frames);
+      await client.call('Debugger.resume', {}, 3_000);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    state.report = samples.join('\n');
+  };
+  const loop = (async () => {
+    while (state.running && state.report === null) {
+      const usage = (await client.call('Runtime.getHeapUsage', {}, 1_000)) as { usedSize?: number } | null;
+      // `stop` may have ended the watch while the call was out.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set by stop()
+      if (!state.running) {
+        break;
+      }
+      if (usage?.usedSize === undefined) {
+        await pause(`no heap answer within 1 s (largest ${String(Math.round(state.largest / 1e6))} MB)`);
+        break;
+      }
+      state.largest = Math.max(state.largest, usage.usedSize);
+      if (usage.usedSize > limitBytes) {
+        await pause(`heap at ${String(Math.round(usage.usedSize / 1e6))} MB`);
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  })();
+  return {
+    async stop() {
+      state.running = false;
+      await loop;
+      socket.close();
+      return `largest heap ${String(Math.round(state.largest / 1e6))} MB${state.report === null ? '' : `\n${state.report}`}`;
+    },
+  };
+}
+
 /** What the page shows; evaluated through DevTools, not WebDriver. */
 const PAGE_STATE = `(() => {
   const completion = document.querySelector('.cm-tooltip-autocomplete');

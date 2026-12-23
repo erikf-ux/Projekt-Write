@@ -3,7 +3,7 @@
  * performance test and the test with the reference library.
  */
 import { browser } from '@wdio/globals';
-import { pageStack } from './devtools';
+import { pageStack, watchHeap } from './devtools';
 
 export const TYPING_TARGET_MS = 50;
 /** Far above the target: only a hang or a gross regression fails on CI. */
@@ -39,6 +39,8 @@ export async function measureTyping(
   // A page whose main thread never comes back (F-78, CI run 153) does not
   // even run the 5 s check above: then the stack is taken from outside.
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // In code files the heap is watched too (F-78, CI run 160: out of memory).
+  const heap = surface === 'code' ? await watchHeap() : null;
   const watchdog = new Promise<'hung'>((resolve) => {
     timer = setTimeout(() => {
       resolve('hung');
@@ -145,15 +147,22 @@ export async function measureTyping(
     text,
     surface,
   );
-  const result = await Promise.race([measured, watchdog]);
+  const result = await Promise.race([measured, watchdog]).catch((error: unknown) => error as Error);
   clearTimeout(timer);
+  const watched = heap ? `\nHeap: ${await heap.stop()}` : '';
+  if (result instanceof Error) {
+    throw new Error(`${result.message}${watched}\nDevTools: ${await pageStack()}`);
+  }
   if (result === 'hung') {
     throw new Error(
-      `the page did not answer for ${String(WATCHDOG_MS / 1000)} s while typing\nDevTools: ${await pageStack()}`,
+      `the page did not answer for ${String(WATCHDOG_MS / 1000)} s while typing${watched}\nDevTools: ${await pageStack()}`,
     );
   }
   if (result.stalled !== null) {
-    throw new Error(`${result.stalled}\nDevTools: ${await pageStack()}`);
+    throw new Error(`${result.stalled}${watched}\nDevTools: ${await pageStack()}`);
+  }
+  if (watched !== '') {
+    console.log(`typing in a code file:${watched}`);
   }
   return result.latencies;
 }
