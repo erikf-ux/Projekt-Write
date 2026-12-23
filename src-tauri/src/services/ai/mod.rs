@@ -366,10 +366,10 @@ impl Origins {
 
     fn is_test_server(&self) -> bool {
         #[cfg(any(test, feature = "e2e"))]
-        if self.test_server.is_some() {
-            return true;
-        }
-        false
+        let redirected = self.test_server.is_some();
+        #[cfg(not(any(test, feature = "e2e")))]
+        let redirected = false;
+        redirected
     }
 }
 
