@@ -174,8 +174,11 @@ async function saveKey(key: string): Promise<void> {
   await $('[data-testid="ai-key"]').setValue(key);
   await $('[data-testid="ai-key-save"]').click();
   await expect(status).toHaveAttribute('data-saved', 'true');
-  // The field is empty again: the key is never shown.
-  expect(await $('[data-testid="ai-key"]').getValue()).toBe('');
+  // The field is empty again: the key is never shown. It empties once the
+  // save has returned, a render after the status, so wait for it.
+  await browser.waitUntil(async () => (await $('[data-testid="ai-key"]').getValue()) === '', {
+    timeoutMsg: 'the key field kept the key',
+  });
 }
 
 async function listedModels(): Promise<string[]> {
