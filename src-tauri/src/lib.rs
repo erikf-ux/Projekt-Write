@@ -189,7 +189,7 @@ pub fn run() {
             },
         )
         .invoke_handler(commands::handler())
-        .build(tauri::generate_context!())
+        .build(app_context())
         .expect("error while building Project Write");
 
     app.run(|handle, event| {
@@ -243,6 +243,31 @@ fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+/// The DevTools port of the WebView2 in end-to-end tests on Windows: the
+/// tests ask it for the JavaScript stack of a page that hangs (F-78). It
+/// listens on 127.0.0.1 only; release builds never have the `e2e` feature.
+#[cfg(feature = "e2e")]
+pub const E2E_DEVTOOLS_PORT: u16 = 9229;
+
+/// The configuration of tauri.conf.json, with the DevTools port in
+/// end-to-end builds on Windows.
+fn app_context() -> tauri::Context {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(feature = "e2e")]
+    if cfg!(windows) {
+        for window in &mut context.config_mut().app.windows {
+            let args = window.additional_browser_args.take().unwrap_or_default();
+            window.additional_browser_args = Some(
+                format!("{args} --remote-debugging-port={E2E_DEVTOOLS_PORT}")
+                    .trim()
+                    .to_owned(),
+            );
+        }
+    }
+    context
 }
 
 /// Configuration, log and documents folders of the system.

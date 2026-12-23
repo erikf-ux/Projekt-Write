@@ -21,7 +21,6 @@ import {
 } from './sandbox';
 import { measurementsFile } from './measurements';
 import { startAiServer, type AiServer } from './aiServer';
-import { DEVTOOLS_PORT } from './devtools';
 
 if (!fs.existsSync(application)) {
   throw new Error(`App binary not found at ${application}. Run "npm run build:e2e" first.`);
@@ -43,17 +42,6 @@ process.env['XDG_DATA_HOME'] = path.join(sandbox, 'data');
 process.env['XDG_CONFIG_HOME'] = path.join(sandbox, 'config');
 process.env['XDG_CACHE_HOME'] = path.join(sandbox, 'cache');
 process.env['WEBVIEW2_USER_DATA_FOLDER'] = path.join(sandbox, 'webview2');
-// Windows: a DevTools port on 127.0.0.1 shows the JavaScript stack when a
-// test finds the page hung (devtools.ts, F-78). The variable replaces the
-// arguments of tauri.conf.json, so they are passed along unchanged.
-if (process.platform === 'win32') {
-  const tauriConf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8')) as {
-    app: { windows: { additionalBrowserArgs?: string }[] };
-  };
-  const args = tauriConf.app.windows[0]?.additionalBrowserArgs ?? '';
-  process.env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] =
-    `${args} --remote-debugging-address=127.0.0.1 --remote-debugging-port=${String(DEVTOOLS_PORT)}`.trim();
-}
 // Temporary files too (the print command of the WebDriver writes its PDF
 // there first).
 for (const name of ['TMPDIR', 'TMP', 'TEMP']) {

@@ -1,11 +1,14 @@
 /**
  * What the page is doing when it hangs, through the DevTools protocol of
- * WebView2 (Windows only). The E2E runner opens the port on 127.0.0.1
- * (wdio.conf.ts); release builds have no such port. Used only to explain
- * a hang in the CI log (F-78).
+ * WebView2 (Windows only). End-to-end builds open the port on 127.0.0.1
+ * (`app_context` in src-tauri/src/lib.rs); release builds have no such
+ * port. Used only to explain a hang in the CI log (F-78).
  */
 
-/** The DevTools port of the app's WebView2 in the E2E tests. */
+import fs from 'node:fs';
+import path from 'node:path';
+
+/** `E2E_DEVTOOLS_PORT` in src-tauri/src/lib.rs. */
 export const DEVTOOLS_PORT = 9229;
 
 interface Target {
@@ -28,8 +31,14 @@ export async function pageStack(timeoutMs = 10_000): Promise<string> {
   if (process.platform !== 'win32') {
     return 'no DevTools port on this platform';
   }
-  const response = await fetch(`http://127.0.0.1:${String(DEVTOOLS_PORT)}/json/list`);
-  const targets = (await response.json()) as Target[];
+  const port = activePort() ?? DEVTOOLS_PORT;
+  let targets: Target[];
+  try {
+    const response = await fetch(`http://127.0.0.1:${String(port)}/json/list`);
+    targets = (await response.json()) as Target[];
+  } catch (error) {
+    return `no DevTools on port ${String(port)} (${String(error)}; DevToolsActivePort ${activePort() === null ? 'missing' : 'present'})`;
+  }
   const page = targets.find((target) => target.type === 'page' && target.webSocketDebuggerUrl);
   if (!page?.webSocketDebuggerUrl) {
     return `no page among ${String(targets.length)} DevTools targets`;
@@ -78,4 +87,22 @@ export async function pageStack(timeoutMs = 10_000): Promise<string> {
   } finally {
     socket.close();
   }
+}
+
+/**
+ * The port WebView2 wrote into DevToolsActivePort of its user data folder,
+ * or null without such a file.
+ */
+function activePort(): number | null {
+  const folder = process.env['WEBVIEW2_USER_DATA_FOLDER'];
+  if (!folder || !fs.existsSync(folder)) {
+    return null;
+  }
+  for (const entry of fs.readdirSync(folder, { withFileTypes: true, recursive: true })) {
+    if (entry.isFile() && entry.name === 'DevToolsActivePort') {
+      const port = Number(fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8').split('\n')[0]);
+      return Number.isInteger(port) && port > 0 ? port : null;
+    }
+  }
+  return null;
 }
