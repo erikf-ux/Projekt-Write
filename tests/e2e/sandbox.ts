@@ -47,6 +47,8 @@ export const pickedFiles = {
   codeShort: path.join(ownFiles, 'kurz.ts'),
   codeKeywords: path.join(ownFiles, 'schluesselwoerter.ts'),
   codeLargeTop: path.join(ownFiles, 'gross-oben.ts'),
+  codeLargeKeywords: path.join(ownFiles, 'gross-schluesselwoerter.ts'),
+  codeLargeMiddle: path.join(ownFiles, 'gross-mitte.ts'),
   codeLarge: path.join(ownFiles, 'gross.ts'),
 };
 

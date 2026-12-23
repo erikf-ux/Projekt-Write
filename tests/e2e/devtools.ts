@@ -38,6 +38,7 @@ export async function pageStack(): Promise<string> {
   }
   const parts = [await javaScriptState()];
   parts.push(`Native: ${nativeStacks()}`);
+  parts.push(`Crashes: ${crashEvidence()}`);
   return parts.join('\n');
 }
 
@@ -272,6 +273,52 @@ function nativeStacks(): string {
   } catch (error) {
     return `failed: ${String(error).slice(0, 2_000)}`;
   }
+}
+
+/**
+ * What WebView2 left in its user data folder: the crash dumps of Crashpad
+ * (CI run 159: no renderer was running any more) with the faulting stack,
+ * and the lines of its log (e2e builds turn logging on) that name a
+ * crash, a fatal check or a terminated renderer.
+ */
+function crashEvidence(): string {
+  const folder = process.env['WEBVIEW2_USER_DATA_FOLDER'];
+  if (!folder || !fs.existsSync(folder)) {
+    return 'no WebView2 user data folder';
+  }
+  const files = fs
+    .readdirSync(folder, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  const parts: string[] = [];
+  const dumps = files.filter((file) => file.endsWith('.dmp'));
+  parts.push(`${String(dumps.length)} crash dump(s)`);
+  const cdb = CDB.find((file) => fs.existsSync(file));
+  for (const dump of dumps.slice(-2)) {
+    if (!cdb) {
+      parts.push(`${dump} (no cdb)`);
+      continue;
+    }
+    try {
+      const output = execFileSync(cdb, ['-z', dump, '-c', '.lastevent; .ecxr; kn 30; q'], {
+        encoding: 'utf8',
+        timeout: 120_000,
+        env: { ...process.env, _NT_SYMBOL_PATH: '', _NT_ALT_SYMBOL_PATH: '' },
+      });
+      const start = output.indexOf('Last event');
+      parts.push(`${path.basename(dump)}:\n${output.slice(start >= 0 ? start : 0).slice(0, 6_000)}`);
+    } catch (error) {
+      parts.push(`cdb failed on ${dump}: ${String(error).slice(0, 1_000)}`);
+    }
+  }
+  for (const log of files.filter((file) => /debug\.log$/i.test(file))) {
+    const lines = fs
+      .readFileSync(log, 'utf8')
+      .split(/\r?\n/)
+      .filter((line) => /crash|fatal|check failed|terminat|renderer|gpu|killed|bad message/i.test(line));
+    parts.push(`${path.basename(log)} (${String(lines.length)} lines):\n${lines.slice(-60).join('\n')}`);
+  }
+  return parts.join('\n');
 }
 
 /** What cdb prints for `commands`, from the first command up to its end. */

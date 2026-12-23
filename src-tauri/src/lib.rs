@@ -248,6 +248,8 @@ fn focus_main_window<R: Runtime>(app: &AppHandle<R>) {
 /// The DevTools port of the WebView2 in end-to-end tests on Windows: the
 /// tests ask it for the JavaScript stack of a page that hangs (F-78). It
 /// listens on 127.0.0.1 only; release builds never have the `e2e` feature.
+/// WebView2 also writes its log into the test's user data folder, where the
+/// tests look for crashes.
 #[cfg(feature = "e2e")]
 pub const E2E_DEVTOOLS_PORT: u16 = 9229;
 
@@ -261,9 +263,11 @@ fn app_context() -> tauri::Context {
         for window in &mut context.config_mut().app.windows {
             let args = window.additional_browser_args.take().unwrap_or_default();
             window.additional_browser_args = Some(
-                format!("{args} --remote-debugging-port={E2E_DEVTOOLS_PORT}")
-                    .trim()
-                    .to_owned(),
+                format!(
+                    "{args} --remote-debugging-port={E2E_DEVTOOLS_PORT} --enable-logging --v=0"
+                )
+                .trim()
+                .to_owned(),
             );
         }
     }

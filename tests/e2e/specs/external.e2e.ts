@@ -591,6 +591,45 @@ describe('External files (Phase 5)', () => {
     await $(tabSelector(path.basename(pickedFiles.codeLargeTop))).waitForExist({ reverse: true });
   });
 
+  /**
+   * Types `typed` at the start of `line` of a fresh copy of the large file,
+   * waits for the completion and closes it, then checks what was saved.
+   */
+  async function completeInLargeFile(file: string, line: number, typed: string) {
+    const source = largeTypeScript();
+    fs.writeFileSync(file, source, 'utf8');
+    await openCode(file);
+    await browser.waitUntil(async () => (await statusText('status-code-language')) === 'TypeScript');
+    const id = (await $(tabSelector(path.basename(file))).getAttribute('data-tab')) ?? '';
+    if (line > 1) {
+      await goToLine(String(line));
+    }
+    await browser.setTimeout({ script: 90_000 });
+    await measureTyping(id, typed, 'code');
+    await browser.waitUntil(
+      async () => browser.execute(() => document.querySelectorAll('.cm-tooltip-autocomplete li').length > 0),
+      { timeoutMsg: 'no completion opened' },
+    );
+    await browser.keys('Escape');
+    await $('.cm-tooltip-autocomplete').waitForExist({ reverse: true });
+    const lines = source.split('\n');
+    lines[line - 1] = `${typed}${lines[line - 1] ?? ''}`;
+    await saveAndWait(file, Buffer.from(lines.join('\n'), 'utf8'));
+    await closeActiveTab();
+    await $(tabSelector(path.basename(file))).waitForExist({ reverse: true });
+  }
+
+  // F-78 (CI run 159): "con" worked in a short file, the measurement at
+  // line 5001 still hung and no renderer was left. These two tell the
+  // words offered from the place in the large file.
+  it('offers keywords at the top of a code file of 10,000 lines', async () => {
+    await completeInLargeFile(pickedFiles.codeLargeKeywords, 1, 'con');
+  });
+
+  it('offers the words of the file at line 5001 of a code file of 10,000 lines', async () => {
+    await completeInLargeFile(pickedFiles.codeLargeMiddle, 5001, 'rechne');
+  });
+
   it('keeps the typing latency within the target in a code file of 10,000 lines', async () => {
     const source = largeTypeScript();
     fs.writeFileSync(pickedFiles.codeLarge, source, 'utf8');
