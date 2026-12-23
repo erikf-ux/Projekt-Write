@@ -527,7 +527,8 @@ describe('External files (Phase 5)', () => {
     await goToLine('5001');
     // Numbers are formatted for the language of the interface.
     await browser.waitUntil(async () => (await statusText('status-code-position')) === 'Z. 5.001, Sp. 1');
-    await browser.setTimeout({ script: 180_000 });
+    // About 30 s of typing; the script ends before the test's 120 s.
+    await browser.setTimeout({ script: 90_000 });
     const latencies = await measureTyping(id, CODE_TYPED, 'code');
     expect(latencies).toHaveLength(CODE_TYPED.length);
     const lines = source.split('\n').length - 1;

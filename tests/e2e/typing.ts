@@ -47,12 +47,25 @@ export async function measureTyping(
           });
         });
       const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-      /** Resolves once the next frame has been drawn. */
-      const drawn = () =>
-        new Promise<void>((resolve) => {
+      /**
+       * Resolves once the next frame has been drawn. A page that draws no
+       * frame (a hidden window draws none) would keep this script, and
+       * with it every later WebDriver command, waiting: after 5 s it fails
+       * and says why.
+       */
+      const drawn = (typed: number) =>
+        new Promise<void>((resolve, reject) => {
+          const stalled = setTimeout(() => {
+            reject(
+              new Error(
+                `no frame drawn within 5 s after key ${String(typed)} (visibility ${document.visibilityState}, focus ${String(document.hasFocus())})`,
+              ),
+            );
+          }, 5_000);
           requestAnimationFrame(() => {
             const channel = new MessageChannel();
             channel.port1.onmessage = () => {
+              clearTimeout(stalled);
               resolve();
             };
             channel.port2.postMessage(null);
@@ -100,7 +113,7 @@ export async function measureTyping(
           document.execCommand(key === 'Enter' ? 'insertParagraph' : 'insertText', false, character);
         }
         active.dispatchEvent(new KeyboardEvent('keyup', options));
-        await drawn();
+        await drawn(latencies.length + 1);
         latencies.push(performance.now() - start);
         const pause = /[.!?;\n]/.test(character)
           ? 900 + next() * 300
