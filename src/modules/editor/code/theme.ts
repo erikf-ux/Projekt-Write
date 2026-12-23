@@ -19,34 +19,6 @@ const tint = (variable: string, percent: number) =>
 
 const activeLineEdge = tint('--pw-color-text-muted', 40);
 
-/**
- * The marks before each completion, in place of CodeMirror's 𝑥, 𝐶, 𝑡 and
- * 🔑: those lie outside the code fonts and need a fallback font. Under
- * Windows, WebView2 stopped drawing as soon as such a list opened (F-78);
- * Latin letters are in every font, on every system.
- */
-export const COMPLETION_ICONS: Readonly<Record<string, string>> = {
-  function: 'ƒ',
-  method: 'ƒ',
-  class: 'C',
-  interface: 'I',
-  variable: 'x',
-  constant: 'K',
-  type: 'T',
-  enum: 'E',
-  property: 'p',
-  keyword: 'kw',
-  namespace: 'N',
-  text: 'abc',
-};
-
-const completionIcons = Object.fromEntries(
-  Object.entries(COMPLETION_ICONS).map(([type, mark]) => [
-    `.cm-completionIcon-${type}:after`,
-    { content: `'${mark}'`, fontStyle: type === 'variable' ? 'italic' : 'normal' },
-  ]),
-);
-
 const editorTheme = EditorView.theme({
   '&': {
     height: '100%',
@@ -106,7 +78,6 @@ const editorTheme = EditorView.theme({
     backgroundColor: 'var(--pw-color-accent)',
     color: 'var(--pw-color-surface)',
   },
-  ...completionIcons,
   '.cm-completionDetail': { color: 'inherit', opacity: '0.85' },
   '.cm-completionMatchedText': { textDecoration: 'underline' },
   '.cm-panels': { backgroundColor: 'var(--pw-color-sidebar)', color: 'var(--pw-color-text)' },

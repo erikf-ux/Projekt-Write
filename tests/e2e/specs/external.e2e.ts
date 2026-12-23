@@ -539,9 +539,8 @@ describe('External files (Phase 5)', () => {
   });
 
   it('offers keywords and constants in a short code file', async () => {
-    // "con" brings keywords and constants of the language, whose marks
-    // CodeMirror draws with a fallback font; under Windows the page hung
-    // there (F-78). The marks are now letters of the code font.
+    // "con" brings keywords and constants of the language besides the
+    // words of the file (F-78 ruled out their marks as the cause).
     const source = largeTypeScript().split('\n').slice(0, 25).join('\n') + '\n';
     fs.writeFileSync(pickedFiles.codeKeywords, source, 'utf8');
     await openCode(pickedFiles.codeKeywords);
@@ -558,11 +557,6 @@ describe('External files (Phase 5)', () => {
         ),
       { timeoutMsg: 'no keyword offered' },
     );
-    const mark = await browser.execute(() => {
-      const icon = document.querySelector('.cm-tooltip-autocomplete .cm-completionIcon-keyword');
-      return icon ? getComputedStyle(icon, '::after').content : '';
-    });
-    expect(mark).toBe('"kw"');
     await browser.keys('Escape');
     await $('.cm-tooltip-autocomplete').waitForExist({ reverse: true });
     await saveAndWait(pickedFiles.codeKeywords, Buffer.from(`con${source}`, 'utf8'));
@@ -619,9 +613,8 @@ describe('External files (Phase 5)', () => {
     await $(tabSelector(path.basename(file))).waitForExist({ reverse: true });
   }
 
-  // F-78 (CI run 159): "con" worked in a short file, the measurement at
-  // line 5001 still hung and no renderer was left. These two tell the
-  // words offered from the place in the large file.
+  // F-78: CodeMirror view 6.44.4 looped without end once the completion
+  // opened at line 5001 under Windows (CI runs 151 to 161); line 1 worked.
   it('offers keywords at the top of a code file of 10,000 lines', async () => {
     await completeInLargeFile(pickedFiles.codeLargeKeywords, 1, 'con');
   });
