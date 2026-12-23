@@ -48,6 +48,20 @@ function usable(): boolean {
   }
 }
 
+/** Waits until every file under `folder` is on the disk. */
+function flushToDisk(folder: string): void {
+  for (const entry of fs.readdirSync(folder, { withFileTypes: true, recursive: true })) {
+    if (entry.isFile()) {
+      const fd = fs.openSync(path.join(entry.parentPath, entry.name), 'r+');
+      try {
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+  }
+}
+
 describe('Reference library for the Explorer (Phase 7)', () => {
   before(async () => {
     await pinMainWindow();
@@ -74,6 +88,9 @@ describe('Reference library for the Explorer (Phase 7)', () => {
     expect(usable()).toBe(true);
     fs.rmSync(working, { recursive: true, force: true });
     fs.cpSync(library, working, { recursive: true });
+    // Written to the disk before the app starts: otherwise the system writes
+    // the copy back while the cold start is measured (CI run 154, 3 s more).
+    flushToDisk(working);
 
     // The app ends; its configuration then names the reference library.
     await browser.closeWindow().catch((error: unknown) => {
