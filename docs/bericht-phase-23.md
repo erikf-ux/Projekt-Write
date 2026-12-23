@@ -154,9 +154,11 @@ Größe des Release-Builds: Mit `keyring`, `reqwest` und `rustls` kommen unter L
     - Speichern mit Kodierung und Zeilenenden;
     - eine neue Shell-Datei;
     - die Tippmessung.
-- **Zwei Fehlschläge lokal, beide behoben bzw. erklärt:**
+- **Fehlschläge lokal, alle behoben bzw. erklärt:**
   - **Barrierefreiheit:** Der Test erwartete eine feste Liste der Einstellungsbereiche, und der neue Bereich „KI-Assistent“ fehlte darin. Der Test ist angepasst.
   - **Referenzbibliothek:** In einem Lauf dauerte der Kaltstart 26,9 s; allein die Prüfung beim Öffnen brauchte 25,8 s. Der Container war kurz vorher neu gestartet, und die große Datenbank kam vom kalten Datenträger. Im nächsten Lauf mit demselben Code: 1,60 s, Prüfung 0,30 s.
+  - **Tippen während PDFs gelesen werden:** Der Test fand keine ungelesenen PDFs mehr. Die Referenzbibliothek liegt lokal zwischen den Läufen im Cache, und die App speichert die gelesenen Texte in ihr; nach etwa 15 Läufen waren alle 1 020 PDFs gelesen. Jeder Lauf öffnet jetzt eine frische Kopie. Damit das Zurückschreiben der Kopie nicht in die Startmessung fällt, wird sie vorher auf den Datenträger geschrieben (in CI-Lauf 154 kostete das sonst 3,1 s beim Öffnen der Datenbank).
+  - **Ein eigener Fehler im Wächter der Tippmessung** (Variable vor ihrer Anlage benutzt) ließ in einem Lauf jede Tippmessung scheitern; behoben, bevor er in CI kam.
 - **CI:** CI_TESTS
 
 ## Was konnte nicht getestet werden und warum?
@@ -169,7 +171,10 @@ Größe des Release-Builds: Mit `keyring`, `reqwest` und `rustls` kommen unter L
 
 ## Offene Fehler
 
-Keine neuen Fehler aus dieser Phase.
+- **F-76 (behoben):** Clippy 1.100 meldete in CI-Lauf 150 `needless_bool` in der Prüfung auf den Testserver der KI (nur mit `--features e2e`). Lokal lief noch Rust 1.97; lokal ist jetzt wie in CI 1.100.1 installiert.
+- **F-77 (behoben):** `ai.e2e.ts` las das Schlüsselfeld, bevor es nach dem Speichern geleert war (CI-Lauf 151, Linux). Der Test wartet jetzt darauf.
+- **Papierkorb-Test (behoben):** `documents.e2e.ts` drückte `Ende`, bevor die aufgeklappte Gruppe ihre Zeilen hatte (CI-Lauf 153, Linux).
+- **F-78 (offen, siehe unten):** Unter Windows hängt die Seite beim Tippen in der Code-Datei mit 10 000 Zeilen.
 
 Offene Punkte zur Sicherheit, in `docs/sicherheit.md` als Lücken 8 bis 10 festgehalten:
 
