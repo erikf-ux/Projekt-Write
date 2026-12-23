@@ -3,6 +3,7 @@
  * performance test and the test with the reference library.
  */
 import { browser } from '@wdio/globals';
+import { pageStack } from './devtools';
 
 export const TYPING_TARGET_MS = 50;
 /** Far above the target: only a hang or a gross regression fails on CI. */
@@ -29,7 +30,7 @@ export async function measureTyping(
   text: string,
   surface: 'editor' | 'code' = 'editor',
 ): Promise<number[]> {
-  return browser.execute(
+  const result = await browser.execute(
     async (documentId: string, keys: string, kind: 'editor' | 'code') => {
       const panel = document.getElementById(`pw-panel-${documentId}`);
       const editor = [
@@ -48,25 +49,24 @@ export async function measureTyping(
         });
       const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
       /**
-       * Resolves once the next frame has been drawn. A page that draws no
-       * frame (a hidden window draws none) would keep this script, and
-       * with it every later WebDriver command, waiting: after 5 s it fails
-       * and says why.
+       * Resolves once the next frame has been drawn, or after 5 s without
+       * a frame with what the page looks like then (a hidden window draws
+       * none, F-78). The script returns instead of throwing: WebdriverIO
+       * would repeat a failed script.
        */
       const drawn = (typed: number) =>
-        new Promise<void>((resolve, reject) => {
+        new Promise<string | null>((resolve) => {
           const stalled = setTimeout(() => {
-            reject(
-              new Error(
-                `no frame drawn within 5 s after key ${String(typed)} (visibility ${document.visibilityState}, focus ${String(document.hasFocus())})`,
-              ),
+            const completion = document.querySelector('.cm-tooltip-autocomplete');
+            resolve(
+              `no frame drawn within 5 s after key ${String(typed)} (visibility ${document.visibilityState}, focus ${String(document.hasFocus())}, completion ${completion ? `open with ${String(completion.querySelectorAll('li').length)} entries` : 'closed'}, active ${document.activeElement?.className ?? 'none'})`,
             );
           }, 5_000);
           requestAnimationFrame(() => {
             const channel = new MessageChannel();
             channel.port1.onmessage = () => {
               clearTimeout(stalled);
-              resolve();
+              resolve(null);
             };
             channel.port2.postMessage(null);
           });
@@ -113,7 +113,10 @@ export async function measureTyping(
           document.execCommand(key === 'Enter' ? 'insertParagraph' : 'insertText', false, character);
         }
         active.dispatchEvent(new KeyboardEvent('keyup', options));
-        await drawn(latencies.length + 1);
+        const stalled = await drawn(latencies.length + 1);
+        if (stalled !== null) {
+          return { latencies, stalled };
+        }
         latencies.push(performance.now() - start);
         const pause = /[.!?;\n]/.test(character)
           ? 900 + next() * 300
@@ -122,10 +125,14 @@ export async function measureTyping(
             : 70 + next() * 70;
         await sleep(Math.max(0, pause - (performance.now() - start)));
       }
-      return latencies;
+      return { latencies, stalled: null };
     },
     id,
     text,
     surface,
   );
+  if (result.stalled !== null) {
+    throw new Error(`${result.stalled}\nDevTools: ${await pageStack()}`);
+  }
+  return result.latencies;
 }
