@@ -24,7 +24,7 @@ Stand: 23. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 - **Netzwerktest:** bleibt streng. Ohne den Assistenten baut die App keine Verbindung auf. Den Assistenten prüft der E2E-Test gegen einen Ersatz der drei Anbieter auf `127.0.0.1`.
 - **Echte Anbieter:** Verbindungen zu Anthropic, OpenAI und Google habe ich nicht getestet; dafür gibt es jetzt den Handtest 6.
 - **F-78 gefunden und behoben:** Unter Windows hing die Seite beim Tippen in Zeile 5001 der großen Code-Datei. Ursache war eine Endlosschleife in `@codemirror/view` 6.44.4, das am 22. Dezember erschien; sie füllte den Speicher, bis der Renderer von WebView2 abstürzte. Die App nutzt jetzt 6.44.3. Die Suche brauchte zwölf CI-Läufe (151 bis 162), siehe „Offene Fehler“.
-- **CI:** In Lauf 162 sind Prüfungen und E2E unter Linux und Windows grün, unter Windows zweimal 25 von 25 Specs, ohne Verbindung nach außen. Nur die Linux-Installation brach ab, weil `apt-get` auf dem Runner hing. Lauf 163 mit dem robusteren Installer-Skript: CI_163.
+- **CI:** In Lauf 162 sind Prüfungen und E2E unter Linux und Windows grün, unter Windows zweimal 25 von 25 Specs, ohne Verbindung nach außen. Nur die Linux-Installation brach ab, weil `apt-get` auf dem Runner hing. Lauf 163 mit dem robusteren Installer-Skript ist vollständig grün, die Linux-Installation eingeschlossen.
 
 ## Was wurde implementiert?
 
@@ -115,7 +115,7 @@ CI-Lauf 162 (Debug-Build, GitHub-Runner):
 | Arbeitsspeicher im Leerlauf, Referenzbibliothek (PSS) | 593 MB           | –                                       | –            |
 | Netzwerk                                              | keine Verbindung | keine Verbindung, kein DNS (Stichprobe) | keine        |
 
-Windows führt die Suite zweimal aus (der zweite Lauf mit der Netzwerk-Stichprobe), daher zwei Werte. Der Kaltstart mit der kleinen Bibliothek brauchte im ersten Windows-Lauf 2,98 s; davon entfielen 2,57 s auf das Laden der Seite. Es ist der erste Start nach dem Build, im zweiten Lauf waren es 0,94 s. Die Referenzbibliothek liegt mit 1,92 s (Linux) und 1,99 s (Windows) knapp unter dem Ziel; lokal 1,0 bis 1,5 s.
+Windows führt die Suite zweimal aus (der zweite Lauf mit der Netzwerk-Stichprobe), daher zwei Werte. Der Kaltstart mit der kleinen Bibliothek brauchte im ersten Windows-Lauf 2,98 s; davon entfielen 2,57 s auf das Laden der Seite, im zweiten Lauf waren es 0,94 s. Das ist der schon in Phase 22 beschriebene erste Start von WebView2 auf dem frischen CI-Rechner (Läufe 151 bis 161: 2,5–3,7 s). In Lauf 163 dauerte dieser erste Start 7,86 s, davon 7,44 s bis die Seite lud; der zweite Durchlauf brauchte 0,89 s. Der Code der App läuft in dieser Zeit noch nicht. Die Referenzbibliothek liegt mit 1,92 s (Linux) und 1,99 s (Windows) knapp unter dem Ziel; lokal 1,0 bis 1,5 s.
 
 Lokal (Container, Debug-Build, Linux, letzter vollständiger Lauf):
 
@@ -182,7 +182,7 @@ Größe des Release-Builds: Mit `keyring`, `reqwest` und `rustls` kommen unter L
   - Linux: 1 070 Vitest-Tests, 766 Rust-Tests, 25 von 25 Specs, Netzwerkaufzeichnung ohne Verbindung.
   - Windows: dieselben Tests, 25 von 25 Specs in beiden Durchläufen; in 461 Stichproben keine Verbindung nach außen und keine DNS-Anfrage.
   - Installer unter Windows (NSIS, MSI) installiert, geprüft und entfernt; unter Linux hing `apt-get install` (siehe „Offene Fehler“).
-  - Lauf 163: CI_163.
+  - **CI-Lauf 163:** alle Jobs grün. Linux 25 von 25 Specs, Windows zweimal 25 von 25, keine Verbindung nach außen. Das .deb-Paket wurde im ersten Versuch installiert, geprüft und entfernt.
 
 ## Was konnte nicht getestet werden und warum?
 
@@ -257,7 +257,7 @@ Offene Punkte zur Sicherheit, in `docs/sicherheit.md` als Lücken 8 bis 10 festg
 | 160  | grün                                                    | F-78: V8-Speicherüberlauf (Absturzbericht)  |
 | 161  | grün                                                    | F-78: Stack in `isAtDocEnd`; 23/25          |
 | 162  | grün; Installation des .deb hing (Runner)               | grün, 25/25 zweimal, keine Verbindung       |
-| 163  | CI_163_LINUX                                            | CI_163_WINDOWS                              |
+| 163  | grün, Installation des .deb in Ordnung                  | grün, 25/25 zweimal, keine Verbindung       |
 
 ## Nächster Schritt
 
