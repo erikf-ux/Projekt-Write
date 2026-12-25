@@ -135,7 +135,7 @@ de-DE	Die Hoffnung stirbt zuletzt … oder doch nicht?
 de-DE	Er zögerte … dann ging er.
 de-DE	Ich weiß nicht ... vielleicht morgen.
 de-DE	Was?! Das glaube ich nicht!
-de-DE	Warum? weil ich es sage.
+de-DE	Warum? Weil ich es sage.
 de-DE	Die Schülerinnen lasen Texte von Kafka, Brecht und Böll.
 de-DE	Kinder- und Jugendbücher stehen im ersten Stock.
 de-DE	Die Vor- und Nachteile liegen auf der Hand.

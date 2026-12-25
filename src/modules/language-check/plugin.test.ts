@@ -2,8 +2,10 @@ import { Editor, type JSONContent } from '@tiptap/core';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { markdownExtensions } from '@/modules/editor/schema/extensions';
+import { useLocale } from '@/i18n';
 import { useUi } from '@/modules/settings/uiStore';
 import type { UiState } from '@/types/generated/UiState';
+import { checkMenuItems } from './checkMenu';
 import { MASK, blockText, wordBefore } from './extract';
 import { DEFAULT_CHECK_SETTINGS, useLanguage } from './languageStore';
 import {
@@ -18,16 +20,18 @@ import {
 const DOC = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
 interface Calls {
-  checked: { text: string; language?: string }[];
+  checked: { text: string; language?: string; start?: string }[];
   /** `dot` only where a full stop follows. */
   autocorrect: { word: string; span: string; dot?: true }[];
+  /** The text that shows the language of a word, by the word. */
+  shown: Record<string, unknown>;
   rejected: { word: string; correction: string }[];
 }
 
 let calls: Calls;
 let corrections: Record<string, string>;
 
-/** A tiny stand-in for the Rust check: flags `Fesnter` and double spaces. */
+/** A tiny stand-in for the Rust check: flags `Fesnter`, `Die die` and double spaces. */
 function check(text: string) {
   const findings = [];
   for (const match of text.matchAll(/Fesnter|Worterbuch/g)) {
@@ -36,6 +40,16 @@ function check(text: string) {
       end: match.index + match[0].length,
       kind: 'spelling',
       rule: 'spelling',
+      message: null,
+      replacements: [],
+    });
+  }
+  if (text.startsWith('Die die ')) {
+    findings.push({
+      start: 'Die'.length,
+      end: 'Die die'.length,
+      kind: 'grammar',
+      rule: 'doubleWordHint',
       message: null,
       replacements: [],
     });
@@ -101,7 +115,7 @@ function underlined(target: Editor): string[] {
 beforeEach(() => {
   vi.useFakeTimers();
   clearCheckCache();
-  calls = { checked: [], autocorrect: [], rejected: [] };
+  calls = { checked: [], autocorrect: [], shown: {}, rejected: [] };
   corrections = { Fesnter: 'Fenster' };
   useLanguage.setState({ profiles: {}, ignored: new Set(), epoch: 0 });
   settings(false);
@@ -119,6 +133,7 @@ beforeEach(() => {
         const word = String(request['word']);
         const dot = request['dot'] === true ? { dot: true as const } : {};
         calls.autocorrect.push({ word, span: String(request['span']), ...dot });
+        calls.shown[word] = request['text'];
         const taken = calls.rejected.some((r) => r.word === word);
         const correction = taken ? null : (corrections[word] ?? null);
         return { correction, blockedBy: correction ? null : 3 };
@@ -192,6 +207,21 @@ describe('language check in the editor', () => {
     target.destroy();
   });
 
+  it('explains a repetition that can be right and offers nothing to remove', async () => {
+    const target = editor('<p>Die die Kinder betreuende Frau kommt.</p>');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(underlined(target)).toEqual([' die']);
+    const labels = () =>
+      checkMenuItems(target.view, 6, DOC, () => undefined)?.map((item) =>
+        'label' in item ? item.label : '',
+      );
+    useLocale.setState({ locale: 'de' });
+    expect(labels()).toEqual(['Wort doppelt? Hier kann beides richtig sein.']);
+    useLocale.setState({ locale: 'en' });
+    expect(labels()).toEqual(['Repeated word? Both can be right here.']);
+    target.destroy();
+  });
+
   it('takes the underlines of an edited paragraph away until it is checked again', async () => {
     const target = editor('<p>Das Fesnter ist offen.</p><p>Fesnter zwei.</p>');
     await vi.advanceTimersByTimeAsync(500);
@@ -204,6 +234,39 @@ describe('language check in the editor', () => {
     expect(underlined(target)).toEqual(['Fesnter', 'Fesnter']);
     // Only the edited paragraph is checked again; the other comes from the cache.
     expect(calls.checked.slice(before).map((c) => c.text)).toEqual(['Dxas Fesnter ist offen.']);
+    target.destroy();
+  });
+
+  it('tells what stands before a text that need not start with a capital', async () => {
+    const target = editor(
+      '<p>Liebe Anna,</p><p></p><p>vielen Dank.</p><p>wir kommen.</p>' +
+        '<ul><li><p>eier</p><p>aus dem Dorf</p></li></ul>' +
+        '<table><tbody><tr><th><p>preis</p></th></tr><tr><td><p>klein</p></td></tr></tbody></table>' +
+        '<p>Er sagte <span lang="en-GB">good morning</span> und ging.</p>' +
+        '<p>Wir brauchen:</p><p>zwei Eier.</p>',
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    const starts = Object.fromEntries(calls.checked.map(({ text, start }) => [text.trim(), start]));
+    expect(starts).toEqual({
+      'Liebe Anna,': undefined,
+      'vielen Dank.': 'comma',
+      'wir kommen.': undefined,
+      eier: 'fragment',
+      'aus dem Dorf': undefined,
+      preis: 'fragment',
+      klein: 'fragment',
+      'Er sagte': undefined,
+      'good morning': 'fragment',
+      'und ging.': 'fragment',
+      'Wir brauchen:': undefined,
+      'zwei Eier.': 'fragment',
+    });
+    // The same text is checked again when the text before it changes.
+    calls.checked = [];
+    target.commands.insertContentAt({ from: 11, to: 12 }, '!');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(calls.checked.find(({ text }) => text === 'vielen Dank.')?.start).toBeUndefined();
+    expect(calls.checked.map(({ text }) => text)).toContain('vielen Dank.');
     target.destroy();
   });
 
@@ -481,6 +544,32 @@ describe('which words the autocorrect is asked about', () => {
     expect(target.state.doc.textContent).toBe('Auf haus.de und ');
     expect(target.state.selection.from).toBe(target.state.doc.content.size - 1);
     expect(calls.rejected).toEqual([]);
+  });
+
+  it('sends the text that shows the language: the paragraph, or a longer one before', async () => {
+    const english = 'We stayed at home, because the weather was cold and grey all week.';
+    const target = editor(`<p>${english}</p><p>Und <span lang="fr-FR">bonjour</span></p>`);
+    target.commands.setTextSelection(english.length + 1);
+    await write(target, ' In winter ');
+    expect(calls.shown['winter']).toBe(`${english} In winter`);
+    // The last longer paragraph for a short one, none for a marked part.
+    target.commands.setTextSelection(target.state.doc.child(0).nodeSize + 'Und '.length + 1);
+    await write(target, 'spring ');
+    expect(calls.shown['spring']).toBe(`${english} In winter `);
+    target.commands.setTextSelection(target.state.doc.content.size - 2);
+    await write(target, ' matin ');
+    expect(calls.shown).toHaveProperty('matin', undefined);
+    target.destroy();
+  });
+
+  it('cuts a long paragraph between two characters', async () => {
+    const target = editor(`<p>${'😀'.repeat(400)}${'wort '.repeat(100)}ein</p>`);
+    target.commands.setTextSelection(target.state.doc.content.size - 1);
+    await write(target, 'e ');
+    const text = String(calls.shown['eine']);
+    expect(text.length).toBeLessThanOrEqual(1000);
+    expect(encodeURIComponent(text)).toContain('%F0%9F%98%80');
+    target.destroy();
   });
 
   it('leaves inline code alone while it is typed', async () => {

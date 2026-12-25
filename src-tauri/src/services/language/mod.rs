@@ -31,6 +31,7 @@ use self::dictionaries::{DictionaryStore, LanguageDictionary};
 use self::engine::{EngineError, FindingKind, OwnWords, RawFinding};
 use self::engines::{AddOns, CheckRun};
 use self::listed::{ListedWords, Listing};
+use self::rules::TextStart;
 use self::spelling::{MAX_SUGGESTIONS, SpellingEngine, is_correct, order_suggestions};
 use crate::services::extensions;
 
@@ -63,6 +64,8 @@ pub struct CheckedText {
 pub struct CheckParts {
     pub spelling: bool,
     pub rules: bool,
+    /// What stands before the text, for the rules.
+    pub start: Option<TextStart>,
 }
 
 /// UTF-16 offsets of byte offsets in `text` (any order).
@@ -348,6 +351,7 @@ mod tests {
     const ALL: CheckParts = CheckParts {
         spelling: true,
         rules: true,
+        start: None,
     };
 
     #[test]
@@ -390,6 +394,7 @@ mod tests {
         let only_rules = CheckParts {
             spelling: false,
             rules: true,
+            start: None,
         };
         let checked = service().check(
             "Das Fesnter  ist offen.",

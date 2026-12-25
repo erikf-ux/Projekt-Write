@@ -1151,6 +1151,7 @@
   "language.ownWordsName": "Eigene Wörter",
   "language.rule.spelling": "Unbekanntes Wort",
   "language.rule.doubleWord": "Wort doppelt",
+  "language.rule.doubleWordHint": "Wort doppelt? Hier kann beides richtig sein.",
   "language.rule.doubleSpace": "Doppeltes Leerzeichen",
   "language.rule.sentenceStart": "Großschreibung am Satzanfang",
   "settings.language.check": "Sprachprüfung",

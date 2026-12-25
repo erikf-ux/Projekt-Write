@@ -25,13 +25,18 @@ import type { AutocorrectRequest } from '@/types/generated/AutocorrectRequest';
 import type { CheckedText } from '@/types/generated/CheckedText';
 import type { Finding } from '@/types/generated/Finding';
 import type { Span } from '@/types/generated/Span';
-import { blockText, finishedWord, insideOpenCode, type CheckPart } from './extract';
+import type { TextStart } from '@/types/generated/TextStart';
+import { blockText, finishedWord, insideOpenCode, type BlockText, type CheckPart } from './extract';
 import { checkSettings, documentLanguage, useLanguage } from './languageStore';
 
 /** Pause after typing before paragraphs are checked. */
 export const CHECK_DELAY_MS = 400;
 /** How long a correction stays marked. */
 export const FLASH_MS = 1500;
+/** Characters of a text that show its language. */
+const LANGUAGE_TEXT = 1000;
+/** How far before a short paragraph a longer one shows its language. */
+const LOOK_BACK = 5000;
 /** Pause after `baum.` until the full stop counts as the end of the word. */
 export const WORD_PAUSE_MS = 800;
 /** Pause after `Ctrl + Z` until a correction counts as rejected. */
@@ -124,8 +129,14 @@ export function clearCheckCache(): void {
   cache.clear();
 }
 
-function cacheKey(documentKey: string, epoch: number, part: CheckPart, inherit: string | null): string {
-  return `${documentKey}\u0001${String(epoch)}\u0001${part.language ?? ''}\u0001${inherit ?? ''}\u0001${part.text}`;
+function cacheKey(
+  documentKey: string,
+  epoch: number,
+  { language, text }: CheckPart,
+  inherit: string | null,
+  start: TextStart | null,
+): string {
+  return [documentKey, String(epoch), language ?? '', inherit ?? '', start ?? '', text].join('\u0001');
 }
 
 /** Rust detects paragraphs from this many letters on (`detect.rs`). */
@@ -144,7 +155,25 @@ interface VisitedPart {
   key: string;
   /** The language of the paragraph before, for a short paragraph. */
   inherit: string | null;
+  /** What stands before a text that need not start with a capital. */
+  start: TextStart | null;
   checked: CheckedText | undefined;
+}
+
+/** Blocks whose text is often no sentence. */
+const FRAGMENT_PARENTS = new Set(['listItem', 'taskItem', 'tableCell', 'tableHeader']);
+
+/** `before`: the text of the paragraph before, `first`: whether the block is the first in its parent. */
+function startOf(
+  part: CheckPart,
+  before: string,
+  parent: ProseMirrorNode | null,
+  first: boolean,
+): TextStart | null {
+  if (part.offset > 0 || (first && FRAGMENT_PARENTS.has(parent?.type.name ?? '')) || /[:;]$/.test(before)) {
+    return 'fragment';
+  }
+  return before.endsWith(',') ? 'comma' : null;
 }
 
 /**
@@ -162,21 +191,45 @@ function walkParts(
 ): void {
   const detect = checkSettings().detect;
   let previous: string | null = null;
-  doc.descendants((node, pos) => {
+  let before = '';
+  doc.descendants((node, pos, parent, index) => {
     if (!node.isTextblock) {
       return true;
     }
-    for (const part of blockText(node)?.parts ?? []) {
+    const block = blockText(node);
+    for (const part of block?.parts ?? []) {
       const inherit = detect && !part.language && isShort(part.text) ? previous : null;
-      const key = cacheKey(documentKey, epoch, part, inherit);
+      const start = startOf(part, before, parent, index === 0);
+      const key = cacheKey(documentKey, epoch, part, inherit, start);
       const checked = cache.get(key);
       if (checked && !part.language) {
         previous = checked.language;
       }
-      visit({ part, position: pos, node, key, inherit, checked });
+      visit({ part, position: pos, node, key, inherit, start, checked });
     }
+    // Empty paragraphs often stand after the salutation of a letter.
+    before = block?.text.trimEnd() || before;
     return false;
   });
+}
+
+/**
+ * The text that shows the language of a word in `part`, so that it is
+ * corrected in the language the check uses: the part itself, or the last
+ * longer one before a short part. The end of a long text is enough.
+ */
+function languageText(doc: ProseMirrorNode, position: number, block: BlockText, part: CheckPart): string {
+  const parts: CheckPart[] = [];
+  if (isShort(part.text)) {
+    doc.nodesBetween(Math.max(0, position - LOOK_BACK), position, (node) => {
+      parts.push(...(blockText(node)?.parts ?? []));
+      return !node.isTextblock;
+    });
+    parts.push(...block.parts.slice(0, block.parts.indexOf(part)));
+  }
+  const long = parts.reverse().find((other) => !other.language && !isShort(other.text));
+  // Half a character at the cut would be no valid text for Rust.
+  return (long ?? part).text.slice(-LANGUAGE_TEXT).replace(/^[\uDC00-\uDFFF]/, '');
 }
 
 const KIND_CLASS: Record<Finding['kind'], string> = {
@@ -522,12 +575,12 @@ class Checker {
     }
     const epoch = useLanguage.getState().epoch;
     const { doc, selection } = this.view.state;
-    const missing: { key: string; part: CheckPart; position: number; inherit: string | null }[] = [];
+    const missing: VisitedPart[] = [];
     const seen = new Set<string>();
-    walkParts(doc, this.documentKey, epoch, ({ key, part, position, inherit, checked }) => {
-      if (!checked && !seen.has(key)) {
-        seen.add(key);
-        missing.push({ key, part, position, inherit });
+    walkParts(doc, this.documentKey, epoch, (visited) => {
+      if (!visited.checked && !seen.has(visited.key)) {
+        seen.add(visited.key);
+        missing.push(visited);
       }
     });
     if (missing.length === 0) {
@@ -552,6 +605,7 @@ class Checker {
           text: item.part.text,
           ...(item.part.language ? { language: item.part.language } : {}),
           ...(item.inherit ? { inherit: item.inherit } : {}),
+          ...(item.start ? { start: item.start } : {}),
         })),
       });
       // An answer of another shape (a test double) counts as none.
@@ -649,6 +703,9 @@ class Checker {
       word: found.word,
       dot: found.dot,
       ...(part?.language ? { language: part.language } : {}),
+      ...(part && !part.language && settings.detect
+        ? { text: languageText(state.doc, $end.before(), block, part) }
+        : {}),
       span: spanOf(state, pending.from, part, this.options.documentId),
     };
     queueMicrotask(() => {

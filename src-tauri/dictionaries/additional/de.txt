@@ -268,7 +268,7 @@ SBB Schufa Shazam Shein Simpsons Skoda Skype Skywalker Slack Snapchat Snickers S
 Spotify Sprite SRF Stepstone Strato Subaru Superman Supernintendo SVP Swarovski Swatch SWR taz
 Tchibo Telegram Tesa Tesla Thanksgiving TikTok Tiktok Tinder Toblerone Trello Tumblr Tupperware
 Twitch Uber Uniqlo Vader Voldemort Wegovy WhatsApp WordPress Xbox Xing Yamaha Yoda Zalando
-Zeeman Zewa Škoda
+Zeeman Zewa Škoda World Wide
 
 [words]
 
@@ -713,6 +713,8 @@ Manga Mangas
 Mango Mangos
 Marille Marillen
 Marillenknödel Marillenknödels Marillenknödeln
+Marillenkuchen Marillenkuchens
+Marillenmarmelade Marillenmarmeladen
 Marketings
 Mascara Mascaras
 Mascarpones
@@ -898,6 +900,9 @@ Sandwiches
 Sashimi Sashimis
 Saugroboter Saugroboters Saugrobotern
 Schienenersatzverkehr Schienenersatzverkehrs Schienenersatzverkehres Schienenersatzverkehren
+Schikurs Schikurses Schikurse Schikursen
+Schipiste Schipisten
+Schiurlaub Schiurlaubs Schiurlaube Schiurlauben
 Schlagloch Schlaglochs Schlagloches Schlaglöcher Schlaglöchern
 Schlagobers
 Schmäh Schmähs
@@ -1029,6 +1034,8 @@ Töff Töffs
 Tonic Tonics
 Tops
 Topfen Topfens
+Topfenknödel Topfenknödels Topfenknödeln
+Topfenstrudel Topfenstrudels Topfenstrudeln
 Touchpad Touchpads
 Trafik Trafiken
 Trafikant Trafikanten
@@ -1129,6 +1136,7 @@ Zweithandy Zweithandys
 Zwetschke Zwetschken
 
 # Kleine Wörter, Verben, Adjektive
+baba
 abchecken
 abchillen
 abgecheckt
@@ -1594,6 +1602,7 @@ uh
 uhu
 ui
 umzubuchen
+umzudrehen
 uncool uncoole uncoolem uncoolen uncooler uncooles
 unisex
 unkaputtbar unkaputtbare unkaputtbarem unkaputtbaren unkaputtbarer unkaputtbares
@@ -3102,6 +3111,7 @@ Zähflüssigkeit
 Zaster
 
 # Abkürzungen mit Punkt
+Mo. Di. Mi. Do. Fr. Sa. So. Jan. Feb. Mär. Apr. Jun. Jul. Aug. Sep. Sept. Okt. Nov. Dez.
 abds. Abf. Abschn. abw. Adj. Adr. Adv. afrik. akad. altgr. amerik. amtl. Anh. Ank. Anl. Anmerk.
 arab. ärztl. Ausg. ausschl. Az. Bd. Bem. bisl. Bl. brit. chem. chin. christl. dän. dergl. ders.
 desgl. dgl. Diss. Doz. dt. dtsch. durchschn. ebd. ebf. ehem. eidg. eigtl. einf. empf. entw. erf.

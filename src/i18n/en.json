@@ -1151,6 +1151,7 @@
   "language.ownWordsName": "My words",
   "language.rule.spelling": "Unknown word",
   "language.rule.doubleWord": "Repeated word",
+  "language.rule.doubleWordHint": "Repeated word? Both can be right here.",
   "language.rule.doubleSpace": "Double space",
   "language.rule.sentenceStart": "Capital letter at the start of a sentence",
   "settings.language.check": "Language check",

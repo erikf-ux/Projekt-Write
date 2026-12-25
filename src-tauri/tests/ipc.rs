@@ -4323,3 +4323,110 @@ fn the_ai_assistant_is_off_until_allowed() {
     assert_error_code(&error, "AI_DISABLED");
     app.shut_down();
 }
+
+/// An app that checks German with everything of the language check on.
+fn app_with_autocorrect() -> TestApp {
+    let app = app_with_library();
+    let mut settings = default_ui_settings();
+    settings["languageCheck"]["enabled"] = json!(true);
+    settings["languageCheck"]["rules"] = json!(true);
+    settings["languageCheck"]["autocorrect"] = json!(true);
+    settings["languageCheck"]["detect"] = json!(true);
+    settings["languageCheck"]["defaultLanguage"] = json!("de-DE");
+    call(&app, "ui_update_settings", json!({ "settings": settings })).unwrap();
+    app
+}
+
+const ENGLISH: &str = "We stayed at home, because the weather was cold and wet all week.";
+
+#[test]
+fn the_language_check_answers_every_text_in_its_language() {
+    let app = app_with_autocorrect();
+    let texts = json!([
+        { "text": "vielen Dank für das Fesnter." },
+        // After `Liebe Anna,` and in a list no capital is missing.
+        { "text": "vielen Dank für das Fesnter.", "start": "comma" },
+        { "text": "klein", "start": "fragment" },
+        { "text": ENGLISH },
+        { "text": "The winter.", "inherit": "en-US" },
+        { "text": "The winter.", "language": "en-GB" },
+    ]);
+    let checked = call(&app, "language_check", json!({ "texts": texts })).unwrap();
+    let found: Vec<(&str, Vec<&str>)> = checked
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|text| {
+            let findings = text["findings"].as_array().unwrap();
+            let rules = findings.iter().map(|f| f["rule"].as_str().unwrap());
+            (text["language"].as_str().unwrap(), rules.collect())
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("de-DE", vec!["sentenceStart", "spelling"]),
+            ("de-DE", vec!["spelling"]),
+            ("de-DE", vec![]),
+            ("en-US", vec![]),
+            ("en-US", vec![]),
+            ("en-GB", vec![]),
+        ]
+    );
+    for (text, field) in [
+        (json!({ "text": "x", "start": "letter" }), "request"),
+        (json!({ "text": "x", "other": 1 }), "request"),
+        (json!({ "text": "x".repeat(100_001) }), "texts"),
+        (json!({ "text": "x", "language": "../de" }), "language"),
+        (json!({ "text": "x", "inherit": "../de" }), "inherit"),
+    ] {
+        let error = call(&app, "language_check", json!({ "texts": [text] })).unwrap_err();
+        assert_uniform_error(&error, field);
+    }
+    app.shut_down();
+}
+
+#[test]
+fn the_autocorrect_answers_in_the_language_of_the_text() {
+    let app = app_with_autocorrect();
+    let answer = |mut request: Value| {
+        request["span"] = json!("text");
+        request["dot"] = json!(request["dot"] == true);
+        let answer = call(&app, "language_autocorrect", request).unwrap();
+        answer["correction"].as_str().map(str::to_owned)
+    };
+    let corrected = |word: &str| Some(word.to_owned());
+    assert_eq!(answer(json!({ "word": "winter" })), corrected("Winter"));
+    // An English text in a German document, as the check sees it.
+    assert_eq!(answer(json!({ "word": "winter", "text": ENGLISH })), None);
+    assert_eq!(
+        answer(json!({ "word": "weahter", "text": ENGLISH })),
+        corrected("weather")
+    );
+    let german = "Wir blieben zu Hause, weil es die ganze Woche kalt und nass war.";
+    for text in [german, "Im"] {
+        let request = json!({ "word": "winter", "text": text });
+        assert_eq!(answer(request), corrected("Winter"), "{text}");
+    }
+    // `port.` is an abbreviation (`portugiesisch`).
+    assert_eq!(answer(json!({ "word": "port" })), corrected("Port"));
+    assert_eq!(answer(json!({ "word": "port", "dot": true })), None);
+
+    let rejection = json!({ "word": "winter", "correction": "Winter" });
+    call(&app, "language_reject", rejection).unwrap();
+    assert_eq!(answer(json!({ "word": "winter" })), None);
+
+    for (field, value, named) in [
+        ("text", json!("x".repeat(100_001)), "text"),
+        ("word", json!(" "), "word"),
+        ("language", json!("../de"), "language"),
+        ("span", json!("other"), "request"),
+        ("other", json!(1), "request"),
+    ] {
+        let mut request = json!({ "word": "winter", "dot": false, "span": "text" });
+        request[field] = value;
+        let error = call(&app, "language_autocorrect", request).unwrap_err();
+        assert_uniform_error(&error, named);
+    }
+    app.shut_down();
+}

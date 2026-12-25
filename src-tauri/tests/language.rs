@@ -55,6 +55,7 @@ fn errors() -> Vec<(String, String)> {
 const SPELLING: CheckParts = CheckParts {
     spelling: true,
     rules: false,
+    start: None,
 };
 
 fn flagged(service: &LanguageService, word: &str) -> bool {
@@ -391,4 +392,37 @@ fn the_nouns_of_the_corpus_written_small_become_the_noun() {
     println!("nouns written small and corrected: {corrected}");
     assert!(wrong.is_empty(), "{wrong:?}");
     assert!(corrected >= 650, "{corrected}");
+}
+
+/// ADR 0046: at most 2 % of the right sentences are marked (street names cut
+/// short, foreign words, the end of a file name).
+#[test]
+fn right_sentences_are_not_marked() {
+    let service = service();
+    let sentences = lines("saetze.txt");
+    let parts = CheckParts {
+        spelling: true,
+        rules: true,
+        start: None,
+    };
+    let marked = each(&sentences, |line| {
+        let (language, sentence) = line.split_once('\t').unwrap();
+        let checked = service.check(
+            sentence,
+            language,
+            &[],
+            &OwnWords::default(),
+            parts,
+            &AddOns::none(),
+        );
+        let units: Vec<u16> = sentence.encode_utf16().collect();
+        let found: Vec<String> = checked
+            .findings
+            .iter()
+            .map(|f| String::from_utf16_lossy(&units[f.start as usize..f.end as usize]))
+            .collect();
+        (!found.is_empty()).then(|| format!("{sentence}: {found:?}"))
+    });
+    println!("right sentences with a mark: {marked:#?}");
+    assert!(marked.len() * 100 <= 2 * sentences.len(), "{marked:#?}");
 }

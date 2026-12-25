@@ -10,6 +10,11 @@ export type AutocorrectRequest = { documentId?: string, word: string,
  */
 dot: boolean, 
 /**
- * The language of the section; none: the document's.
+ * The language the section is marked with; none: the detected one.
  */
-language?: string, span: Span, };
+language?: string, 
+/**
+ * The text that shows the language, as in the check: the paragraph so
+ * far, or for a short one a longer one before it.
+ */
+text?: string, span: Span, };
