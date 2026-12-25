@@ -6,7 +6,8 @@
  * on close. Saves of one document never overlap; a save that fails keeps
  * the change in memory, the status bar shows "Fehler beim Speichern", and
  * the tab stays open. Library documents close without a question because
- * nothing is left unsaved.
+ * nothing is left unsaved. The writing surface takes input while a save
+ * runs: a tab counts as saved only when nothing typed is newer (`flush`).
  *
  * The text comes from the editor session of the tab (Phase 4), asked only
  * when saving. If saving as Markdown would lose something, the document
@@ -230,8 +231,12 @@ interface WorkspaceStore {
   checkExternalFiles: () => Promise<void>;
   /** "In Bibliothek aufnehmen": the tab then shows the library document. */
   takeIntoLibrary: (id: string) => Promise<string | null>;
-  /** Before quitting: asks for each external tab with changes. False: stay. */
-  confirmUnsaved: () => Promise<boolean>;
+  /**
+   * Before quitting: asks for each external tab with changes. False: stay.
+   * `discarded` collects the revisions answered with "Verwerfen"; asking
+   * again passes over them.
+   */
+  confirmUnsaved: (discarded?: Map<string, number>) => Promise<boolean>;
   /** Converts a library document to another format, after a warning about losses. */
   convertDocument: (id: string, format: TextFormat) => Promise<boolean>;
   /**
@@ -269,6 +274,8 @@ const saveEpochs = new Map<string, number>();
 const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Tabs that may have a draft in Rust (written, or restored from one). */
 const drafted = new Set<string>();
+/** Tabs being closed; opening the document again meanwhile keeps its tab. */
+const closing = new Set<string>();
 
 function draftTarget(document: OpenDocument) {
   return document.external
@@ -292,6 +299,33 @@ function autosaveExternal(): boolean {
   return useUi.getState().state?.settings.autosaveExternal ?? false;
 }
 
+/** What saving a tab writes; until its writing surface exists, the text it opened with. */
+function saveRequestOf(document: OpenDocument): SaveRequest {
+  return sources.get(document.id)?.saveRequest() ?? { kind: 'text', text: document.loadedText };
+}
+
+/**
+ * Makes the writing surfaces of `ids` read-only while typed text could not be
+ * kept; the answer gives them their state back.
+ */
+export function holdInput(ids: readonly string[]): () => void {
+  const held = ids.flatMap((id) => {
+    const session = getTextSession(id);
+    return session?.isEditable() ? [{ id, session }] : [];
+  });
+  for (const { session } of held) {
+    session.setEditable(false);
+  }
+  return () => {
+    for (const { id, session } of held) {
+      // A surface that was replaced is gone; the new one has its own state.
+      if (getTextSession(id) === session) {
+        session.setEditable(true);
+      }
+    }
+  };
+}
+
 /** Whether a tab holds changes that are neither in its file nor its document. */
 export function hasUnsavedChanges(document: OpenDocument): boolean {
   if (!document.loaded || document.readOnly) {
@@ -309,11 +343,7 @@ export function hasUnsavedChanges(document: OpenDocument): boolean {
   if (document.state === 'saved') {
     return false;
   }
-  const source = sources.get(document.id);
-  if (!source) {
-    return true;
-  }
-  const request = source.saveRequest();
+  const request = saveRequestOf(document);
   return request.kind === 'blocked' || request.text !== document.savedText;
 }
 
@@ -473,11 +503,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
   const write = async (id: string): Promise<boolean> => {
     clearTimer(id);
     const document = get().open[id];
-    const source = sources.get(id);
-    if (!document?.loaded || !source) {
+    if (!document?.loaded) {
       return true;
     }
-    const request = source.saveRequest();
+    const request = saveRequestOf(document);
     if (request.kind === 'blocked') {
       patch(id, { state: 'blocked', losses: request.losses, error: null });
       return false;
@@ -577,6 +606,62 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
     }
     return true;
+  };
+
+  /** Runs work on the text of a tab after what already runs for it. */
+  const inTurn = async (id: string, work: () => Promise<boolean>): Promise<boolean> => {
+    const previous = saving.get(id) ?? Promise.resolve(true);
+    const next = previous.then(work, work);
+    saving.set(id, next);
+    try {
+      return await next;
+    } finally {
+      if (saving.get(id) === next) {
+        saving.delete(id);
+      }
+    }
+  };
+
+  /**
+   * Whether saving has something to do for a tab. External files wait for
+   * Ctrl+S (closing asks) unless the setting or the caller says otherwise.
+   */
+  const toSave = (id: string, external = autosaveExternal()): boolean => {
+    const document = get().open[id];
+    return (
+      document !== undefined &&
+      (saving.has(id) || (document.state !== 'saved' && (external || !document.external)))
+    );
+  };
+
+  /**
+   * Saves a tab until nothing typed is newer than what was saved: input
+   * during a save makes another one necessary. The caller goes on in the
+   * same step, so nothing can be typed in between.
+   */
+  const settle = async (id: string, external = autosaveExternal()): Promise<boolean> => {
+    while (toSave(id, external)) {
+      const byHand = get().open[id]?.external && !external;
+      if (!(await (byHand ? saving.get(id) : get().save(id)))) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /**
+   * Work after which the tab shows another text (converting, restoring,
+   * reloading). What is typed now would vanish with the old text, so the
+   * surface takes no input; a save would write the old text over the new
+   * one, so it waits.
+   */
+  const replacing = async (id: string, work: () => Promise<boolean>): Promise<boolean> => {
+    const release = holdInput([id]);
+    try {
+      return await inTurn(id, work);
+    } finally {
+      release();
+    }
   };
 
   /** A change to the tab that is not in its text (encoding, line ending). */
@@ -680,6 +765,39 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     });
   };
 
+  /** Reads a library document again; the editor starts anew with it. */
+  const reload = async (id: string): Promise<boolean> => {
+    const result = await call('document_read', { id });
+    if (!result.ok) {
+      set({ lastError: result.error });
+      return false;
+    }
+    const { document, text, readOnly } = result.value;
+    clearTimer(id);
+    sources.delete(id);
+    closeSession(id);
+    const current = get().open[id];
+    if (!current) {
+      return true;
+    }
+    patch(id, {
+      title: document.title,
+      format: document.format,
+      loadedText: text,
+      savedText: text,
+      state: 'saved',
+      error: null,
+      losses: [],
+      viewIssues: [],
+      view: document.format === 'txt' ? 'plain' : 'rich',
+      readOnly,
+      revision: current.revision + 1,
+      generation: current.generation + 1,
+    });
+    set((state) => ({ documents: upsert(state.documents, document) }));
+    return true;
+  };
+
   return {
     documents: [],
     listLoaded: false,
@@ -705,6 +823,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     openDocument: async (id, options) => {
       const activate = options?.activate ?? true;
       if (get().open[id]) {
+        closing.delete(id);
         if (activate) {
           get().activate(id);
         }
@@ -777,18 +896,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
     },
 
-    save: async (id) => {
-      const previous = saving.get(id) ?? Promise.resolve(true);
-      const next = previous.then(() => write(id));
-      saving.set(id, next);
-      try {
-        return await next;
-      } finally {
-        if (saving.get(id) === next) {
-          saving.delete(id);
-        }
-      }
-    },
+    save: (id) => inTurn(id, () => write(id)),
 
     saveAnyway: async (id) => {
       const document = get().open[id];
@@ -827,24 +935,22 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       patch(id, { viewIssues: [] });
     },
 
-    flush: async (id) => {
-      const document = get().open[id];
-      if (!document) {
-        return true;
-      }
-      if (document.state === 'saved' && !saving.has(id)) {
-        return true;
-      }
-      if (document.external && !autosaveExternal()) {
-        // Saved with Ctrl+S; closing asks.
-        return (await saving.get(id)) ?? true;
-      }
-      return get().save(id);
-    },
+    flush: (id) => settle(id),
 
     flushAll: async () => {
-      const results = await Promise.all(get().tabs.map((id) => get().flush(id)));
-      return results.every(Boolean);
+      const failed = new Set<string>();
+      const left = () => get().tabs.filter((id) => !failed.has(id) && toSave(id));
+      // While one tab is saved, another one may take input.
+      for (let ids = left(); ids.length > 0; ids = left()) {
+        await Promise.all(
+          ids.map(async (id) => {
+            if (!(await get().flush(id))) {
+              failed.add(id);
+            }
+          }),
+        );
+      }
+      return failed.size === 0;
     },
 
     openGallery: (options) => {
@@ -875,7 +981,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         removeTab(id);
         return true;
       }
-      if (!(await get().flush(id))) {
+      closing.add(id);
+      const saved = await get().flush(id);
+      if (!closing.delete(id)) {
+        // Closed by another call, or opened again meanwhile.
+        return !get().open[id];
+      }
+      if (!saved) {
         return false;
       }
       const document = get().open[id];
@@ -883,7 +995,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         if (hasUnsavedChanges(document)) {
           get().activate(id);
           const answer = await askUnsaved(document);
-          if (answer === 'cancel' || (answer === 'save' && !(await get().save(id)))) {
+          if (answer === 'cancel' || (answer === 'save' && !(await settle(id, true)))) {
             return false;
           }
         }
@@ -1027,6 +1139,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       const tab = externalTabId(info.id);
       const existing = get().open[tab];
       if (existing) {
+        closing.delete(tab);
         if (activate) {
           get().activate(tab);
         }
@@ -1195,33 +1308,35 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       if (!document || !external) {
         return false;
       }
-      const result = await call('external_read', { id: external.fileId });
-      if (!result.ok) {
-        if (result.error.code === 'FILE_MISSING') {
-          patchExternal(id, { outside: 'missing' });
+      return replacing(id, async () => {
+        const result = await call('external_read', { id: external.fileId });
+        if (!result.ok) {
+          if (result.error.code === 'FILE_MISSING') {
+            patchExternal(id, { outside: 'missing' });
+          }
+          set({ lastError: result.error });
+          return false;
         }
-        set({ lastError: result.error });
-        return false;
-      }
-      const text = result.value;
-      clearTimer(id);
-      discardDraft(id);
-      sources.delete(id);
-      closeSession(id);
-      const current = get().open[id] ?? document;
-      patch(id, {
-        loadedText: text.text,
-        savedText: text.text,
-        state: 'saved',
-        error: null,
-        losses: [],
-        viewIssues: [],
-        readOnly: text.newerFormat,
-        revision: current.revision + 1,
-        generation: current.generation + 1,
+        const text = result.value;
+        clearTimer(id);
+        discardDraft(id);
+        sources.delete(id);
+        closeSession(id);
+        const current = get().open[id] ?? document;
+        patch(id, {
+          loadedText: text.text,
+          savedText: text.text,
+          state: 'saved',
+          error: null,
+          losses: [],
+          viewIssues: [],
+          readOnly: text.newerFormat,
+          revision: current.revision + 1,
+          generation: current.generation + 1,
+        });
+        patchExternal(id, loadedExternal(text));
+        return true;
       });
-      patchExternal(id, loadedExternal(text));
-      return true;
     },
 
     keepMine: async (id) => {
@@ -1299,7 +1414,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         patch(id, { state: 'blocked', losses: request.losses, error: null });
         return null;
       }
+      let { revision } = document;
       let allowDuplicate = false;
+      let imported = false;
       let target: DocumentSummary | null = null;
       while (!target) {
         const result = await call('external_import', {
@@ -1312,6 +1429,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           return null;
         }
         if (result.value.kind === 'imported') {
+          imported = true;
           target = result.value.document;
           // A .pwrite brings the tags of its envelope.
           void useStructure.getState().refreshDocument(target.id);
@@ -1340,6 +1458,25 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       const summary = target;
       set((state) => ({ documents: upsert(state.documents, summary) }));
+      // What was typed since the text was taken goes into the new document.
+      // A document that was there before stays as it is: then the tab stays
+      // open with its changes.
+      for (let now = get().open[id]; now && now.revision !== revision; now = get().open[id]) {
+        ({ revision } = now);
+        const newer = source.saveRequest();
+        if (newer.kind === 'blocked') {
+          patch(id, { state: 'blocked', losses: newer.losses, error: null });
+          return null;
+        }
+        if (!imported) {
+          return (await get().openDocument(summary.id)) ? summary.id : null;
+        }
+        const saved = await call('document_save', { id: summary.id, text: newer.text });
+        if (!saved.ok) {
+          set({ lastError: saved.error });
+          return null;
+        }
+      }
       // The tab shows the library document now, at the same place.
       const index = get().tabs.indexOf(id);
       removeTab(id);
@@ -1383,31 +1520,41 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           return false;
         }
       }
-      // The conversion takes the editor's text; a pending save is not needed.
-      clearTimer(id);
-      await saving.get(id);
-      const result = await call('document_convert', { id, format, text: conversion.text });
-      if (!result.ok) {
-        set({ lastError: result.error });
-        return false;
-      }
-      sources.delete(id);
-      closeSession(id);
-      const current = get().open[id] ?? document;
-      patch(id, {
-        format,
-        loadedText: conversion.text,
-        savedText: conversion.text,
-        state: 'saved',
-        error: null,
-        losses: [],
-        viewIssues: [],
-        view: format === 'txt' ? 'plain' : 'rich',
-        revision: current.revision + 1,
-        generation: current.generation + 1,
+      return replacing(id, async () => {
+        const now = get().open[id];
+        if (now?.format !== document.format || getSession(id) !== session) {
+          // Closed, converted or reloaded while an earlier save was running.
+          return false;
+        }
+        // The conversion takes the editor's text; a pending save is not needed.
+        clearTimer(id);
+        const { text } =
+          now.revision === document.revision
+            ? conversion
+            : convertContent(document.format, format, session.conversionSource());
+        const result = await call('document_convert', { id, format, text });
+        if (!result.ok) {
+          set({ lastError: result.error });
+          return false;
+        }
+        sources.delete(id);
+        closeSession(id);
+        const current = get().open[id] ?? document;
+        patch(id, {
+          format,
+          loadedText: text,
+          savedText: text,
+          state: 'saved',
+          error: null,
+          losses: [],
+          viewIssues: [],
+          view: format === 'txt' ? 'plain' : 'rich',
+          revision: current.revision + 1,
+          generation: current.generation + 1,
+        });
+        set((state) => ({ documents: upsert(state.documents, result.value) }));
+        return true;
       });
-      set((state) => ({ documents: upsert(state.documents, result.value) }));
-      return true;
     },
 
     refreshTrash: async () => {
@@ -1530,50 +1677,22 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       if (get().open[id] && !(await get().flush(id))) {
         return false;
       }
-      const result = await call('document_version_restore', { id: versionId });
-      if (!result.ok) {
-        set({ lastError: result.error });
-        return false;
-      }
-      set((state) => ({ documents: upsert(state.documents, result.value) }));
-      if (get().open[id]) {
-        await get().reloadLibraryDocument(id);
-      }
-      useUi.getState().showNotice({ tone: 'info', key: 'history.restored' });
-      return true;
+      return replacing(id, async () => {
+        const result = await call('document_version_restore', { id: versionId });
+        if (!result.ok) {
+          set({ lastError: result.error });
+          return false;
+        }
+        set((state) => ({ documents: upsert(state.documents, result.value) }));
+        if (get().open[id]) {
+          await reload(id);
+        }
+        useUi.getState().showNotice({ tone: 'info', key: 'history.restored' });
+        return true;
+      });
     },
 
-    reloadLibraryDocument: async (id) => {
-      const result = await call('document_read', { id });
-      if (!result.ok) {
-        set({ lastError: result.error });
-        return false;
-      }
-      const { document, text, readOnly } = result.value;
-      clearTimer(id);
-      sources.delete(id);
-      closeSession(id);
-      const current = get().open[id];
-      if (!current) {
-        return true;
-      }
-      patch(id, {
-        title: document.title,
-        format: document.format,
-        loadedText: text,
-        savedText: text,
-        state: 'saved',
-        error: null,
-        losses: [],
-        viewIssues: [],
-        view: document.format === 'txt' ? 'plain' : 'rich',
-        readOnly,
-        revision: current.revision + 1,
-        generation: current.generation + 1,
-      });
-      set((state) => ({ documents: upsert(state.documents, document) }));
-      return true;
-    },
+    reloadLibraryDocument: (id) => replacing(id, () => reload(id)),
 
     saveVersion: async (id, name) => {
       if (get().open[id] && !(await get().flush(id))) {
@@ -1615,16 +1734,19 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
     },
 
-    confirmUnsaved: async () => {
+    confirmUnsaved: async (discarded) => {
       for (const id of [...get().tabs]) {
         const document = get().open[id];
-        if (!document?.external || !hasUnsavedChanges(document)) {
+        if (!document?.external || discarded?.get(id) === document.revision || !hasUnsavedChanges(document)) {
           continue;
         }
         get().activate(id);
         const answer = await askUnsaved(document);
-        if (answer === 'cancel' || (answer === 'save' && !(await get().save(id)))) {
+        if (answer === 'cancel' || (answer === 'save' && !(await settle(id, true)))) {
           return false;
+        }
+        if (answer === 'discard') {
+          discarded?.set(id, document.revision);
         }
       }
       return true;

@@ -97,6 +97,7 @@ export interface TextSession {
   replaceAll(): void;
   /** Calls `listener` after each change of text, selection or results; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
+  isEditable(): boolean;
   setEditable(editable: boolean): void;
   focus(): void;
   setLabel(label: string): void;
@@ -514,6 +515,10 @@ export class EditorSession implements TextSession {
 
   replaceAll(): void {
     this.editor.commands.replaceAll();
+  }
+
+  isEditable(): boolean {
+    return this.options.editable;
   }
 
   setEditable(editable: boolean): void {

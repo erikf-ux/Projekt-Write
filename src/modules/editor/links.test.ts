@@ -126,7 +126,8 @@ describe('links of the writing surface (ADR 0032)', () => {
     });
 
     it('keeps a current tab with unsaved text and opens beside it', async () => {
-      useWorkspace.setState({ open: { [ID_A]: opened(ID_A, 'error') } });
+      // Its save fails again: the mock knows no `document_save`.
+      useWorkspace.setState({ open: { [ID_A]: { ...opened(ID_A, 'error'), loadedText: 'Alpha' } } });
       await openLink(`pwrite://${ID_B}`, 'currentTab', ID_A);
       expect(useWorkspace.getState().tabs).toEqual([ID_A, ID_B]);
     });
