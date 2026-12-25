@@ -233,6 +233,8 @@ pub enum ErrorCode {
     AiNotAvailable,
     /// The provider does not know the model (`details.status`).
     AiModelUnknown,
+    /// The model exists but answers no text questions here (`details.status`).
+    AiModelUnsuitable,
     /// The request is too large for the model (`details.status`).
     AiRequestTooLarge,
     /// The provider rejected the request (`details.status`).
@@ -253,7 +255,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 112] = [
+    pub const ALL: [ErrorCode; 113] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -358,6 +360,7 @@ impl ErrorCode {
         ErrorCode::AiRetentionRequired,
         ErrorCode::AiNotAvailable,
         ErrorCode::AiModelUnknown,
+        ErrorCode::AiModelUnsuitable,
         ErrorCode::AiRequestTooLarge,
         ErrorCode::AiRequestRejected,
         ErrorCode::AiRefused,
@@ -475,6 +478,7 @@ impl ErrorCode {
             ErrorCode::AiRetentionRequired => "error.aiRetentionRequired",
             ErrorCode::AiNotAvailable => "error.aiNotAvailable",
             ErrorCode::AiModelUnknown => "error.aiModelUnknown",
+            ErrorCode::AiModelUnsuitable => "error.aiModelUnsuitable",
             ErrorCode::AiRequestTooLarge => "error.aiRequestTooLarge",
             ErrorCode::AiRequestRejected => "error.aiRequestRejected",
             ErrorCode::AiRefused => "error.aiRefused",

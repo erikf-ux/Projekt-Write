@@ -523,35 +523,107 @@ pub fn parse_answer(provider: AiProvider, body: &[u8]) -> Result<Answer, NoAnswe
     })
 }
 
-/// Reads the model names from the body of a successful response, sorted.
-/// Gemini lists only the models that can answer (`generateContent`).
+/// Models of OpenAI that answer no text question: parts of their names …
+const OPENAI_OTHER_FAMILIES: [&str; 16] = [
+    "embedding",
+    "whisper",
+    "tts",
+    "transcribe",
+    "audio",
+    "realtime",
+    "dall-e",
+    "gpt-image",
+    "chatgpt-image",
+    "sora",
+    "moderation",
+    "babbage",
+    "davinci",
+    "turbo-instruct",
+    "computer-use",
+    "deep-research",
+];
+/// … and the ones that exist only in another interface of OpenAI, also with
+/// a date behind the name.
+const OPENAI_OTHER_INTERFACE: [&str; 6] = [
+    "o1-pro",
+    "o3-pro",
+    "gpt-5-pro",
+    "gpt-5.5-pro",
+    "gpt-5-codex",
+    "gpt-5.1-codex-max",
+];
+/// The same for Gemini: speech, pictures, music, films.
+const GEMINI_OTHER_FAMILIES: [&str; 8] = [
+    "embedding",
+    "-tts",
+    "-image",
+    "native-audio",
+    "imagen",
+    "lyria",
+    "veo",
+    "computer-use",
+];
+
+/// Whether `model` certainly answers no text question. A name of no known
+/// family stays in the list: it may be the newest model.
+fn is_other_model(provider: AiProvider, model: &str) -> bool {
+    let has = |families: &[&str]| families.iter().any(|family| model.contains(family));
+    match provider {
+        AiProvider::Claude => false,
+        // A fine-tuned model carries a name of the user's: only what it is
+        // made from counts, and that always answers text.
+        AiProvider::Openai if model.starts_with("ft:") => false,
+        AiProvider::Openai => {
+            has(&OPENAI_OTHER_FAMILIES)
+                || OPENAI_OTHER_INTERFACE.iter().any(|name| {
+                    model
+                        .strip_prefix(name)
+                        .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit() || c == '-'))
+                })
+        }
+        AiProvider::Gemini => has(&GEMINI_OTHER_FAMILIES),
+    }
+}
+
+/// Reads the names of the models that can answer from the body of a
+/// successful response, the newest first where the provider says when
+/// (Claude, OpenAI), otherwise by name.
 pub fn parse_models(provider: AiProvider, body: &[u8]) -> Result<Vec<String>, NoAnswer> {
     let value: Value = serde_json::from_slice(body).map_err(|_| NoAnswer::Invalid)?;
-    let mut models: Vec<String> = match provider {
-        AiProvider::Claude | AiProvider::Openai => value["data"]
-            .as_array()
-            .ok_or(NoAnswer::Invalid)?
-            .iter()
-            .filter_map(|model| model["id"].as_str())
-            .map(str::to_owned)
-            .collect(),
-        AiProvider::Gemini => value["models"]
-            .as_array()
-            .ok_or(NoAnswer::Invalid)?
-            .iter()
-            .filter(|model| {
-                model["supportedGenerationMethods"]
-                    .as_array()
-                    .is_some_and(|methods| methods.iter().any(|m| m == "generateContent"))
-            })
-            .filter_map(|model| model["name"].as_str())
-            .map(|name| name.strip_prefix("models/").unwrap_or(name).to_owned())
-            .collect(),
+    let list = match provider {
+        AiProvider::Claude | AiProvider::Openai => &value["data"],
+        AiProvider::Gemini => &value["models"],
     };
-    models.retain(|model| provider.is_model_name(model));
-    models.sort();
-    models.dedup();
-    Ok(models)
+    // Claude gives a time in UTC as text, which sorts as it stands, OpenAI
+    // seconds.
+    let mut models: Vec<((i64, &str), &str)> = list
+        .as_array()
+        .ok_or(NoAnswer::Invalid)?
+        .iter()
+        .filter_map(|model| match provider {
+            AiProvider::Claude => Some((
+                (0, model["created_at"].as_str().unwrap_or_default()),
+                model["id"].as_str()?,
+            )),
+            AiProvider::Openai => Some((
+                (model["created"].as_i64().unwrap_or(0), ""),
+                model["id"].as_str()?,
+            )),
+            AiProvider::Gemini => {
+                let name = model["name"].as_str()?;
+                model["supportedGenerationMethods"]
+                    .as_array()?
+                    .iter()
+                    .any(|method| method == "generateContent")
+                    .then(|| ((0, ""), name.strip_prefix("models/").unwrap_or(name)))
+            }
+        })
+        .filter(|(_, model)| provider.is_model_name(model) && !is_other_model(provider, model))
+        .collect();
+    models.sort_by(|(a, first), (b, second)| b.cmp(a).then(first.cmp(second)));
+    let mut names: Vec<String> = models.iter().map(|(_, name)| (*name).to_owned()).collect();
+    names.dedup();
+    Ok(names)
 }
 
 /// The error for a response with status `status` (not 2xx). It is recognised
@@ -611,6 +683,11 @@ fn known_error(provider: AiProvider, status: u16, error: &Value) -> Option<Error
             }
             Some("context_length_exceeded") => Some(ErrorCode::AiRequestTooLarge),
             Some("unsupported_country_region_territory") => Some(ErrorCode::AiNotAvailable),
+            // "This is not a chat model …", "This model is only supported in
+            // v1/responses …"
+            _ if says("not a chat model") || says("only supported in v1/responses") => {
+                Some(ErrorCode::AiModelUnsuitable)
+            }
             _ => None,
         },
         AiProvider::Gemini => {
@@ -1108,6 +1185,111 @@ mod tests {
                 expected,
                 "{}",
                 String::from_utf8_lossy(&body)
+            );
+        }
+    }
+
+    #[test]
+    fn model_lists_start_with_the_newest() {
+        let claude = br#"{"data":[
+            {"id":"claude-old","created_at":"2025-02-19T00:00:00Z"},
+            {"id":"claude-undated"},
+            {"id":"claude-new","created_at":"2026-10-21T00:00:00Z"}],"has_more":false}"#;
+        assert_eq!(
+            parse_models(AiProvider::Claude, claude).unwrap(),
+            ["claude-new", "claude-old", "claude-undated"]
+        );
+        let openai = br#"{"data":[{"id":"gpt-a","created":100},{"id":"gpt-c","created":300},{"id":"gpt-b","created":300}]}"#;
+        assert_eq!(
+            parse_models(AiProvider::Openai, openai).unwrap(),
+            ["gpt-b", "gpt-c", "gpt-a"]
+        );
+    }
+
+    #[test]
+    fn model_lists_leave_out_what_answers_no_text() {
+        let list = |provider: AiProvider, names: &[&str]| {
+            let body = if provider == AiProvider::Gemini {
+                serde_json::json!({ "models": names.iter().map(|name| serde_json::json!({
+                    "name": format!("models/{name}"),
+                    "supportedGenerationMethods": ["generateContent"],
+                })).collect::<Vec<_>>() })
+            } else {
+                serde_json::json!({ "data": names.iter().map(|name| serde_json::json!({ "id": name })).collect::<Vec<_>>() })
+            };
+            parse_models(provider, &serde_json::to_vec(&body).unwrap()).unwrap()
+        };
+        let other = [
+            "babbage-002",
+            "chatgpt-image-latest",
+            "computer-use-preview",
+            "dall-e-3",
+            "davinci-002",
+            "gpt-3.5-turbo-instruct",
+            "gpt-4o-audio-preview",
+            "gpt-4o-mini-transcribe",
+            "gpt-4o-mini-tts",
+            "gpt-4o-realtime-preview",
+            "gpt-5-codex",
+            "gpt-5-pro",
+            "gpt-5-pro-2025-10-06",
+            "gpt-5.5-pro",
+            "gpt-audio-mini",
+            "gpt-image-2",
+            "gpt-realtime",
+            "o1-pro",
+            "o3-deep-research",
+            "omni-moderation-latest",
+            "sora-2",
+            "text-embedding-3-large",
+            "tts-1-hd",
+            "whisper-1",
+        ];
+        assert_eq!(list(AiProvider::Openai, &other), Vec::<String>::new());
+        // Everything else stays, above all names nobody knows yet.
+        let chat = [
+            "chatgpt-9",
+            "ft:gpt-4o:firma:whisper-texte:1",
+            "gpt-5.2-pro",
+            "gpt-6.2-sol",
+            "gpt-7-pro",
+            "o9",
+            "zeta-1",
+        ];
+        assert_eq!(list(AiProvider::Openai, &chat), chat);
+        let other = [
+            "gemini-3-pro-image",
+            "gemini-3.1-flash-tts-preview",
+            "gemini-embedding-2",
+            "imagen-4.0-generate-001",
+            "lyria-3-clip-preview",
+            "veo-3.1-generate-preview",
+        ];
+        assert_eq!(list(AiProvider::Gemini, &other), Vec::<String>::new());
+        let text = [
+            "gemini-3.8-flash",
+            "gemini-flash-lite-latest",
+            "gemma-4-31b-it",
+            "neu-1",
+        ];
+        assert_eq!(list(AiProvider::Gemini, &text), text);
+    }
+
+    #[test]
+    fn a_model_of_another_interface_is_named_as_such() {
+        for message in [
+            "This is not a chat model and thus not supported in the v1/chat/completions endpoint. Did you mean to use v1/completions?",
+            "This model is only supported in v1/responses and not in v1/chat/completions.",
+        ] {
+            let body = serde_json::json!({ "error": { "message": message, "type": "invalid_request_error", "param": "model" } });
+            assert_eq!(
+                status_error(
+                    AiProvider::Openai,
+                    AiRequestKind::Answer,
+                    404,
+                    &serde_json::to_vec(&body).unwrap()
+                ),
+                ErrorCode::AiModelUnsuitable
             );
         }
     }

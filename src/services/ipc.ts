@@ -478,6 +478,7 @@ const errorCodes: Record<ErrorCode, true> = {
   AI_RETENTION_REQUIRED: true,
   AI_NOT_AVAILABLE: true,
   AI_MODEL_UNKNOWN: true,
+  AI_MODEL_UNSUITABLE: true,
   AI_REQUEST_TOO_LARGE: true,
   AI_REQUEST_REJECTED: true,
   AI_REFUSED: true,

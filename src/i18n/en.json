@@ -1410,6 +1410,7 @@
   "error.aiRetentionRequired": "This model is only available if the provider may keep requests for a time. You can switch that on in your account with the provider, or choose another model.",
   "error.aiNotAvailable": "The provider does not offer this in this country, or only with billing (your account with the provider).",
   "error.aiModelUnknown": "The provider does not know this model.",
+  "error.aiModelUnsuitable": "This model does not answer text questions here. Please choose another model (Settings › AI assistant).",
   "error.aiRequestTooLarge": "The request is too large for the model. Send less text along or start a new conversation.",
   "error.aiRequestRejected": "The provider rejected the request (HTTP {status}).",
   "error.aiRefused": "The model declined the request.",

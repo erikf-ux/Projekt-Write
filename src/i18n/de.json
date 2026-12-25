@@ -1410,6 +1410,7 @@
   "error.aiRetentionRequired": "Dieses Modell gibt es nur, wenn der Anbieter Anfragen eine Zeit lang aufbewahren darf. Das lässt sich im Konto beim Anbieter einschalten. Oder ein anderes Modell wählen.",
   "error.aiNotAvailable": "Der Anbieter bietet das in diesem Land nicht oder nur mit Abrechnung an (Konto beim Anbieter).",
   "error.aiModelUnknown": "Der Anbieter kennt dieses Modell nicht.",
+  "error.aiModelUnsuitable": "Dieses Modell beantwortet hier keine Fragen mit Text. Bitte ein anderes Modell wählen (Einstellungen › KI-Assistent).",
   "error.aiRequestTooLarge": "Die Anfrage ist für das Modell zu groß. Weniger Text mitsenden oder eine neue Unterhaltung beginnen.",
   "error.aiRequestRejected": "Der Anbieter hat die Anfrage abgelehnt (HTTP {status}).",
   "error.aiRefused": "Das Modell hat die Anfrage abgelehnt.",

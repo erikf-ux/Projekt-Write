@@ -71,6 +71,7 @@ Auf Rückfrage entschied der Auftraggeber am selben Tag für Weg (1), „Opt-in 
 9. **Modelle.**
    - Für Claude ist `claude-opus-5-6` voreingestellt. Für die Modelle, die es können, bittet die Anfrage um die Ausweichmodelle des Anbieters, falls das Modell ablehnt (`"fallbacks": "default"`, Kopfzeile `anthropic-beta: server-side-fallback-2026-07-01`). Auch das steht in der Vorschau.
    - Für ChatGPT und Gemini gibt es keine Voreinstellung. Der Nutzer lädt die Modellliste beim Anbieter oder gibt einen Modellnamen ein. Die Namen ändern sich oft; eine veraltete Voreinstellung würde nur zu Fehlern führen.
+   - Die Liste lässt nur Modelle weg, die sicher keine Textfrage beantworten (bekannte Familien: Einbettungen, Sprache, Bilder, Musik, Video, Moderation; bei OpenAI auch Modelle, die es nur in der Responses-Schnittstelle gibt). Ein unbekannter Name bleibt stehen, er kann das neueste Modell sein. Die neuesten stehen oben, wenn der Anbieter ein Datum nennt (Claude, OpenAI). Ein Name lässt sich weiter von Hand eingeben. (Phase 24)
    - Frühere Antworten gehen ohne Denkblöcke zurück, nur als Text. Die Vorschau bleibt so lesbar, und ein Anbieterwechsel innerhalb einer Unterhaltung ist möglich.
 10. **Protokoll.**
     - Es enthält nur Anbieter, Art der Anfrage (Antwort oder Modellliste), HTTP-Status und Dauer.
