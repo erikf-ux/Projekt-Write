@@ -302,6 +302,7 @@ pub async fn import_pack(
     file: &Path,
     media_library: &MediaLibrary,
     documents: &crate::services::documents::DocumentRepository,
+    structure: &crate::services::structure::Structure,
 ) -> Result<PackImport, PackError> {
     let path = file.to_owned();
     let (archive, manifest, document) = tokio::task::spawn_blocking(move || open_pack(&path))
@@ -401,6 +402,14 @@ pub async fn import_pack(
         .create_pwrite(&parsed.title, &parsed.language, content)
         .await
         .map_err(|error| PackError::Document(error.to_string()))?;
+    // As with a single `.pwrite` (ADR 0017, decision 7): without its tags
+    // the document is still there.
+    if let Err(error) = structure.tag_by_names(meta.id, &parsed.tags).await {
+        log::warn!(
+            "tags of imported document {} not taken over: {error}",
+            meta.id
+        );
+    }
     Ok(PackImport {
         document_id: meta.id.hyphenated().to_string(),
         title: meta.title,

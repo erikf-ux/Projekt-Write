@@ -210,6 +210,8 @@ export async function importPack(): Promise<boolean> {
   const { documentId, imported, reused } = result.value;
   await useWorkspace.getState().refresh();
   await useMedia.getState().load();
+  // The package brings its tags along.
+  await useStructure.getState().load();
   await useWorkspace.getState().openDocument(documentId);
   useUi.getState().showNotice({ tone: 'info', key: 'export.packImported', params: { imported, reused } });
   return true;

@@ -378,9 +378,9 @@ pub async fn import_pack(
 ) -> Result<Option<crate::services::export::pack::PackImport>, CommandError> {
     let request = request.into_inner();
     let media = state.session.media().await?;
-    let documents = state
+    let (structure, documents) = state
         .session
-        .with_documents(|documents| async move { Ok(documents) })
+        .with_structure(|structure, documents| async move { Ok((structure, documents)) })
         .await?;
     let answer = state.export_files.pick_file(
         FileDialog::Open,
@@ -397,7 +397,7 @@ pub async fn import_pack(
     let Ok(Some(file)) = answer.await else {
         return Ok(None);
     };
-    crate::services::export::pack::import_pack(&file, &media, &documents)
+    crate::services::export::pack::import_pack(&file, &media, &documents, &structure)
         .await
         .map(Some)
         .map_err(pack_error)

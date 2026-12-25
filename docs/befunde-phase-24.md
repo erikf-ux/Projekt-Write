@@ -161,26 +161,27 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Markdown, Formate, Export
 
-| Nr.   | Stufe | Befund                                                                                                                | Stand   |
-| ----- | ----- | --------------------------------------------------------------------------------------------------------------------- | ------- |
-| MD-1  | 1     | Verweis-Links in Aufgabenlisten verlieren beim Speichern ihre Adresse                                                 | behoben |
-| MD-2  | 1     | Überzählige Zellen einer Tabelle verschwinden ohne Hinweis                                                            | behoben |
-| MD-3  | 1     | Eine Tabelle mit unpassender Trennzeile zerfällt in einzelne Buchstaben                                               | behoben |
-| MD-4  | 2     | Kommentare und ungenutzte Link-Definitionen werden gelöscht                                                           | behoben |
-| MD-5  | 3     | Eine Aufgabenliste mit Leerzeilen zerfällt in viele Listen                                                            | behoben |
-| MD-6  | 2     | Überschneiden sich Fett und Kursiv, hält das automatische Speichern an                                                | behoben |
-| MD-7  | 3     | Die zweite Zeile einer Fußnote wird abgetrennt                                                                        | behoben |
-| MD-8  | 2     | Fett und Kursiv nach Code mit `\` am Ende bleiben Sternchen                                                           | behoben |
-| MD-9  | 3     | Eingerückte Codeblöcke, leere Zitate und Ähnliches sperren die ganze Datei in die Quelltextansicht                    | behoben |
-| MD-10 | 2     | Bibliothek exportieren: „index“, „Archiv“ und „Medien“ werden überschrieben oder vermischt; zu lange Namen brechen ab | behoben |
-| MD-11 | 2     | Bibliothek exportieren: Eine nicht lesbare Datei bricht den ganzen Export ab                                          | behoben |
-| MD-12 | 3     | Links auf nicht exportierte Dokumente beschädigen Bilder und Klammern                                                 | behoben |
-| MD-13 | 1     | Eine nicht lesbare `.pwrite`-Datei öffnet leer; Speichern ersetzt ihren Text                                          | behoben |
-| MD-14 | 2     | `.pwrite` nach TXT verliert PDF-Verweise, Bildbeschreibungen und Fußnoten                                             | behoben |
-| MD-15 | 3     | Der Export der Bibliothek nennt Verluste nicht, zeigt keinen Fortschritt und lässt sich nicht abbrechen               | behoben |
-| MD-16 | 2     | Der Markdown-Export fragt vor einem Verlust nicht nach                                                                | behoben |
-| MD-17 | 3     | Pakete tragen die falsche Sprache und keine Tags                                                                      | behoben |
-| MD-18 | 3     | Aus der Quelltextansicht wird der Quelltext gedruckt                                                                  | behoben |
+| Nr.   | Stufe | Befund                                                                                                                                                             | Stand   |
+| ----- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| MD-1  | 1     | Verweis-Links in Aufgabenlisten verlieren beim Speichern ihre Adresse                                                                                              | behoben |
+| MD-2  | 1     | Überzählige Zellen einer Tabelle verschwinden ohne Hinweis                                                                                                         | behoben |
+| MD-3  | 1     | Eine Tabelle mit unpassender Trennzeile zerfällt in einzelne Buchstaben                                                                                            | behoben |
+| MD-4  | 2     | Kommentare und ungenutzte Link-Definitionen werden gelöscht                                                                                                        | behoben |
+| MD-5  | 3     | Eine Aufgabenliste mit Leerzeilen zerfällt in viele Listen                                                                                                         | behoben |
+| MD-6  | 2     | Überschneiden sich Fett und Kursiv, hält das automatische Speichern an                                                                                             | behoben |
+| MD-7  | 3     | Die zweite Zeile einer Fußnote wird abgetrennt                                                                                                                     | behoben |
+| MD-8  | 2     | Fett und Kursiv nach Code mit `\` am Ende bleiben Sternchen                                                                                                        | behoben |
+| MD-9  | 3     | Eingerückte Codeblöcke, leere Zitate und Ähnliches sperren die ganze Datei in die Quelltextansicht                                                                 | behoben |
+| MD-10 | 2     | Bibliothek exportieren: „index“, „Archiv“ und „Medien“ werden überschrieben oder vermischt; zu lange Namen brechen ab                                              | behoben |
+| MD-11 | 2     | Bibliothek exportieren: Eine nicht lesbare Datei bricht den ganzen Export ab                                                                                       | behoben |
+| MD-12 | 3     | Links auf nicht exportierte Dokumente beschädigen Bilder und Klammern                                                                                              | behoben |
+| MD-13 | 1     | Eine nicht lesbare `.pwrite`-Datei öffnet leer; Speichern ersetzt ihren Text                                                                                       | behoben |
+| MD-14 | 2     | `.pwrite` nach TXT verliert PDF-Verweise, Bildbeschreibungen und Fußnoten                                                                                          | behoben |
+| MD-15 | 3     | Der Export der Bibliothek nennt Verluste nicht, zeigt keinen Fortschritt und lässt sich nicht abbrechen                                                            | behoben |
+| MD-16 | 2     | Der Markdown-Export fragt vor einem Verlust nicht nach                                                                                                             | behoben |
+| MD-17 | 3     | Pakete tragen die falsche Sprache und keine Tags                                                                                                                   | behoben |
+| MD-18 | 3     | Aus der Quelltextansicht wird der Quelltext gedruckt                                                                                                               | behoben |
+| MD-19 | 2     | Ein Paket enthält die Tags des Dokuments, beim Importieren gingen sie verloren. Jetzt übernimmt der Import sie wie bei einer einzelnen `.pwrite`-Datei (ADR 0017). | behoben |
 
 ## Medien
 

@@ -504,7 +504,7 @@ async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
     let dir = common::temp_dir("pw-export-");
     let source = create(&dir.path().join("quelle")).await;
     let image = import_svg(&source, "karte.svg").await;
-    let file = pwrite::new_file(
+    let mut file = pwrite::new_file(
         &Uuid::nil().to_string(),
         "Reisebericht",
         "2026-11-11T10:00:00.000Z",
@@ -514,6 +514,7 @@ async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
             {"type": "image", "attrs": {"src": format!("pwmedia://{image}"), "alt": "Karte"}}
         ]}),
     );
+    file.tags = vec!["Reise".to_owned(), "Süden".to_owned()];
     let bytes = pwrite::to_bytes(&file);
     let out = dir.path().join("pakete");
     fs::create_dir_all(&out).unwrap();
@@ -530,9 +531,14 @@ async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
     source.close().await;
 
     let target = create(&dir.path().join("ziel")).await;
-    let imported = pack::import_pack(&package, &target.media(), &target.documents())
-        .await
-        .unwrap();
+    let imported = pack::import_pack(
+        &package,
+        &target.media(),
+        &target.documents(),
+        &target.structure(),
+    )
+    .await
+    .unwrap();
     assert_eq!((imported.imported, imported.reused), (1, 0));
     assert_eq!(imported.title, "Reisebericht");
     let new_id = Uuid::try_parse(&imported.document_id).unwrap();
@@ -546,11 +552,31 @@ async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
     );
     assert!(!text.contains(&image.to_string()));
     // Again: the medium is used, a second document comes.
-    let again = pack::import_pack(&package, &target.media(), &target.documents())
-        .await
-        .unwrap();
+    let again = pack::import_pack(
+        &package,
+        &target.media(),
+        &target.documents(),
+        &target.structure(),
+    )
+    .await
+    .unwrap();
     assert_eq!((again.imported, again.reused), (0, 1));
     assert_eq!(counts(&target).await, (2, 1));
+    // Both documents carry the tags of the package, which exist once.
+    let names: Vec<String> = target
+        .structure()
+        .tags()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|tag| tag.name)
+        .collect();
+    assert_eq!(names, ["Reise", "Süden"]);
+    let tagged: i64 = sqlx::query_scalar("SELECT count(*) FROM document_tags")
+        .fetch_one(target.database().reader())
+        .await
+        .unwrap();
+    assert_eq!(tagged, 4);
 
     let medium_entry = format!("media/{image}.svg");
     let cases: Vec<(&str, Box<Change>)> = vec![
@@ -598,7 +624,13 @@ async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
     for (index, (what, change)) in cases.iter().enumerate() {
         let changed = out.join(format!("fall-{index}.pwritepack"));
         rezip(&package, &changed, change);
-        let result = pack::import_pack(&changed, &target.media(), &target.documents()).await;
+        let result = pack::import_pack(
+            &changed,
+            &target.media(),
+            &target.documents(),
+            &target.structure(),
+        )
+        .await;
         assert!(result.is_err(), "{what} was imported");
         assert_eq!(counts(&target).await, (2, 1), "{what} left something");
     }
@@ -624,9 +656,14 @@ async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
         manifest.1 = serde_json::to_vec(&json).unwrap();
     });
     assert!(
-        pack::import_pack(&disguised, &target.media(), &target.documents())
-            .await
-            .is_err()
+        pack::import_pack(
+            &disguised,
+            &target.media(),
+            &target.documents(),
+            &target.structure()
+        )
+        .await
+        .is_err()
     );
     assert_eq!(counts(&target).await, (2, 1));
     let _ = medium_entry;
@@ -702,7 +739,13 @@ async fn a_small_package_that_unpacks_to_a_gigabyte_is_refused() {
     write_pack(&file, &media, true);
     drop(media);
     assert!(fs::metadata(&file).unwrap().len() < 2 * 1024 * 1024);
-    let result = pack::import_pack(&file, &library.media(), &library.documents()).await;
+    let result = pack::import_pack(
+        &file,
+        &library.media(),
+        &library.documents(),
+        &library.structure(),
+    )
+    .await;
     assert!(
         matches!(result, Err(pack::PackError::Refused(_))),
         "{result:?}"
@@ -736,9 +779,14 @@ async fn a_package_with_many_large_photos_is_imported() {
         .collect();
     write_pack(&file, &media, false);
     drop(media);
-    let outcome = pack::import_pack(&file, &library.media(), &library.documents())
-        .await
-        .unwrap();
+    let outcome = pack::import_pack(
+        &file,
+        &library.media(),
+        &library.documents(),
+        &library.structure(),
+    )
+    .await
+    .unwrap();
     assert_eq!((outcome.imported, outcome.reused), (40, 0));
 
     // The backup of such a library passes its own check.

@@ -121,6 +121,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 
 #### Markdown und Export
 
+- Ein importiertes Paket bringt die Tags seines Dokuments mit.
 - Link-Adressen in Aufgabenlisten, Kommentare und ungenutzte Link-Definitionen bleiben beim Speichern einer Markdown-Datei erhalten.
 - Tabellen mit überzähligen Zellen oder unpassender Trennzeile verlieren keinen Text mehr; der Hinweis nennt, was verloren ginge.
 - Fett und Kursiv dürfen sich überschneiden, ohne dass das Speichern anhält. Aufgabenlisten mit Leerzeilen und mehrzeilige Fußnoten bleiben zusammen.
