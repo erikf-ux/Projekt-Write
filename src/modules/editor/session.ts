@@ -156,6 +156,8 @@ export interface ViewSwitch {
   ok: boolean;
   /** Why the rich view is not possible (empty if `ok`). */
   issues: ProbeIssue[];
+  /** What Markdown would lose and nobody has agreed to yet: the rich view stays. */
+  losses?: Loss[];
 }
 
 const SURFACE_CLASS = 'pw-surface';
@@ -427,14 +429,20 @@ export class EditorSession implements TextSession {
 
   /**
    * Switches between rich text and source view (Markdown only). The text
-   * goes over unchanged; to rich text only if the probe finds nothing.
+   * goes over unchanged; to rich text only if the probe finds nothing, to
+   * the source only if saving would not have to ask: the source is the
+   * Markdown text, so what that cannot hold would be gone without a word.
    */
   toggleView(): ViewSwitch {
     if (!this.isMarkdown) {
       return { ok: false, issues: [] };
     }
     if (this.view === 'rich') {
-      const text = this.text();
+      const request = this.saveRequest();
+      if (request.kind === 'blocked') {
+        return { ok: false, issues: [], losses: request.losses };
+      }
+      const { text } = request;
       if (this.plain) {
         this.replace(this.plain, plainDocument(text));
       } else {

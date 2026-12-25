@@ -810,7 +810,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         return false;
       }
       const result = session.toggleView();
-      patch(id, { view: session.view, viewIssues: result.issues });
+      patch(id, {
+        view: session.view,
+        viewIssues: result.issues,
+        // The same question as before saving, instead of the source view.
+        ...(result.losses ? { state: 'blocked' as const, losses: result.losses, error: null } : {}),
+      });
       return result.ok;
     },
 
