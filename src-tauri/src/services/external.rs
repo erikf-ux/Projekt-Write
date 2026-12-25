@@ -274,6 +274,20 @@ impl ExternalFiles {
     }
 
     /// The file behind an id.
+    /// SHA-256 of the bytes that were read from or written to the file last.
+    pub fn known_sha256(&self, id: &str) -> Option<String> {
+        let open = lock(&self.open);
+        let loaded = open.get(id)?.loaded.as_ref()?;
+        Some(
+            loaded
+                .stamp
+                .hash
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+        )
+    }
+
     pub fn path(&self, id: &str) -> Result<PathBuf, ExternalError> {
         lock(&self.open)
             .get(id)

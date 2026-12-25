@@ -13,9 +13,12 @@ use crate::commands::documents::{DocumentSummary, document_error};
 use crate::commands::external::external_error;
 use crate::commands::input::{EmptyRequest, Input, Validate};
 use crate::error::{CommandError, ErrorCode};
-use crate::services::documents::{DocumentFormat, DocumentRepository, MAX_DOCUMENT_BYTES};
+use crate::services::documents::{
+    DocumentError, DocumentFormat, DocumentRepository, MAX_DOCUMENT_BYTES, sha256_hex,
+};
 use crate::services::encoding::{self, LineEnding, TextEncoding};
 use crate::services::external::{ExternalFileInfo, ExternalFiles, kind_of_path};
+use crate::services::locale::Locale;
 use crate::services::pwrite;
 use crate::services::recovery::{
     Draft, DraftOwner, Drafts, RecoveryError, external_key, is_external_key, library_key, valid_key,
@@ -112,6 +115,22 @@ impl Validate for DraftRequest {
     }
 }
 
+/// What has happened to the document or file since the draft was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DraftState {
+    Same,
+    /// Something else was saved after the draft.
+    Changed,
+    /// The document is in the trash; restoring takes it out.
+    Trashed,
+    /// The document has another format now: the draft becomes a new one.
+    Converted,
+    /// The document or file is gone: the draft becomes a new document.
+    Missing,
+}
+
 /// A draft offered after a start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -126,8 +145,7 @@ pub struct DraftEntry {
     pub title: String,
     pub format: DocumentFormat,
     pub updated_at: String,
-    /// The external file is gone; restoring creates a library document.
-    pub missing: bool,
+    pub state: DraftState,
 }
 
 /// What a restored draft became.
@@ -141,8 +159,10 @@ pub enum RestoredDraft {
     External {
         file: ExternalFileInfo,
         text: String,
+        /// The file was changed after the draft: the tab asks before saving.
+        changed: bool,
     },
-    /// The external file was gone: the draft became a library document.
+    /// The draft became a new library document (see [`DraftState`]).
     Created { document: DocumentSummary },
 }
 
@@ -197,6 +217,7 @@ pub async fn recovery_write(
                         now,
                         text,
                     );
+                    draft.title = Some(meta.title);
                     draft.base_sha256 = Some(meta.content_sha256);
                     write_blocking(documents.drafts(), draft).await
                 })
@@ -214,6 +235,7 @@ pub async fn recovery_write(
                 now,
                 request.text,
             );
+            draft.base_sha256 = state.external.known_sha256(&id);
             draft.encoding = request.encoding;
             draft.line_ending = request.line_ending;
             write_blocking(state.external_drafts.clone(), draft).await
@@ -264,8 +286,9 @@ fn take_over_external(library: &Drafts, app: &Drafts) {
 }
 
 /// The drafts of earlier runs that differ from the saved state (after a
-/// start), newest first. Drafts that match it or of documents that are gone
-/// are removed. The drafts of this run belong to its open tabs.
+/// start), newest first. Only drafts that match it are removed: what cannot
+/// be compared may be the only copy of its text. The drafts of this run
+/// belong to its open tabs.
 #[tauri::command]
 pub async fn recovery_list(
     state: State<'_, AppState>,
@@ -286,16 +309,18 @@ pub async fn recovery_list(
                             library_entry(&documents, &key, &draft, document_id).await
                         }
                         DraftOwner::External { path } => {
-                            external_entry(&key, &draft, Path::new(path))
+                            Ok(external_entry(&key, &draft, Path::new(path)))
                         }
                     };
                     match entry {
-                        Some(entry) => entries.push(entry),
-                        None => {
+                        Ok(Some(entry)) => entries.push(entry),
+                        Ok(None) => {
                             if let Err(error) = drafts.remove(&key) {
                                 log::warn!("recovery draft {key} not removed: {error}");
                             }
                         }
+                        // The next start offers it.
+                        Err(error) => log::warn!("recovery draft {key} not compared: {error}"),
                     }
                 }
             }
@@ -305,30 +330,60 @@ pub async fn recovery_list(
         .await
 }
 
+/// The offer for the draft of a library document; `None` when the document
+/// holds the text already.
 async fn library_entry(
     documents: &DocumentRepository,
     key: &str,
     draft: &Draft,
     document_id: &str,
-) -> Option<DraftEntry> {
-    let id = Uuid::try_parse(document_id).ok()?;
-    let meta = documents.get(id).await.ok()??;
-    if meta.deleted_at.is_some()
-        || documents
-            .matches_stored(id, &draft.text)
-            .await
-            .unwrap_or(true)
-    {
-        return None;
-    }
-    Some(DraftEntry {
+) -> Result<Option<DraftEntry>, DocumentError> {
+    let mut entry = DraftEntry {
         key: key.to_owned(),
         external: false,
-        title: meta.title,
-        format: meta.format,
+        title: draft.title.clone().unwrap_or_default(),
+        format: draft.format,
         updated_at: draft.updated_at.clone(),
-        missing: false,
-    })
+        state: DraftState::Missing,
+    };
+    let Ok(id) = Uuid::try_parse(document_id) else {
+        return Ok(Some(entry));
+    };
+    match documents.matches_stored(id, &draft.text).await {
+        Ok(true) => return Ok(None),
+        // Deleting a document for good takes its drafts along: this one was
+        // lost in another way.
+        Err(DocumentError::NotFound) => return Ok(Some(entry)),
+        Ok(false) => {}
+        Err(error) => log::warn!("document of the recovery draft {key} not readable: {error}"),
+    }
+    let Some(meta) = documents.get(id).await? else {
+        return Ok(Some(entry));
+    };
+    entry.state = if meta.format != draft.format {
+        DraftState::Converted
+    } else if meta.deleted_at.is_some() {
+        DraftState::Trashed
+    } else if changed_since(draft, &meta.content_sha256) {
+        DraftState::Changed
+    } else {
+        DraftState::Same
+    };
+    entry.title = meta.title;
+    Ok(Some(entry))
+}
+
+/// Whether the saved state is another than the one the draft started from.
+fn changed_since(draft: &Draft, sha256: &str) -> bool {
+    draft
+        .base_sha256
+        .as_deref()
+        .is_some_and(|base| base != sha256)
+}
+
+/// The same for an external file.
+fn file_changed_since(draft: &Draft, path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|data| changed_since(draft, &sha256_hex(&data)))
 }
 
 fn external_entry(key: &str, draft: &Draft, path: &Path) -> Option<DraftEntry> {
@@ -346,7 +401,13 @@ fn external_entry(key: &str, draft: &Draft, path: &Path) -> Option<DraftEntry> {
         title: name,
         format: draft.format,
         updated_at: draft.updated_at.clone(),
-        missing,
+        state: if missing {
+            DraftState::Missing
+        } else if file_changed_since(draft, path) {
+            DraftState::Changed
+        } else {
+            DraftState::Same
+        },
     })
 }
 
@@ -364,10 +425,42 @@ fn external_matches(draft: &Draft, path: &Path) -> bool {
     encoding::decode(&data).is_ok_and(|decoded| decoded.text == draft.text)
 }
 
+/// The draft as a new document of the library.
+async fn create_from(
+    documents: &DocumentRepository,
+    title: Option<&str>,
+    draft: &Draft,
+    locale: Locale,
+) -> Result<RestoredDraft, CommandError> {
+    let title = title
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or(match locale {
+            Locale::De => "Wiederhergestellt",
+            Locale::En => "Restored",
+        });
+    let meta = if draft.format.is_rich_text() {
+        let content = serde_json::from_str(&draft.text)
+            .map_err(|_| CommandError::new(ErrorCode::PwriteInvalid))?;
+        documents
+            .create_pwrite(title, pwrite::language_tag(locale), content)
+            .await
+    } else {
+        documents
+            .create(title, draft.format, draft.text.as_bytes())
+            .await
+    }
+    .map_err(document_error)?;
+    log::info!("recovery draft restored as the new document {}", meta.id);
+    Ok(RestoredDraft::Created {
+        document: DocumentSummary::from(&meta),
+    })
+}
+
 /// Restores a draft (stage 2): a library document saves it after keeping
-/// the current state as a version; a vanished external file becomes a
-/// library document; both end the draft. An external file opens with it as an
-/// unsaved change: the draft stays until the tab has written its own.
+/// the current state as a version; where the draft does not fit any more
+/// (vanished file or document, converted since) it becomes a new document;
+/// both end the draft. An external file opens with it as an unsaved change:
+/// the draft stays until the tab has written its own.
 #[tauri::command]
 pub async fn recovery_restore(
     state: State<'_, AppState>,
@@ -376,7 +469,7 @@ pub async fn recovery_restore(
     let key = request.into_inner().key;
     let external = state.external.clone();
     let app = state.external_drafts.clone();
-    let language = pwrite::language_tag(state.ui.locale());
+    let locale = state.ui.locale();
     state
         .session
         .with_documents(|documents| async move {
@@ -386,49 +479,44 @@ pub async fn recovery_restore(
                 documents.drafts()
             };
             let draft = drafts.read(&key).map_err(recovery_error)?;
-            match &draft.owner {
+            let restored = match &draft.owner {
                 DraftOwner::Library { document_id } => {
-                    let id = parse_id(document_id)?;
-                    let meta = documents
-                        .apply_draft(id, &draft.text)
-                        .await
-                        .map_err(document_error)?;
-                    drafts.remove(&key).map_err(recovery_error)?;
-                    Ok(RestoredDraft::Library {
-                        document: DocumentSummary::from(&meta),
-                    })
+                    let current = match Uuid::try_parse(document_id) {
+                        Ok(id) => documents.get(id).await.map_err(document_error)?,
+                        Err(_) => None,
+                    };
+                    match current {
+                        Some(meta) if meta.format == draft.format => {
+                            let language = pwrite::language_tag(locale);
+                            let meta = documents
+                                .apply_draft(meta.id, &draft.text, language)
+                                .await
+                                .map_err(document_error)?;
+                            RestoredDraft::Library {
+                                document: DocumentSummary::from(&meta),
+                            }
+                        }
+                        current => {
+                            let title = current.map(|meta| meta.title).or(draft.title.clone());
+                            create_from(&documents, title.as_deref(), &draft, locale).await?
+                        }
+                    }
                 }
                 DraftOwner::External { path } => {
                     let path = PathBuf::from(path);
                     if path.is_file() {
-                        let file = external.register(&path).map_err(external_error)?;
                         return Ok(RestoredDraft::External {
-                            file,
+                            changed: file_changed_since(&draft, &path),
+                            file: external.register(&path).map_err(external_error)?,
                             text: draft.text.clone(),
                         });
                     }
-                    let title = path
-                        .file_stem()
-                        .map(|stem| stem.to_string_lossy().into_owned())
-                        .filter(|stem| !stem.trim().is_empty())
-                        .unwrap_or_else(|| "Wiederhergestellt".to_owned());
-                    let meta = if draft.format.is_rich_text() {
-                        let content: serde_json::Value = serde_json::from_str(&draft.text)
-                            .map_err(|_| CommandError::new(ErrorCode::PwriteInvalid))?;
-                        documents.create_pwrite(&title, language, content).await
-                    } else {
-                        documents
-                            .create(&title, draft.format, draft.text.as_bytes())
-                            .await
-                    }
-                    .map_err(document_error)?;
-                    drafts.remove(&key).map_err(recovery_error)?;
-                    log::info!("draft of a vanished file restored as document {}", meta.id);
-                    Ok(RestoredDraft::Created {
-                        document: DocumentSummary::from(&meta),
-                    })
+                    let title = path.file_stem().map(|stem| stem.to_string_lossy());
+                    create_from(&documents, title.as_deref(), &draft, locale).await?
                 }
-            }
+            };
+            drafts.remove(&key).map_err(recovery_error)?;
+            Ok(restored)
         })
         .await
 }

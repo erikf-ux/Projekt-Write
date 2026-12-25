@@ -41,6 +41,7 @@ import {
   getTextSession,
   type SaveRequest,
 } from '@/modules/editor/session';
+import { useHistory } from '@/modules/history/historyStore';
 import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { setDocumentReloader, useStructure } from '@/modules/structure/structureStore';
@@ -68,6 +69,16 @@ export type SaveState = 'saved' | 'pending' | 'saving' | 'error' | 'blocked';
 export interface OpenOptions {
   /** Make it the active tab (default `true`). */
   activate?: boolean;
+}
+
+/** Error codes of a document whose file has to come from its history. */
+const UNREADABLE = new Set(['DOCUMENT_FILE_MISSING', 'DOCUMENT_NOT_TEXT', 'PWRITE_INVALID']);
+
+/** The text of a crash for an external file (stage 2). */
+export interface FileDraft {
+  text: string;
+  /** The file was changed after it: the tab asks as after any change from outside. */
+  changed: boolean;
 }
 
 /** Rich text, Markdown source, or plain text (`.txt`). */
@@ -212,10 +223,10 @@ interface WorkspaceStore {
   newCodeFile: (dialogTitle: string) => Promise<boolean>;
   /**
    * Opens a file Rust registered (dialog, recent list, start argument). With
-   * `draftText` the tab shows that text as an unsaved change (stage 2);
-   * false: it does not. Changes in an open tab are asked about first.
+   * `draft` the tab shows that text as an unsaved change (stage 2); false:
+   * it does not. Changes in an open tab are asked about first.
    */
-  openExternal: (info: ExternalFileInfo, draftText?: string, options?: OpenOptions) => Promise<boolean>;
+  openExternal: (info: ExternalFileInfo, draft?: FileDraft, options?: OpenOptions) => Promise<boolean>;
   openRecentFile: (recentId: string, name: string) => Promise<boolean>;
   forgetRecentFile: (recentId: string) => Promise<void>;
   refreshRecentFiles: () => Promise<void>;
@@ -891,7 +902,22 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       const result = await call('document_read', { id });
       if (!result.ok) {
         void removeTab(id);
-        set({ lastError: result.error });
+        if (UNREADABLE.has(result.error.code)) {
+          useUi.getState().showNotice({
+            tone: 'error',
+            key: 'document.unreadable',
+            params: { title: summary?.title ?? '' },
+            error: result.error,
+            action: {
+              labelKey: 'command.document.history',
+              run: () => {
+                useHistory.getState().open(id);
+              },
+            },
+          });
+        } else {
+          set({ lastError: result.error });
+        }
         return false;
       }
       const { document, text } = result.value;
@@ -1156,7 +1182,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     },
 
     addDocument: (summary) => {
-      set((state) => ({ documents: upsert(state.documents, summary) }));
+      set((state) => ({
+        documents: upsert(state.documents, summary),
+        trash: state.trash.filter((entry) => entry.id !== summary.id),
+      }));
     },
 
     openFile: async (dialogTitle) => {
@@ -1177,7 +1206,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return result.value ? get().openExternal(result.value) : false;
     },
 
-    openExternal: async (info, draftText, options) => {
+    openExternal: async (info, draft, options) => {
       const activate = options?.activate ?? true;
       const tab = externalTabId(info.id);
       const existing = get().open[tab];
@@ -1186,7 +1215,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         if (activate) {
           get().activate(tab);
         }
-        if (draftText === undefined) {
+        if (draft === undefined) {
           return true;
         }
         // The draft replaces what the tab shows; the file stays as it is.
@@ -1204,7 +1233,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         sources.delete(tab);
         closeSession(tab);
         patch(tab, {
-          loadedText: draftText,
+          loadedText: draft.text,
           state: 'pending',
           error: null,
           losses: [],
@@ -1212,6 +1241,9 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           revision: now.revision + 1,
           generation: now.generation + 1,
         });
+        if (draft.changed) {
+          patchExternal(tab, { outside: 'changed', outsideDeferred: false });
+        }
         return true;
       }
       if (info.large) {
@@ -1246,17 +1278,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         return false;
       }
       const text = result.value;
-      const restored = draftText !== undefined && !text.newerFormat;
+      const restored = draft !== undefined && !text.newerFormat;
       patch(tab, {
-        loadedText: restored ? draftText : text.text,
+        loadedText: restored ? draft.text : text.text,
         savedText: text.text,
         loaded: true,
         readOnly: text.newerFormat,
         ...(restored ? { state: 'pending' as const } : {}),
       });
       patchExternal(tab, loadedExternal(text));
+      if (restored && draft.changed) {
+        patchExternal(tab, { outside: 'changed' });
+      }
       void get().refreshRecentFiles();
-      return restored || draftText === undefined;
+      return restored || draft === undefined;
     },
 
     openRecentFile: async (recentId, name) => {

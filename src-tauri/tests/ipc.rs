@@ -2426,7 +2426,7 @@ fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
     let list = call(&app, "recovery_list", json!({})).unwrap();
     assert_eq!(list[0]["title"], "Notiz.txt");
     assert_eq!(list[0]["external"], true);
-    assert_eq!(list[0]["missing"], false);
+    assert_eq!(list[0]["state"], "same");
     let key = list[0]["key"].as_str().unwrap().to_owned();
     let restored = call(&app, "recovery_restore", json!({ "key": key })).unwrap();
     assert_eq!(restored["kind"], "external");
@@ -2444,7 +2444,7 @@ fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
     // A vanished file: the draft becomes a library document.
     std::fs::remove_file(&path).unwrap();
     let list = call(&app, "recovery_list", json!({})).unwrap();
-    assert_eq!(list[0]["missing"], true);
+    assert_eq!(list[0]["state"], "missing");
     let created = call(&app, "recovery_restore", json!({ "key": key })).unwrap();
     assert_eq!(created["kind"], "created");
     assert_eq!(created["document"]["title"], "Notiz");
@@ -2575,6 +2575,218 @@ fn a_draft_put_off_with_later_survives_further_writing() {
         assert_eq!(read["text"], text);
     }
     assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+    app.shut_down();
+}
+
+/// A saved document whose tab held `text` when the app died.
+fn document_with_a_draft(app: &TestApp, format: &str, saved: &str, text: &str) -> String {
+    let document = json!({ "title": "Roman", "format": format });
+    let id = call(app, "document_create", document).unwrap()["id"].clone();
+    let save = json!({ "id": id, "text": saved });
+    call(app, "document_save", save).unwrap();
+    let target = json!({ "kind": "library", "id": id });
+    let draft = json!({ "target": target, "text": text });
+    call(app, "recovery_write", draft).unwrap();
+    id.as_str().unwrap().to_owned()
+}
+
+fn rich_text(text: &str) -> String {
+    json!({ "type": "doc", "content": [
+        { "type": "paragraph", "content": [{ "type": "text", "text": text }] }
+    ] })
+    .to_string()
+}
+
+fn document_file(app: &TestApp, format: &str, id: &str) -> PathBuf {
+    let folder = match format {
+        "txt" => "text",
+        "md" => "markdown",
+        _ => "richtext",
+    };
+    app.path(&format!(
+        "Dokumente/ProjectWrite/documents/{folder}/{id}.{format}"
+    ))
+}
+
+fn text_of(app: &TestApp, id: &str) -> Value {
+    call(app, "document_read", json!({ "id": id })).unwrap()["text"].clone()
+}
+
+/// Damages the file of a document; `None` removes it.
+fn damage(file: &Path, left: Option<usize>) {
+    match left {
+        Some(bytes) => {
+            let data = std::fs::read(file).unwrap();
+            std::fs::write(file, &data[..bytes]).unwrap();
+        }
+        None => std::fs::remove_file(file).unwrap(),
+    }
+}
+
+#[test]
+fn a_draft_is_offered_and_restored_although_its_document_cannot_be_read() {
+    for (format, left) in [("md", None), ("pwrite", None), ("pwrite", Some(40))] {
+        let app = app_with_library();
+        let (saved, text) = match format {
+            "md" => ("Kapitel 1\n".to_owned(), "Kapitel 1 und 2\n".to_owned()),
+            _ => (rich_text("Kapitel 1"), rich_text("Kapitel 1 und 2")),
+        };
+        let id = document_with_a_draft(&app, format, &saved, &text);
+        damage(&document_file(&app, format, &id), left);
+        let app = after_a_crash(app);
+        // Exactly now the draft may be the only copy of the text.
+        let offered = offered_drafts(&app);
+        assert_eq!(offered.len(), 1, "{format} {left:?}");
+        assert_eq!(offered[0]["title"], "Roman");
+        let restored = call(&app, "recovery_restore", json!({ "key": id })).unwrap();
+        assert_eq!(restored["document"]["id"], id, "{format} {left:?}");
+        assert_eq!(text_of(&app, &id), text, "{format} {left:?}");
+        assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+        app.shut_down();
+    }
+}
+
+#[test]
+fn a_version_is_restored_although_the_file_is_damaged_or_missing() {
+    for (format, left) in [("md", None), ("pwrite", None), ("pwrite", Some(40))] {
+        let app = app_with_library();
+        let text = match format {
+            "md" => "Kapitel 1\n".to_owned(),
+            _ => rich_text("Kapitel 1"),
+        };
+        let id = document_with_a_draft(&app, format, &text, &text);
+        let versions = call(&app, "document_versions", json!({ "id": id })).unwrap();
+        damage(&document_file(&app, format, &id), left);
+
+        // A missing file is no "unsafe name".
+        let read = call(&app, "document_read", json!({ "id": id })).unwrap_err();
+        let code = if left.is_none() {
+            "DOCUMENT_FILE_MISSING"
+        } else {
+            "PWRITE_INVALID"
+        };
+        assert_eq!(read["code"], code, "{format} {left:?}");
+
+        let version = json!({ "id": versions[0]["id"] });
+        let restored = call(&app, "document_version_restore", version).unwrap();
+        assert_eq!(restored["title"], "Roman");
+        assert_eq!(text_of(&app, &id), text, "{format} {left:?}");
+        // What was left of the damaged file stays in the history.
+        let versions = call(&app, "document_versions", json!({ "id": id })).unwrap();
+        let kept = versions
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|version| version["sizeBytes"].as_u64() == left.map(|bytes| bytes as u64));
+        assert_eq!(kept, left.is_some(), "{versions}");
+        app.shut_down();
+    }
+}
+
+#[test]
+fn a_draft_in_the_format_before_converting_becomes_a_document_of_its_own() {
+    for (before, after) in [("pwrite", "md"), ("txt", "pwrite")] {
+        let app = app_with_library();
+        let text = |format: &str, text: &str| match format {
+            "pwrite" => rich_text(text),
+            _ => format!("{text}\n"),
+        };
+        let draft = text(before, "Eins und zwei");
+        let id = document_with_a_draft(&app, before, &text(before, "Eins"), &draft);
+        let converted = text(after, "Eins, umgewandelt");
+        call(
+            &app,
+            "document_convert",
+            json!({ "id": id, "format": after, "text": converted }),
+        )
+        .unwrap();
+        let app = after_a_crash(app);
+        let offered = offered_drafts(&app);
+        assert_eq!(offered[0]["format"], before);
+        assert_eq!(offered[0]["state"], "converted");
+        let restored = call(&app, "recovery_restore", json!({ "key": id })).unwrap();
+        assert_eq!(restored["kind"], "created");
+        assert_eq!(restored["document"]["title"], "Roman");
+        assert_eq!(restored["document"]["format"], before);
+        let created = restored["document"]["id"].as_str().unwrap();
+        assert_eq!(text_of(&app, created), draft);
+        assert_eq!(text_of(&app, &id), converted);
+        app.shut_down();
+    }
+}
+
+#[test]
+fn a_draft_brings_its_document_back_from_the_trash() {
+    let app = app_with_library();
+    let id = document_with_a_draft(&app, "md", "Eins\n", "Eins\nZwei Seiten\n");
+    call(&app, "document_delete", json!({ "id": id })).unwrap();
+    let app = after_a_crash(app);
+    assert_eq!(offered_drafts(&app)[0]["state"], "trashed");
+    let restored = call(&app, "recovery_restore", json!({ "key": id })).unwrap();
+    assert_eq!(restored["document"]["id"], id);
+    assert_eq!(text_of(&app, &id), "Eins\nZwei Seiten\n");
+    assert_eq!(documents_list(&app)[0]["id"], id);
+
+    // Deleted for good is deleted for good.
+    let target = json!({ "kind": "library", "id": id });
+    let draft = json!({ "target": target, "text": "Drei\n" });
+    call(&app, "recovery_write", draft).unwrap();
+    call(&app, "document_delete", json!({ "id": id })).unwrap();
+    call(&app, "document_purge", json!({ "id": id })).unwrap();
+    let app = after_a_crash(app);
+    assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+    app.shut_down();
+}
+
+#[test]
+fn a_draft_whose_document_the_library_does_not_know_becomes_a_new_document() {
+    // A power failure can take the entry of a new document with it, a backup
+    // brought back may be older than the document.
+    let app = app_with_library();
+    let id = document_with_a_draft(&app, "md", "Eins\n", "Eins\nZwei\n");
+    let draft_file = |id: &str| app.path(&format!("Dokumente/ProjectWrite/recovery/{id}.json"));
+    let unknown = "0b8f8f4e-6d0e-4f3e-9a3c-2a1d3c4b5e6f";
+    let draft = std::fs::read_to_string(draft_file(&id)).unwrap();
+    std::fs::remove_file(draft_file(&id)).unwrap();
+    std::fs::write(draft_file(unknown), draft.replace(&id, unknown)).unwrap();
+    let app = after_a_crash(app);
+    let offered = offered_drafts(&app);
+    assert_eq!(offered[0]["title"], "Roman");
+    assert_eq!(offered[0]["state"], "missing");
+    let restored = call(&app, "recovery_restore", json!({ "key": unknown })).unwrap();
+    assert_eq!(restored["kind"], "created");
+    let created = restored["document"]["id"].as_str().unwrap();
+    assert_eq!(text_of(&app, created), "Eins\nZwei\n");
+    assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+    app.shut_down();
+}
+
+#[test]
+fn the_offer_says_when_something_was_saved_after_the_draft() {
+    let app = app_with_library();
+    let (path, _) = external_file_with_a_draft(&app, "Montag\n", "Montag\nnoch ein Satz\n");
+    let id = document_with_a_draft(&app, "md", "Montag\n", "Montag\nein Satz mehr\n");
+    let app = after_a_crash(app);
+    let states = |app: &TestApp| -> Vec<Value> {
+        offered_drafts(app)
+            .iter()
+            .map(|entry| entry["state"].clone())
+            .collect()
+    };
+    assert_eq!(states(&app), ["same", "same"]);
+
+    std::fs::write(&path, "Freitag, vier neue Seiten\n").unwrap();
+    let save = json!({ "id": id, "text": "Freitag\n" });
+    call(&app, "document_save", save).unwrap();
+    assert_eq!(states(&app), ["changed", "changed"]);
+    // The tab asks before it replaces the newer text of the file.
+    let key = offered_drafts(&app)
+        .iter()
+        .find(|entry| entry["external"] == true)
+        .unwrap()["key"]
+        .clone();
+    let restored = call(&app, "recovery_restore", json!({ "key": key })).unwrap();
+    assert_eq!(restored["changed"], true);
     app.shut_down();
 }
 

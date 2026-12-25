@@ -5,7 +5,6 @@
  * (Rust), so nothing is lost.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { create } from 'zustand';
 import { Dialog } from '@/components/Dialog';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT, type MessageKey } from '@/i18n';
@@ -18,30 +17,9 @@ import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import type { VersionKind } from '@/types/generated/VersionKind';
 import type { VersionSummary } from '@/types/generated/VersionSummary';
 import { changeCounts, diffLines, sideBySide, splitLines } from './diff';
+import { useHistory } from './historyStore';
 
-interface HistoryStore {
-  /** The document whose versions are shown. */
-  documentId: string | null;
-  /** The document a name is asked for ("Version speichern"). */
-  naming: string | null;
-  open: (id: string) => void;
-  close: () => void;
-  askName: (id: string | null) => void;
-}
-
-export const useHistory = create<HistoryStore>((set) => ({
-  documentId: null,
-  naming: null,
-  open: (id) => {
-    set({ documentId: id });
-  },
-  close: () => {
-    set({ documentId: null });
-  },
-  askName: (id) => {
-    set({ naming: id });
-  },
-}));
+export { useHistory } from './historyStore';
 
 const CURRENT = 'current';
 /** Rows shown at most; longer comparisons say how many were left out. */
@@ -124,11 +102,11 @@ function History({ documentId }: { documentId: string }) {
       if (id === CURRENT) {
         if (live === undefined) {
           void call('document_read', { id: documentId }).then((result) => {
-            if (result.ok) {
-              setTexts((previous) => ({
-                ...previous,
-                [CURRENT]: comparisonText(result.value.document.format, result.value.text),
-              }));
+            // A file that is damaged or missing: the versions show alone.
+            const text = result.ok ? comparisonText(result.value.document.format, result.value.text) : '';
+            setTexts((previous) => ({ ...previous, [CURRENT]: text }));
+            if (!result.ok) {
+              setError(result.error);
             }
           });
         }
@@ -169,6 +147,10 @@ function History({ documentId }: { documentId: string }) {
     }
     if (await useWorkspace.getState().restoreVersion(documentId, leftVersion.id)) {
       close();
+      if (!document) {
+        // Its file could not be opened before.
+        await useWorkspace.getState().openDocument(documentId);
+      }
     }
   };
 

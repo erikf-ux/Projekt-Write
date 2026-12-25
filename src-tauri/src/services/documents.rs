@@ -33,7 +33,7 @@ use crate::security::paths::{PathError, SafeRoot};
 use crate::services::extensions;
 use crate::services::formats::FormatEntry;
 use crate::services::history::{History, HistoryError, VersionKind, VersionSummary};
-use crate::services::pwrite;
+use crate::services::pwrite::{self, PwriteFile};
 use crate::services::recovery::{self, Drafts, OwnDrafts};
 
 /// Largest document content accepted (64 MiB). A 50,000-word text is about
@@ -163,6 +163,9 @@ pub enum DocumentError {
     NotFound,
     #[error("document is in the trash")]
     InTrash,
+    /// The entry is there, its file is not (deleted outside the app).
+    #[error("the file of the document is missing")]
+    FileMissing,
     #[error("invalid title: {0}")]
     InvalidTitle(&'static str),
     #[error("document content is larger than {MAX_DOCUMENT_BYTES} bytes")]
@@ -412,7 +415,12 @@ impl DocumentRepository {
         let relative = meta.format.relative_path(meta.id);
         let root = self.root.clone();
         let content = blocking(move || -> Result<Vec<u8>, DocumentError> {
-            let path = root.resolve_file(&relative)?;
+            let path = match root.resolve_file(&relative) {
+                Err(PathError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                    return Err(DocumentError::FileMissing);
+                }
+                resolved => resolved?,
+            };
             Ok(atomic::read_limited(&path, MAX_DOCUMENT_BYTES)?)
         })
         .await?;
@@ -441,7 +449,18 @@ impl DocumentRepository {
         Ok((meta, content))
     }
 
-    /// Saves new content. Unchanged content is not written again.
+    /// The content as [`Self::read`] gives it; `None` when the file is missing.
+    async fn stored(&self, id: Uuid) -> Result<Option<Vec<u8>>, DocumentError> {
+        match self.read(id).await {
+            Ok((_, content)) => Ok(Some(content)),
+            Err(DocumentError::FileMissing) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Saves new content. Unchanged content is not written again; the file
+    /// decides that, not the row: they differ after a save that failed
+    /// halfway, or when the file was changed or deleted from outside.
     pub async fn save(&self, id: Uuid, content: &[u8]) -> Result<SaveOutcome, DocumentError> {
         check_size(content)?;
         let _guard = self.write_lock.lock().await;
@@ -450,14 +469,23 @@ impl DocumentRepository {
             return Err(DocumentError::InTrash);
         }
         let sha = sha256_hex(content);
-        if sha == meta.content_sha256 && content.len() as u64 == meta.size_bytes {
-            return Ok(SaveOutcome::Unchanged(meta));
-        }
-
         let relative = meta.format.relative_path(meta.id);
         let path = self.prepare_path(meta.format, &relative)?;
         let data = content.to_vec();
-        blocking(move || atomic::write_atomic(&path, &data)).await?;
+        let recorded = sha == meta.content_sha256 && content.len() as u64 == meta.size_bytes;
+        let written = blocking(move || -> io::Result<bool> {
+            if recorded
+                && atomic::read_limited(&path, MAX_DOCUMENT_BYTES).is_ok_and(|now| now == data)
+            {
+                return Ok(false);
+            }
+            atomic::write_atomic(&path, &data)?;
+            Ok(true)
+        })
+        .await?;
+        if !written {
+            return Ok(SaveOutcome::Unchanged(meta));
+        }
 
         let size = i64::try_from(content.len()).map_err(|_| DocumentError::TooLarge)?;
         let now = self.generators.now().to_iso();
@@ -546,15 +574,25 @@ impl DocumentRepository {
         if !meta.format.is_rich_text() {
             return Err(DocumentError::InvalidPwrite);
         }
-        let pwrite::Parsed::Current(mut file) =
+        let pwrite::Parsed::Current(file) =
             pwrite::parse(&stored).map_err(|_| DocumentError::InvalidPwrite)?
         else {
             return Err(DocumentError::ReadOnly);
         };
+        self.save_envelope(meta, *file, content).await
+    }
+
+    /// Puts new content into the envelope `file` of a `.pwrite` document.
+    async fn save_envelope(
+        &self,
+        meta: DocumentMeta,
+        mut file: PwriteFile,
+        content: serde_json::Value,
+    ) -> Result<SaveOutcome, DocumentError> {
         // The library's tags go into the envelope (ADR 0017, decision 7).
         let tags = crate::database::structure::tag_names_of(
             self.database.reader(),
-            &id.hyphenated().to_string(),
+            &meta.id.hyphenated().to_string(),
         )
         .await?;
         // The media the content uses go into the envelope (section 10, ADR
@@ -598,7 +636,33 @@ impl DocumentRepository {
         file.tags = tags;
         file.media = media;
         file.updated_at = self.generators.now().to_iso();
-        self.save(id, &pwrite::to_bytes(&file)).await
+        self.save(meta.id, &pwrite::to_bytes(&file)).await
+    }
+
+    /// Saves restored content of a `.pwrite` document. A version or a draft
+    /// is needed most when the file itself is damaged or missing: then the
+    /// document gets a new envelope.
+    async fn restore_pwrite(
+        &self,
+        meta: DocumentMeta,
+        content: serde_json::Value,
+        language: &str,
+    ) -> Result<SaveOutcome, DocumentError> {
+        pwrite::check_content(&content).map_err(|_| DocumentError::InvalidPwrite)?;
+        let stored = self.stored(meta.id).await?;
+        let file = match stored.map(|stored| pwrite::parse(&stored)) {
+            Some(Ok(pwrite::Parsed::Current(file))) => *file,
+            Some(Ok(pwrite::Parsed::Newer { .. })) => return Err(DocumentError::ReadOnly),
+            // Without content, so that the restored one counts as a change.
+            Some(Err(_)) | None => pwrite::new_file(
+                &meta.id.hyphenated().to_string(),
+                &meta.title,
+                &meta.created_at,
+                language,
+                serde_json::Value::Null,
+            ),
+        };
+        self.save_envelope(meta, file, content).await
     }
 
     /// Converts a document to another format (section 10; ADR 0015,
@@ -614,29 +678,31 @@ impl DocumentRepository {
         content: &[u8],
         language: &str,
     ) -> Result<DocumentMeta, DocumentError> {
-        let (meta, stored) = self.read(id).await?;
+        let meta = self.get(id).await?.ok_or(DocumentError::NotFound)?;
         if meta.deleted_at.is_some() {
             return Err(DocumentError::InTrash);
         }
         if meta.format == format {
             return Err(DocumentError::SameFormat);
         }
-        if meta.format.is_rich_text()
-            && matches!(pwrite::parse(&stored), Ok(pwrite::Parsed::Newer { .. }))
-        {
-            return Err(DocumentError::ReadOnly);
+        if let Some(stored) = self.stored(id).await? {
+            if meta.format.is_rich_text()
+                && matches!(pwrite::parse(&stored), Ok(pwrite::Parsed::Newer { .. }))
+            {
+                return Err(DocumentError::ReadOnly);
+            }
+            // The old content in the old format first (section 13); without
+            // it nothing is converted.
+            self.history()
+                .record(
+                    meta.id,
+                    VersionKind::BeforeConversion,
+                    None,
+                    meta.format,
+                    &stored,
+                )
+                .await?;
         }
-        // The old content in the old format first (section 13); without it
-        // nothing is converted.
-        self.history()
-            .record(
-                meta.id,
-                VersionKind::BeforeConversion,
-                None,
-                meta.format,
-                &stored,
-            )
-            .await?;
         let now = self.generators.now().to_iso();
         let data = if format.is_rich_text() {
             let value: serde_json::Value =
@@ -747,30 +813,47 @@ impl DocumentRepository {
         })
     }
 
-    /// Restores a recovery draft (stage 2): the current content becomes a
-    /// version `beforeRestore` first, then the draft is saved.
-    pub async fn apply_draft(&self, id: Uuid, text: &str) -> Result<DocumentMeta, DocumentError> {
-        let (meta, current) = self.read(id).await?;
-        if meta.deleted_at.is_some() {
-            return Err(DocumentError::InTrash);
+    /// The current content becomes a version before something is restored
+    /// over it, also what is left of a damaged file. A missing one has none.
+    async fn keep_before_restore(&self, meta: &DocumentMeta) -> Result<(), DocumentError> {
+        if let Some(current) = self.stored(meta.id).await? {
+            self.history()
+                .record(
+                    meta.id,
+                    VersionKind::BeforeRestore,
+                    None,
+                    meta.format,
+                    &current,
+                )
+                .await?;
         }
-        self.history()
-            .record(
-                meta.id,
-                VersionKind::BeforeRestore,
-                None,
-                meta.format,
-                &current,
-            )
-            .await?;
-        let outcome = if meta.format.is_rich_text() {
-            let content: serde_json::Value =
-                serde_json::from_str(text).map_err(|_| DocumentError::InvalidPwrite)?;
-            self.save_pwrite(meta.id, content).await?
+        Ok(())
+    }
+
+    /// Restores a recovery draft in the format of the document (stage 2):
+    /// the current content becomes a version `beforeRestore` first, then the
+    /// draft is saved. A document in the trash comes back with it.
+    pub async fn apply_draft(
+        &self,
+        id: Uuid,
+        text: &str,
+        language: &str,
+    ) -> Result<DocumentMeta, DocumentError> {
+        let mut meta = self.get(id).await?.ok_or(DocumentError::NotFound)?;
+        let content = if meta.format.is_rich_text() {
+            Some(serde_json::from_str(text).map_err(|_| DocumentError::InvalidPwrite)?)
         } else {
-            self.save(meta.id, text.as_bytes()).await?
+            None
         };
-        log::info!("recovery draft of document {} restored", meta.id);
+        if meta.deleted_at.is_some() {
+            meta = self.restore_from_trash(id).await?;
+        }
+        self.keep_before_restore(&meta).await?;
+        let outcome = match content {
+            Some(content) => self.restore_pwrite(meta, content, language).await?,
+            None => self.save(id, text.as_bytes()).await?,
+        };
+        log::info!("recovery draft of document {id} restored");
         Ok(outcome.meta().clone())
     }
 
@@ -807,19 +890,11 @@ impl DocumentRepository {
     ) -> Result<DocumentMeta, DocumentError> {
         let (version, content) = self.history().content(version_id).await?;
         let id = Uuid::try_parse(&version.document_id).map_err(|_| DocumentError::NotFound)?;
-        let (meta, current) = self.read(id).await?;
+        let meta = self.get(id).await?.ok_or(DocumentError::NotFound)?;
         if meta.deleted_at.is_some() {
             return Err(DocumentError::InTrash);
         }
-        self.history()
-            .record(
-                meta.id,
-                VersionKind::BeforeRestore,
-                None,
-                meta.format,
-                &current,
-            )
-            .await?;
+        self.keep_before_restore(&meta).await?;
         let restored = self
             .write_restored(&meta, version.format, &content, language)
             .await?;
@@ -827,8 +902,8 @@ impl DocumentRepository {
         Ok(restored)
     }
 
-    /// Writes restored content (a version or a draft) in `format`.
-    pub(crate) async fn write_restored(
+    /// Writes the restored content of a version in `format`.
+    async fn write_restored(
         &self,
         meta: &DocumentMeta,
         format: DocumentFormat,
@@ -845,8 +920,9 @@ impl DocumentRepository {
         };
         if format == meta.format {
             if format.is_rich_text() {
+                let content = pwrite_content()?;
                 return Ok(self
-                    .save_pwrite(meta.id, pwrite_content()?)
+                    .restore_pwrite(meta.clone(), content, language)
                     .await?
                     .meta()
                     .clone());

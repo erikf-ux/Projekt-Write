@@ -403,6 +403,7 @@ const errorCodes: Record<ErrorCode, true> = {
   SETTINGS_READ_ONLY: true,
   SETTINGS_NOT_SAVED: true,
   DOCUMENT_NOT_FOUND: true,
+  DOCUMENT_FILE_MISSING: true,
   DOCUMENT_TOO_LARGE: true,
   DOCUMENT_NOT_TEXT: true,
   DOCUMENT_FORMAT_UNSUPPORTED: true,

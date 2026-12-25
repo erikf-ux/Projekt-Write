@@ -935,6 +935,7 @@ pub(crate) fn document_error(error: DocumentError) -> CommandError {
         DocumentError::NotFound | DocumentError::InTrash => {
             CommandError::new(ErrorCode::DocumentNotFound)
         }
+        DocumentError::FileMissing => CommandError::new(ErrorCode::DocumentFileMissing),
         DocumentError::InvalidTitle(reason) => CommandError::invalid_input("title", reason),
         DocumentError::TooLarge => CommandError::new(ErrorCode::DocumentTooLarge),
         DocumentError::Path(error) => {

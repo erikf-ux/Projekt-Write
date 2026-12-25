@@ -386,7 +386,7 @@ describe('input while a command is running', () => {
         size: 5,
         large: false,
       },
-      'aus dem Absturz',
+      { text: 'aus dem Absturz', changed: false },
     );
     // No writing surface yet: it comes when the tab is shown.
     expect(getSession(tab)).toBeUndefined();

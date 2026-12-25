@@ -5,4 +5,8 @@ import type { ExternalFileInfo } from "./ExternalFileInfo";
 /**
  * What a restored draft became.
  */
-export type RestoredDraft = { "kind": "library", document: DocumentSummary, } | { "kind": "external", file: ExternalFileInfo, text: string, } | { "kind": "created", document: DocumentSummary, };
+export type RestoredDraft = { "kind": "library", document: DocumentSummary, } | { "kind": "external", file: ExternalFileInfo, text: string, 
+/**
+ * The file was changed after the draft: the tab asks before saving.
+ */
+changed: boolean, } | { "kind": "created", document: DocumentSummary, };

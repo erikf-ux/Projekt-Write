@@ -81,6 +81,8 @@ pub enum ErrorCode {
     SettingsNotSaved,
     /// No document with this id (or it is in the trash).
     DocumentNotFound,
+    /// The document is there, its file in the library is not.
+    DocumentFileMissing,
     /// The content exceeds the size limit.
     DocumentTooLarge,
     /// The content is not UTF-8 text.
@@ -238,7 +240,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 105] = [
+    pub const ALL: [ErrorCode; 106] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -269,6 +271,7 @@ impl ErrorCode {
         ErrorCode::SettingsReadOnly,
         ErrorCode::SettingsNotSaved,
         ErrorCode::DocumentNotFound,
+        ErrorCode::DocumentFileMissing,
         ErrorCode::DocumentTooLarge,
         ErrorCode::DocumentNotText,
         ErrorCode::DocumentFormatUnsupported,
@@ -379,6 +382,7 @@ impl ErrorCode {
             ErrorCode::SettingsReadOnly => "error.settingsReadOnly",
             ErrorCode::SettingsNotSaved => "error.settingsNotSaved",
             ErrorCode::DocumentNotFound => "error.documentNotFound",
+            ErrorCode::DocumentFileMissing => "error.documentFileMissing",
             ErrorCode::DocumentTooLarge => "error.documentTooLarge",
             ErrorCode::DocumentNotText => "error.documentNotText",
             ErrorCode::DocumentFormatUnsupported => "error.documentFormatUnsupported",

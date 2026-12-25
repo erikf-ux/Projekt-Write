@@ -162,7 +162,7 @@ async function answer(command: string, request: Record<string, unknown>): Promis
           title: 'Roman',
           format: draft.format,
           updatedAt: `2026-11-05T09:${String(draft.minute ?? 0).padStart(2, '0')}:00.000Z`,
-          missing: false,
+          state: 'same',
         }))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     case 'recovery_drop':
@@ -178,7 +178,7 @@ async function answer(command: string, request: Record<string, unknown>): Promis
         };
       }
       if (command === 'recovery_restore' && key.startsWith('ext-')) {
-        return { kind: 'external', file: INFO, text: draft.text };
+        return { kind: 'external', file: INFO, text: draft.text, changed: false };
       }
       drafts.delete(name);
       if (command === 'recovery_drop') {

@@ -53,6 +53,8 @@ pub enum DraftOwner {
 pub struct Draft {
     pub format_version: u32,
     pub owner: DraftOwner,
+    /// Library documents: the title (since Phase 24).
+    pub title: Option<String>,
     pub format: DocumentFormat,
     /// External files: how the text is written back.
     pub encoding: Option<TextEncoding>,
@@ -74,6 +76,7 @@ impl Draft {
         Self {
             format_version: DRAFT_FORMAT_VERSION,
             owner,
+            title: None,
             format,
             encoding: None,
             line_ending: None,
