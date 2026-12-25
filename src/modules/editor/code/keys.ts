@@ -109,8 +109,8 @@ const goToBracket: Command = (view) => {
 /**
  * The keys of VS Code on a German keyboard, where `[`, `]` and `\` need
  * AltGr: Ctrl+Shift+ß folds, Ctrl+Shift+´ unfolds, Ctrl+Shift+^ goes to the
- * bracket. The last two are dead keys without a character, so the place of
- * the key counts.
+ * bracket. `´` is a dead key without a character, so the place of the key
+ * counts; the character keeps other keyboards out.
  */
 const germanKeys = EditorView.domEventHandlers({
   keydown: (event, view) => {
@@ -122,7 +122,7 @@ const germanKeys = EditorView.domEventHandlers({
         ? foldCode
         : event.key === 'Dead' && event.code === 'Equal'
           ? unfoldCode
-          : event.key === 'Dead' && event.code === 'Backquote'
+          : event.code === 'Backquote' && (event.key === '°' || event.key === 'Dead')
             ? goToBracket
             : null;
     if (!command) {

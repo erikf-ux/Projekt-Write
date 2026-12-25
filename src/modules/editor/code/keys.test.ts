@@ -226,7 +226,7 @@ describe('keys as in VS Code (Windows, German keyboard)', () => {
   it('Ctrl+Shift+^ jumps to the matching bracket (the key of VS Code)', () => {
     const session = open('f(a, (b), c)\n');
     session.restoreSelection(1, 1);
-    press(session, 'Dead', 220, { ctrl: true, shift: true }, 'Backquote');
+    press(session, '°', 220, { ctrl: true, shift: true }, 'Backquote');
     expect(session.selection().head).toBe(12);
   });
 
