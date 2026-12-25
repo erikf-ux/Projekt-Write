@@ -65,7 +65,7 @@ interface StatusBarProps {
   onShowConflicts: () => void;
 }
 
-const ITEM = 'text-ui inline-flex h-full items-center gap-1.5 px-2';
+const ITEM = 'text-ui inline-flex h-6 max-w-full items-center gap-1.5 px-2 whitespace-nowrap';
 const BUTTON = `${ITEM} rounded-pw hover:bg-surface`;
 const SELECT =
   'text-ui h-5 rounded-pw border-0 bg-transparent px-1 text-muted hover:bg-surface hover:text-fg';
@@ -104,9 +104,10 @@ export function StatusBar({
     <footer
       aria-label={t('status.label')}
       data-testid="status-bar"
-      className="flex h-6 shrink-0 items-center justify-between gap-2 border-t border-muted/40 bg-sidebar text-muted"
+      // A second line in a small or enlarged window, rather than texts on top of each other.
+      className="flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-2 border-t border-muted/40 bg-sidebar text-muted"
     >
-      <div className="flex h-full min-w-0 items-center">
+      <div className="flex min-w-0 flex-wrap items-center">
         {library ? (
           <span className={ITEM} title={library.displayPath} data-testid="status-library">
             <Library aria-hidden="true" className="size-3.5" />
@@ -157,7 +158,7 @@ export function StatusBar({
           </span>
         ) : null}
       </div>
-      <div className="flex h-full items-center">
+      <div className="flex min-w-0 flex-wrap items-center">
         {conflicts > 0 ? (
           <button
             type="button"

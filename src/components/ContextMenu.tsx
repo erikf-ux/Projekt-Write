@@ -322,7 +322,7 @@ function MenuList({
       left: Math.max(4, Math.min(left, window.innerWidth - width - 4)),
       top: Math.max(4, Math.min(position.top, window.innerHeight - height - 4)),
     });
-  }, [listRef, position.left, position.top, flipFrom]);
+  }, [listRef, position.left, position.top, flipFrom, signature]);
 
   useEffect(() => {
     if (hasKeyboard) {
@@ -390,7 +390,7 @@ function MenuList({
       role="menu"
       aria-label={label}
       data-testid={testId}
-      className="text-ui fixed min-w-48 rounded-pw border border-muted bg-sidebar py-1 text-fg shadow-lg"
+      className="text-ui fixed max-h-[calc(100vh-8px)] min-w-48 overflow-y-auto rounded-pw border border-muted bg-sidebar py-1 text-fg shadow-lg"
       style={{ left: placed.left, top: placed.top }}
       onMouseDown={(event) => {
         event.stopPropagation();

@@ -16,7 +16,7 @@ export function ActivityBar({ label, items, bottom }: ActivityBarProps) {
     <nav
       aria-label={label}
       data-testid="activity-bar"
-      className="flex w-12 shrink-0 flex-col items-center justify-between border-r border-muted/40 bg-sidebar py-2"
+      className="flex w-12 shrink-0 flex-col items-center justify-between overflow-x-hidden overflow-y-auto border-r [scrollbar-width:none] border-muted/40 bg-sidebar py-2"
     >
       <IconToolbar label={label} items={items} orientation="vertical" />
       <IconToolbar label={label} items={bottom} orientation="vertical" />
