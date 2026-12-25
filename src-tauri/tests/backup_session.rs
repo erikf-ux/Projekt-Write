@@ -7,11 +7,13 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use project_write_lib::clock::{Generators, ManualClock, RandomIds, Timestamp};
 use project_write_lib::error::ErrorCode;
-use project_write_lib::services::backup;
+use project_write_lib::services::backup::{self, BackupStep};
 use project_write_lib::services::documents::DocumentFormat;
+use project_write_lib::services::recovery::{Draft, DraftOwner};
 use project_write_lib::services::session::{AppDirs, LibrarySession};
 use project_write_lib::services::settings::app::AppSettingsStore;
 use uuid::Uuid;
@@ -253,13 +255,13 @@ async fn a_backup_target_that_is_gone_is_named() {
 
     // The next start.
     let session = session_with(dir.path(), Generators::system());
-    session.enable_automatic_backups(std::time::Duration::ZERO);
+    session.enable_automatic_backups(Duration::ZERO);
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     session.on_automatic_backup(Arc::new(move |result| {
         let _ = sender.send(result);
     }));
     session.open_configured().await;
-    let told = tokio::time::timeout(std::time::Duration::from_secs(20), receiver.recv())
+    let told = tokio::time::timeout(Duration::from_secs(20), receiver.recv())
         .await
         .unwrap()
         .unwrap();
@@ -268,4 +270,86 @@ async fn a_backup_target_that_is_gone_is_named() {
     assert_eq!(told.error, None);
     assert_eq!(names(&path.join("backups")).len(), 1);
     session.close().await;
+}
+
+/// ADR 0021, addendum to decision 7: while the snapshot holds the write lock,
+/// saves wait, but recovery drafts go on. The callback stands for a snapshot
+/// that takes long: without hard links (FAT32, many network drives) every
+/// document and medium is copied under the lock.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn drafts_are_written_while_a_save_waits_for_the_snapshot() {
+    let dir = common::temp_dir("pw-backup-snapshot-");
+    let (session, path) = session_with_library(dir.path(), Generators::system()).await;
+    let session = Arc::new(session);
+    let id = session
+        .with_documents(|documents| async move {
+            Ok(documents
+                .create("Offen", DocumentFormat::Md, b"Anfang\n")
+                .await
+                .unwrap()
+                .id)
+        })
+        .await
+        .unwrap();
+
+    let (started, has_started) = std::sync::mpsc::channel::<()>();
+    let (go_on, may_go_on) = std::sync::mpsc::channel::<()>();
+    let started = Mutex::new(started);
+    let may_go_on = Mutex::new(may_go_on);
+    let backup = tokio::spawn({
+        let session = session.clone();
+        async move {
+            session
+                .create_backup(move |progress| {
+                    if progress.step == BackupStep::Snapshot {
+                        started.lock().unwrap().send(()).unwrap();
+                        let _ = may_go_on.lock().unwrap().recv();
+                    }
+                })
+                .await
+        }
+    });
+    tokio::task::spawn_blocking(move || has_started.recv().unwrap())
+        .await
+        .unwrap();
+    let save = tokio::spawn({
+        let session = session.clone();
+        async move {
+            session
+                .with_documents(|documents| async move {
+                    Ok(documents.save(id, b"Anfang, weiter\n").await.is_ok())
+                })
+                .await
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!save.is_finished(), "the save waits for the snapshot");
+
+    let written = tokio::time::timeout(
+        Duration::from_secs(3),
+        session.with_drafts(|documents| async move {
+            let meta = documents.get(id).await.unwrap().unwrap();
+            let draft = Draft::new(
+                DraftOwner::Library {
+                    document_id: id.hyphenated().to_string(),
+                },
+                meta.format,
+                Timestamp::now().to_iso(),
+                "Anfang, weiter und weiter\n".to_owned(),
+            );
+            documents.drafts().write(&draft).unwrap();
+            Ok(())
+        }),
+    )
+    .await;
+    go_on.send(()).unwrap();
+    backup.await.unwrap().unwrap();
+    assert!(save.await.unwrap().unwrap());
+    written.expect("the draft waited too").unwrap();
+    assert_eq!(names(&path.join("recovery")).len(), 1);
+
+    // A closed library takes no drafts any more.
+    session.close().await;
+    let closed = session.with_drafts(|_| async { Ok(()) }).await;
+    assert_eq!(closed.unwrap_err().code, ErrorCode::LibraryNotOpen);
 }

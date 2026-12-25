@@ -265,6 +265,9 @@ pub struct LibrarySession {
     /// and most commands hold it alone; the lists of the start only read and
     /// may hold it side by side (Phase 22, ADR 0042).
     slot: Arc<tokio::sync::RwLock<Slot>>,
+    /// The documents of the open library, for [`Self::with_drafts`]. Empty
+    /// before that library closes or moves; taken after `slot`, never before.
+    drafts_of: tokio::sync::RwLock<Option<DocumentRepository>>,
     tokens: Mutex<VecDeque<Chosen>>,
     move_cancel: Mutex<Option<Arc<AtomicBool>>>,
     /// A backup in progress (ADR 0021).
@@ -298,6 +301,7 @@ impl LibrarySession {
             settings,
             settings_notice: Mutex::new(notice),
             slot: Arc::new(tokio::sync::RwLock::new(Slot::Closed { error: None })),
+            drafts_of: tokio::sync::RwLock::new(None),
             tokens: Mutex::new(VecDeque::new()),
             move_cancel: Mutex::new(None),
             backup: Arc::new(Mutex::new(backup::control::Activity::default())),
@@ -384,6 +388,7 @@ impl LibrarySession {
                 }
             }
         };
+        self.share_drafts(&slot).await;
     }
 
     /// Applies the retention rules of the versions `delay` after the
@@ -458,6 +463,26 @@ impl LibrarySession {
                 }
             }
         }
+    }
+
+    /// Runs `operation` for recovery drafts (section 4, stage 2) without
+    /// waiting for a save: while a backup takes its snapshot, saves wait and
+    /// hold the session, and just then the draft is the only copy of what is
+    /// typed. Nothing in `operation` may wait for the write lock of the
+    /// library.
+    pub async fn with_drafts<T, F, Fut>(&self, operation: F) -> Result<T, CommandError>
+    where
+        F: FnOnce(DocumentRepository) -> Fut,
+        Fut: std::future::Future<Output = Result<T, CommandError>>,
+    {
+        {
+            let open = self.drafts_of.read().await;
+            if let Some(documents) = open.as_ref() {
+                return operation(documents.clone()).await;
+            }
+        }
+        // It opens or moves, or none is open: wait or say so.
+        self.with_documents(operation).await
     }
 
     /// Runs `operation` with the document repository of the open library.
@@ -885,6 +910,7 @@ impl LibrarySession {
     /// Replaces the open library by `library` and remembers its path.
     async fn switch_to(&self, slot: &mut Slot, library: Library, report: &OpenReport) {
         library.housekeeping().await;
+        *self.drafts_of.write().await = None;
         let previous = std::mem::replace(
             slot,
             Slot::Open {
@@ -898,6 +924,15 @@ impl LibrarySession {
         if let Slot::Open { library, .. } = &*slot {
             self.remember(library.path());
         }
+        self.share_drafts(slot).await;
+    }
+
+    /// Lets drafts be written into the library that is open now.
+    async fn share_drafts(&self, slot: &Slot) {
+        *self.drafts_of.write().await = match slot {
+            Slot::Open { library, .. } => Some(library.documents()),
+            Slot::Closed { .. } | Slot::Moving => None,
+        };
     }
 
     fn remember(&self, path: &Path) {
@@ -939,6 +974,8 @@ impl LibrarySession {
                 }
             }
         };
+        // A draft that is being written gets finished first.
+        *self.drafts_of.write().await = None;
         let cancel = Arc::new(AtomicBool::new(false));
         *lock(&self.move_cancel) = Some(cancel.clone());
 
@@ -960,6 +997,7 @@ impl LibrarySession {
                     library: Box::new(library),
                     notes,
                 };
+                self.share_drafts(&slot).await;
                 Ok(self.describe(&slot).await)
             }
             Err(failure) => {
@@ -973,6 +1011,7 @@ impl LibrarySession {
                         error: Some(move_error(&error)),
                     },
                 };
+                self.share_drafts(&slot).await;
                 Err(move_error(&error))
             }
         }
@@ -1053,6 +1092,7 @@ impl LibrarySession {
         if let Slot::Open { library, .. } =
             std::mem::replace(&mut *slot, Slot::Closed { error: None })
         {
+            *self.drafts_of.write().await = None;
             library.close().await;
         }
     }

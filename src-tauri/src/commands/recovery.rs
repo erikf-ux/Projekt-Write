@@ -203,7 +203,7 @@ pub async fn recovery_write(
             let text = request.text;
             state
                 .session
-                .with_documents(|documents| async move {
+                .with_drafts(|documents| async move {
                     let meta = documents
                         .get(id)
                         .await
@@ -261,7 +261,7 @@ pub async fn recovery_discard(
             let key = library_key(parse_id(&id)?);
             state
                 .session
-                .with_documents(|documents| async move {
+                .with_drafts(|documents| async move {
                     documents.drafts().discard(&key).map_err(recovery_error)
                 })
                 .await
