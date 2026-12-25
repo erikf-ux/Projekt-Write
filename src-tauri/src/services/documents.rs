@@ -534,19 +534,27 @@ impl DocumentRepository {
 
     /// Before the first change of a session (or after a break) `current` is
     /// the last state of an earlier one: it becomes a version, if none holds
-    /// it. A failure must not fail the save.
+    /// it. Text another program wrote does so at any time, as of now: with
+    /// the time of the last save the retention could remove it at once. A
+    /// failure must not fail the save.
     async fn keep_earlier_state(&self, meta: &DocumentMeta, current: &[u8]) {
-        let saved = lock(&self.own_work.saves).get(&meta.id).copied();
-        if saved.is_some_and(|saved| history::is_recent(saved, self.generators.now()))
-            || is_blank(meta.format, current)
-        {
+        if is_blank(meta.format, current) {
             return;
         }
-        if let Err(error) = self
-            .history()
-            .record_earlier(meta.id, meta.format, current, &meta.updated_at)
-            .await
-        {
+        let kept = if sha256_hex(current) == meta.content_sha256 {
+            let saved = lock(&self.own_work.saves).get(&meta.id).copied();
+            if saved.is_some_and(|saved| history::is_recent(saved, self.generators.now())) {
+                return;
+            }
+            self.history()
+                .record_earlier(meta.id, meta.format, current, &meta.updated_at)
+                .await
+        } else {
+            self.history()
+                .record(meta.id, VersionKind::Auto, None, meta.format, current)
+                .await
+        };
+        if let Err(error) = kept {
             log::warn!("earlier state of {} not stored: {error}", meta.id);
         }
     }

@@ -4438,3 +4438,32 @@ fn the_autocorrect_answers_in_the_language_of_the_text() {
     }
     app.shut_down();
 }
+
+/// Two tabs can stand for one file since "Speichern unter" leaves the
+/// other tab alone, but their drafts share one name.
+#[test]
+fn saving_as_the_file_of_another_tab_keeps_that_tabs_draft() {
+    let app = app_with_library();
+    let (path, _first) = external_file_with_a_draft(&app, "Eins\n", "Eins\nungespeichert\n");
+    let other = user_file(&app, "Zwei.txt", b"Zwei\n");
+    let second = read_external(&app, &other);
+    let target = json!({ "kind": "external", "id": second });
+    call(
+        &app,
+        "recovery_write",
+        json!({ "target": target, "text": "Zwei neu\n", "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    app.picker.push(Some(path));
+    call(
+        &app,
+        "external_save_as",
+        json!({ "id": second, "title": "Speichern unter", "text": "Zwei neu\n", "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    // What `saveAs` of the interface sends next.
+    call(&app, "recovery_discard", json!({ "target": target })).unwrap();
+    let app = after_a_crash(app);
+    assert_eq!(offered_drafts(&app).len(), 1);
+    app.shut_down();
+}

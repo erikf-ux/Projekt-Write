@@ -219,7 +219,7 @@ pub async fn recovery_write(
                     );
                     draft.title = Some(meta.title);
                     draft.base_sha256 = Some(meta.content_sha256);
-                    write_blocking(documents.drafts(), draft).await
+                    write_blocking(documents.drafts(), draft, String::new()).await
                 })
                 .await
         }
@@ -238,13 +238,13 @@ pub async fn recovery_write(
             draft.base_sha256 = state.external.known_sha256(&id);
             draft.encoding = request.encoding;
             draft.line_ending = request.line_ending;
-            write_blocking(state.external_drafts.clone(), draft).await
+            write_blocking(state.external_drafts.clone(), draft, id).await
         }
     }
 }
 
-async fn write_blocking(drafts: Drafts, draft: Draft) -> Result<(), CommandError> {
-    tauri::async_runtime::spawn_blocking(move || drafts.write(&draft))
+async fn write_blocking(drafts: Drafts, draft: Draft, tab: String) -> Result<(), CommandError> {
+    tauri::async_runtime::spawn_blocking(move || drafts.write_for(&draft, &tab))
         .await
         .map_err(|_| CommandError::new(ErrorCode::Internal))?
         .map_err(recovery_error)
@@ -268,7 +268,10 @@ pub async fn recovery_discard(
         }
         DraftTarget::External { id } => {
             let key = external_key(&external_path(&state.external, &id)?);
-            state.external_drafts.discard(&key).map_err(recovery_error)
+            state
+                .external_drafts
+                .discard_for(&key, &id)
+                .map_err(recovery_error)
         }
     }
 }
