@@ -134,7 +134,8 @@ export function Dialog({
       }
       if (element.contains(event.target)) {
         last = event.target instanceof HTMLElement ? event.target : last;
-      } else if (isTop()) {
+      } else if (isTop() && !(event.target instanceof Element && event.target.closest('[role="menu"]'))) {
+        // (A context menu above the dialog has the keyboard until it closes.)
         if (last?.isConnected && element.contains(last)) {
           last.focus();
         } else {

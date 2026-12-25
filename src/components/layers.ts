@@ -12,3 +12,17 @@ export function dialogOpen(): boolean {
 export function menuOpen(): boolean {
   return document.querySelector('[role="menu"]') !== null;
 }
+
+const CLOSE_MENUS = 'pw:close-menus';
+
+/** Closes an open context menu: a command from elsewhere takes over. */
+export function closeMenus(): void {
+  window.dispatchEvent(new Event(CLOSE_MENUS));
+}
+
+export function onCloseMenus(listener: () => void): () => void {
+  window.addEventListener(CLOSE_MENUS, listener);
+  return () => {
+    window.removeEventListener(CLOSE_MENUS, listener);
+  };
+}

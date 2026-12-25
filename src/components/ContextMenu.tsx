@@ -17,6 +17,7 @@ import {
   type MouseEvent,
   type RefObject,
 } from 'react';
+import { onCloseMenus } from './layers';
 
 export interface ContextMenuItem {
   id: string;
@@ -104,10 +105,66 @@ export function ContextMenu({ x, y, items, label, onClose }: ContextMenuProps) {
   );
   useEffect(
     () => () => {
-      previous?.focus();
+      // Whoever took the focus meanwhile (a dialog, a command) keeps it.
+      const active = document.activeElement;
+      if (active === null || active === document.body || !active.isConnected) {
+        previous?.focus();
+      }
     },
     [previous],
   );
+
+  // The menu has the keyboard while it is open. A focus call that lands late
+  // (the editor focuses in the next animation frame) comes back to the
+  // active item, as in Dialog (F-58); a dialog that opens replaces the menu.
+  // Escape closes it wherever the focus is.
+  const overlay = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    const outside = (target: EventTarget | null) =>
+      target instanceof Node && overlay.current?.contains(target) === false;
+    const focusItem = () => {
+      const lists = overlay.current?.querySelectorAll<HTMLElement>('[role="menu"]') ?? [];
+      const list = [...lists].at(-1);
+      list?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (!outside(event.target)) {
+        return;
+      }
+      const dialog = (event.target as Element).closest('[role="dialog"], [role="alertdialog"]');
+      if (dialog && !dialog.contains(overlay.current)) {
+        close.current();
+      } else {
+        focusItem();
+      }
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (!outside(event.target) || !['Escape', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') {
+        close.current();
+      } else {
+        focusItem();
+      }
+    };
+    document.addEventListener('focusin', onFocusIn);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    const stop = onCloseMenus(() => {
+      close.current();
+    });
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+      stop();
+    };
+  }, []);
 
   const select = (item: ContextMenuItem | undefined) => {
     if (item) {
@@ -137,6 +194,7 @@ export function ContextMenu({ x, y, items, label, onClose }: ContextMenuProps) {
 
   return (
     <div
+      ref={overlay}
       className="fixed inset-0 z-50"
       onMouseDown={onClose}
       onContextMenu={(event: MouseEvent) => {

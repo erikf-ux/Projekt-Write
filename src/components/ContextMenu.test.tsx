@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContextMenu, isContextMenuKey, tidyEntries } from './ContextMenu';
+import { Dialog } from './Dialog';
+import { closeMenus } from './layers';
 
 describe('ContextMenu groups and submenus (ADR 0032)', () => {
   it('skips separators, marks switched items and drops empty groups', () => {
@@ -148,5 +150,72 @@ describe('ContextMenu', () => {
     expect(isContextMenuKey({ key: 'ContextMenu', shiftKey: false })).toBe(true);
     expect(isContextMenuKey({ key: 'F10', shiftKey: true })).toBe(true);
     expect(isContextMenuKey({ key: 'F10', shiftKey: false })).toBe(false);
+  });
+});
+
+describe('ContextMenu and the focus', () => {
+  const items = [
+    { id: 'a', label: 'A', onSelect: vi.fn() },
+    { id: 'b', label: 'B', onSelect: vi.fn() },
+  ];
+  let text: HTMLTextAreaElement;
+  beforeEach(() => {
+    text = document.createElement('textarea');
+    document.body.append(text);
+    text.focus();
+  });
+  afterEach(() => {
+    text.remove();
+  });
+
+  it('gets the keyboard back when something behind it takes the focus late', () => {
+    const onClose = vi.fn();
+    render(<ContextMenu x={0} y={0} label="M" onClose={onClose} items={items} />);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' });
+    text.focus();
+    expect((document.activeElement as HTMLElement).dataset['item']).toBe('b');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes with Escape wherever the focus is', () => {
+    const onClose = vi.fn();
+    render(<ContextMenu x={0} y={0} label="M" onClose={onClose} items={items} />);
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes for a dialog that opens, which keeps the focus', () => {
+    const onClose = vi.fn();
+    const { unmount } = render(<ContextMenu x={0} y={0} label="M" onClose={onClose} items={items} />);
+    render(
+      <Dialog title="D" onClose={vi.fn()}>
+        <input aria-label="Feld" autoFocus />
+      </Dialog>,
+    );
+    expect(onClose).toHaveBeenCalled();
+    unmount();
+    expect(document.activeElement).toBe(screen.getByLabelText('Feld'));
+  });
+
+  it('works above a dialog that was there before', () => {
+    render(
+      <Dialog title="D" onClose={vi.fn()}>
+        <p>Text</p>
+      </Dialog>,
+    );
+    const onClose = vi.fn();
+    const { unmount } = render(<ContextMenu x={0} y={0} label="M" onClose={onClose} items={items} />);
+    expect((document.activeElement as HTMLElement).dataset['item']).toBe('a');
+    expect(onClose).not.toHaveBeenCalled();
+    unmount();
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+  });
+
+  it('closes when a command from elsewhere takes over', () => {
+    const onClose = vi.fn();
+    render(<ContextMenu x={0} y={0} label="M" onClose={onClose} items={items} />);
+    closeMenus();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -8,6 +8,7 @@ import { ask, usePrompt } from '@/components/prompt/promptStore';
 import { DEFAULT_PRINT_SETTINGS } from '@/modules/export/printTemplate';
 import { registerCommands } from '@/modules/commands/registry';
 import { useLibrary } from '@/modules/library/libraryStore';
+import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { useUi } from '@/modules/settings/uiStore';
 import type { UiState } from '@/types/generated/UiState';
 import { App } from './App';
@@ -155,6 +156,19 @@ describe('keys while something lies on top of the app', () => {
     );
     press(',', { ctrlKey: true });
     expect(useUi.getState().settingsSection).toBeNull();
+  });
+
+  it('keeps an error of the workspace that an information hid', async () => {
+    await start();
+    act(() => {
+      useWorkspace.setState({ lastError: { code: 'FILE_SYSTEM', messageKey: 'error.fileSystem' } });
+      useUi.getState().showNotice({ tone: 'info', key: 'status.saved' });
+    });
+    const close = () => screen.getByTestId('notice').querySelector('button') as HTMLElement;
+    fireEvent.click(close());
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fireEvent.click(close());
+    expect(screen.queryByTestId('notice')).toBeNull();
   });
 
   it('gives the next question its own focus', async () => {

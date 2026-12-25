@@ -46,6 +46,8 @@ interface UiStore {
   /** The shortcut recorder has the keyboard. */
   recording: boolean;
   notice: Notice | null;
+  /** An error an information covers for its few seconds; it comes back then. */
+  coveredError: Notice | null;
   /** Quitting although a save failed: ask first. */
   closePrompt: boolean;
   load: () => Promise<void>;
@@ -115,6 +117,7 @@ export const useUi = create<UiStore>((set, get) => ({
   settingsSection: null,
   recording: false,
   notice: null,
+  coveredError: null,
   closePrompt: false,
 
   load: async () => {
@@ -180,6 +183,12 @@ export const useUi = create<UiStore>((set, get) => ({
     set({ recording });
   },
   showNotice: (notice) => {
-    set({ notice });
+    set((state) => {
+      if (notice === null) {
+        return { notice: state.coveredError, coveredError: null };
+      }
+      const error = state.notice?.tone === 'error' ? state.notice : state.coveredError;
+      return { notice, coveredError: notice.tone === 'info' ? error : null };
+    });
   },
 }));
