@@ -18,6 +18,8 @@ import {
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT, type MessageKey } from '@/i18n';
+import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { useMedia } from '@/modules/media/mediaStore';
 import { usePdfText } from '@/modules/media/pdfText';
 import { useStructure } from '@/modules/structure/structureStore';
 import { TagCombobox } from '@/modules/structure/TagCombobox';
@@ -315,6 +317,30 @@ export function SearchPanel() {
       useSearch.getState().setFilters({ tagIds: known, subnetId: gone ? null : subnetId });
     }
   }, [structureLoaded, tags, subnets, tagIds, subnetId]);
+
+  // A hit was renamed, archived or deleted elsewhere: the list follows. Only
+  // for a change of a hit, because every save changes the lists.
+  const documents = useWorkspace((state) => state.documents);
+  const listLoaded = useWorkspace((state) => state.listLoaded);
+  const media = useMedia((state) => state.media);
+  useEffect(() => {
+    const { hits: shown, hitsQuery: searched, query: wanted, refreshQuietly } = useSearch.getState();
+    if (!listLoaded || searched !== wanted) {
+      return;
+    }
+    const changed = shown.some((hit) => {
+      if (hit.kind === 'subnet') {
+        return false;
+      }
+      const element = (hit.kind === 'document' ? documents : media).find((entry) => entry.id === hit.id);
+      return hit.deleted
+        ? element !== undefined
+        : element?.title !== hit.title || ((element.archivedAt ?? null) !== null) !== hit.archived;
+    });
+    if (changed) {
+      void refreshQuietly();
+    }
+  }, [documents, media, listLoaded]);
 
   const store = useSearch.getState;
   const open = (index: number) => {

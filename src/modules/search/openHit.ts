@@ -65,6 +65,8 @@ async function findInDocument(id: string, term: string): Promise<void> {
     const session = getSession(id);
     if (document?.loaded && session) {
       useFind.getState().open(id, false, term);
+      // Options of an earlier search in this document would miss the word.
+      useFind.getState().change(id, { caseSensitive: false, wholeWord: false, regex: false });
       // The find bar runs the search when it renders.
       for (let frame = 0; frame < 30; frame += 1) {
         await nextFrame();
@@ -72,6 +74,11 @@ async function findInDocument(id: string, term: string): Promise<void> {
           session.revealFirstResult();
           return;
         }
+      }
+      // The word is in the title, a tag or a subnet: a find bar without
+      // results would only confuse.
+      if (useFind.getState().bars[id]?.term === term) {
+        useFind.getState().close(id);
       }
       return;
     }

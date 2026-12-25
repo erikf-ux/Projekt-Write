@@ -72,6 +72,8 @@ interface SearchStore {
   requestFocus: () => void;
   /** Runs the current search again (for example after the index changed). */
   refresh: () => Promise<void>;
+  /** The same without showing that a search runs; the selected hit stays selected. */
+  refreshQuietly: () => Promise<void>;
   reset: () => void;
 }
 
@@ -136,7 +138,7 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let sequence = 0;
 
 export const useSearch = create<SearchStore>((set, get) => {
-  const run = async () => {
+  const run = async (quiet = false) => {
     if (timer !== null) {
       clearTimeout(timer);
       timer = null;
@@ -147,18 +149,22 @@ export const useSearch = create<SearchStore>((set, get) => {
       set({ status: 'idle', hits: [], hitsQuery: '', error: null, selected: -1 });
       return;
     }
-    set({ status: 'searching' });
+    if (!quiet) {
+      set({ status: 'searching' });
+    }
     const result = await call('search_query', searchRequest(query, filters));
     if (own !== sequence) {
       return;
     }
     if (result.ok) {
+      const before = quiet ? get().hits[get().selected] : undefined;
+      const same = result.value.findIndex((hit) => hit.id === before?.id && hit.kind === before.kind);
       set({
         status: 'done',
         hits: result.value,
         hitsQuery: query,
         error: null,
-        selected: result.value.length > 0 ? 0 : -1,
+        selected: result.value.length > 0 ? Math.max(0, same) : -1,
       });
     } else {
       set({ status: 'error', hits: [], hitsQuery: query, error: result.error, selected: -1 });
@@ -209,7 +215,8 @@ export const useSearch = create<SearchStore>((set, get) => {
     requestFocus: () => {
       set({ focusRequest: get().focusRequest + 1 });
     },
-    refresh: run,
+    refresh: () => run(),
+    refreshQuietly: () => run(true),
     reset: () => {
       if (timer !== null) {
         clearTimeout(timer);

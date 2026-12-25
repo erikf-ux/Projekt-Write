@@ -1,7 +1,9 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { useStructure } from '@/modules/structure/structureStore';
+import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import type { SearchHit } from '@/types/generated/SearchHit';
 import type { SearchRequest } from '@/types/generated/SearchRequest';
 import { firstHitText } from './openHit';
@@ -276,6 +278,41 @@ describe('search store and panel', () => {
     expect(screen.getByTestId('search-status').textContent).toBe(
       'The first 50 results; more words narrow it down',
     );
+  });
+
+  it('follows when a hit is deleted or renamed elsewhere, and keeps the selection', async () => {
+    const documents = [
+      { id: 'a', title: 'Haus A' },
+      { id: 'b', title: 'Haus B' },
+      { id: 'c', title: 'Haus C' },
+    ] as DocumentSummary[];
+    useWorkspace.setState({ documents, listLoaded: true });
+    answers['Haus'] = [hit('a', 'Haus A'), hit('b', 'Haus B'), hit('c', 'Haus C')];
+    render(<SearchPanel />);
+    fireEvent.change(screen.getByTestId('search-field'), { target: { value: 'Haus' } });
+    await settle();
+    act(() => {
+      useSearch.getState().select(1);
+    });
+    expect(requests).toHaveLength(1);
+
+    // Saving changes the list, but none of the hits.
+    act(() => {
+      useWorkspace.setState({ documents: [...documents] });
+    });
+    await settle();
+    expect(requests).toHaveLength(1);
+
+    answers['Haus'] = [hit('b', 'Haus B'), hit('c', 'Haus C')];
+    act(() => {
+      useWorkspace.setState({ documents: documents.slice(1) });
+    });
+    // No "searching" in between: nobody asked for a search.
+    expect(useSearch.getState().status).toBe('done');
+    await settle();
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(useSearch.getState().selected).toBe(0);
+    useWorkspace.setState({ documents: [], listLoaded: false });
   });
 
   it('drops a deleted tag and a deleted subnet from the filters', async () => {
