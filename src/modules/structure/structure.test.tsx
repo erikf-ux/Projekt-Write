@@ -1,21 +1,31 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePrompt } from '@/components/prompt/promptStore';
 import { useLocale } from '@/i18n';
 import { Explorer, EXPLORER_DRAG_TYPE } from '@/modules/documents/Explorer';
 import { useExplorer } from '@/modules/documents/explorerStore';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
+import type { MediaSummary } from '@/types/generated/MediaSummary';
 import type { StructureUpdate } from '@/types/generated/StructureUpdate';
 import type { SubnetSummary } from '@/types/generated/SubnetSummary';
 import { Breadcrumbs } from './Breadcrumbs';
 import { useStructureDialogs } from './dialogStore';
 import { SubnetDialog } from './SubnetDialog';
 import { SubnetPicker } from './SubnetPicker';
+import { TagManager } from './TagManager';
+import { TagsDialog } from './TagsDialog';
 import { addPlacements, useStructure, type Placement } from './structureStore';
 import { buildIndex, lowestContrast, normalizeHex, pathLabel, subtree } from './tree';
+
+const focusTextSession = vi.hoisted(() => vi.fn());
+vi.mock(import('@/modules/editor/session'), async (original) => ({
+  ...(await original()),
+  focusTextSession,
+}));
 
 const P = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b31';
 const R = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b32';
@@ -104,6 +114,7 @@ beforeEach(() => {
       case 'document_assign':
       case 'subnet_delete':
       case 'tag_merge':
+      case 'document_untag':
         return update({ step: { action: 'documentMove', subject: 'Kapitel' } });
       case 'tag_rename':
         throw { code: 'TAG_NAME_TAKEN', messageKey: 'error.tagNameTaken', details: { existing: 't1' } };
@@ -269,6 +280,93 @@ describe('subnet picker', () => {
   });
 });
 
+describe('subnet picker in a large library', () => {
+  it('names a medium, keeps the current subnet in view and says how many are left out', () => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.id);
+    };
+    useStructure.setState({
+      loaded: true,
+      subnets: Array.from({ length: 130 }, (_, index) =>
+        subnet(`s${String(index)}`, `Thema ${String(index)}`),
+      ),
+    });
+    useMedia.setState({ media: [{ id: 'bild', title: 'Skizze' } as MediaSummary] });
+    useStructureDialogs.getState().openPicker({ mode: 'assignDocument', documentId: 'bild' });
+    render(<SubnetPicker />);
+    expect(screen.getByRole('dialog').textContent).toContain('„Skizze“ zuordnen zu');
+    expect(screen.getByText('30 weitere – tippen grenzt ein')).toBeTruthy();
+    const search = screen.getByTestId('subnet-picker-search');
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(scrolled.at(-1)).toBe(search.getAttribute('aria-activedescendant'));
+    useMedia.setState({ media: [] });
+  });
+});
+
+describe('tag dialogs', () => {
+  const tag = (id: string, name: string) => ({ id, name, createdAt: '', updatedAt: '' });
+
+  it('lists tags in the order of the language and merges only when asked to', async () => {
+    useStructure.setState({
+      loaded: true,
+      // As Rust sends them: by code point.
+      tags: [tag('a', 'Archiv'), tag('z', 'Zitat'), tag('u', 'Übung')],
+    });
+    useStructureDialogs.getState().openTagManager();
+    render(<TagManager />);
+    const names = [...document.querySelectorAll('[data-managed-tag]')].map((row) =>
+      row.getAttribute('data-managed-tag'),
+    );
+    expect(names).toEqual(['a', 'u', 'z']);
+
+    const archive = document.querySelector('[data-managed-tag="a"]') as HTMLElement;
+    fireEvent.click(within(archive).getByText('Zusammenführen …'));
+    const choice = screen.getByTestId('tag-merge-target');
+    expect([...choice.querySelectorAll('option')].map((option) => option.textContent)).toEqual([
+      'Tag wählen …',
+      'Übung',
+      'Zitat',
+    ]);
+    // The arrow keys change a closed list at once: that must not merge yet.
+    fireEvent.change(choice, { target: { value: 'u' } });
+    fireEvent.change(choice, { target: { value: 'z' } });
+    expect(calls.some((call) => call.command === 'tag_merge')).toBe(false);
+    fireEvent.click(within(archive).getByText('Abbrechen'));
+    expect(screen.queryByTestId('tag-merge-target')).toBeNull();
+
+    fireEvent.click(within(archive).getByText('Zusammenführen …'));
+    fireEvent.change(screen.getByTestId('tag-merge-target'), { target: { value: 'z' } });
+    fireEvent.click(within(archive).getByText('Zusammenführen'));
+    await waitFor(() => {
+      expect(calls.find((call) => call.command === 'tag_merge')?.request).toEqual({
+        sourceId: 'a',
+        targetId: 'z',
+      });
+    });
+  });
+
+  it('names a medium and keeps the focus after taking a tag away', async () => {
+    useStructure.setState({
+      loaded: true,
+      tags: [tag('t', 'Entwurf')],
+      byElement: { bild: { subnetIds: [], tagIds: ['t'] } },
+    });
+    useMedia.setState({ media: [{ id: 'bild', title: 'Skizze' } as MediaSummary] });
+    useStructureDialogs.getState().openTags('bild');
+    render(<TagsDialog />);
+    expect(screen.getByRole('dialog').textContent).toContain('Tags: Skizze');
+    const remove = screen.getByRole('button', { name: 'Tag „Entwurf“ entfernen' });
+    remove.focus();
+    fireEvent.click(remove);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByTestId('tags-input'));
+    });
+    useMedia.setState({ media: [] });
+  });
+});
+
 describe('breadcrumbs', () => {
   it('separate the title from "Nicht zugeordnet", as from a subnet', () => {
     render(<Breadcrumbs documentId="ohne-subnetz" title="Kapitel" />);
@@ -355,6 +453,31 @@ describe('Explorer with subnets', () => {
     fireEvent.keyDown(tree, { key: 'z', ctrlKey: true });
     await waitFor(() => {
       expect(calls.map((call) => call.command)).toContain('structure_undo');
+    });
+  });
+
+  it('gives a new document in a subnet a free title and the cursor', async () => {
+    await useStructure.getState().load();
+    const createDocument = vi.fn(() => Promise.resolve('neu'));
+    useWorkspace.setState({
+      documents: [doc('x', 'Unbenannt')],
+      listLoaded: true,
+      createDocument,
+      active: null,
+    });
+    render(<Explorer onNewDocument={() => undefined} />);
+    const roman = screen.getByRole('tree').querySelector(`[data-subnet="${W}"]`) as HTMLElement;
+    fireEvent.contextMenu(roman);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Neues Dokument hier' }));
+    await waitFor(() => {
+      expect(calls.find((call) => call.command === 'document_assign')?.request).toEqual({
+        id: 'neu',
+        subnetId: W,
+      });
+    });
+    expect(createDocument).toHaveBeenCalledWith('Unbenannt 2');
+    await waitFor(() => {
+      expect(focusTextSession).toHaveBeenCalledWith('neu');
     });
   });
 });

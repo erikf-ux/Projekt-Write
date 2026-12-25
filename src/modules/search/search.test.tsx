@@ -1,6 +1,7 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useStructure } from '@/modules/structure/structureStore';
 import type { SearchHit } from '@/types/generated/SearchHit';
 import type { SearchRequest } from '@/types/generated/SearchRequest';
 import { firstHitText } from './openHit';
@@ -9,6 +10,7 @@ import {
   localMidnight,
   NO_FILTERS,
   SEARCH_DELAY_MS,
+  SEARCH_LIMIT,
   SEARCH_SHOWN_MARK,
   searchRequest,
   useSearch,
@@ -250,6 +252,40 @@ describe('search store and panel', () => {
     // Escape empties the field.
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(useSearch.getState().query).toBe('');
+  });
+
+  it('opens the first hit of the typed text when Enter is faster than the search', async () => {
+    answers['Haus'] = [hit('alt', 'Haus')];
+    answers['Hausboot'] = [hit('neu', 'Hausboot')];
+    render(<SearchPanel />);
+    const field = screen.getByTestId('search-field');
+    fireEvent.change(field, { target: { value: 'Haus' } });
+    await settle();
+    fireEvent.change(field, { target: { value: 'Hausboot' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await settle();
+    expect(openHit).toHaveBeenCalledTimes(1);
+    expect(openHit).toHaveBeenCalledWith(expect.objectContaining({ id: 'neu' }));
+  });
+
+  it('says that only the first hits are shown', async () => {
+    answers['a'] = Array.from({ length: SEARCH_LIMIT }, (_, index) => hit(`h${String(index)}`, 'Text'));
+    render(<SearchPanel />);
+    fireEvent.change(screen.getByTestId('search-field'), { target: { value: 'a' } });
+    await settle();
+    expect(screen.getByTestId('search-status').textContent).toBe(
+      'The first 50 results; more words narrow it down',
+    );
+  });
+
+  it('drops a deleted tag and a deleted subnet from the filters', async () => {
+    const tag = { id: 't', name: 'Entwurf', createdAt: '', updatedAt: '' };
+    useStructure.setState({ loaded: true, tags: [tag], subnets: [] });
+    useSearch.getState().setFilters({ tagIds: ['t', 'weg'], subnetId: 'weg' });
+    render(<SearchPanel />);
+    await settle();
+    expect(useSearch.getState().filters).toMatchObject({ tagIds: ['t'], subnetId: null });
+    useStructure.getState().reset();
   });
 
   it('runs again at once when a filter changes, and says when nothing matches', async () => {

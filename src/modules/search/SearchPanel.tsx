@@ -25,7 +25,7 @@ import { buildIndex, inTreeOrder, pathLabel } from '@/modules/structure/tree';
 import type { SearchHit } from '@/types/generated/SearchHit';
 import type { SearchKind } from '@/types/generated/SearchKind';
 import { openHit } from './openHit';
-import { filtering, SEARCH_KINDS, SEARCH_SHOWN_MARK, useSearch } from './searchStore';
+import { filtering, SEARCH_KINDS, SEARCH_LIMIT, SEARCH_SHOWN_MARK, useSearch } from './searchStore';
 
 export const SEARCH_FIELD_ID = 'pw-search-field';
 const LIST_ID = 'pw-search-results';
@@ -299,11 +299,42 @@ export function SearchPanel() {
     }
   }, [selected]);
 
+  // A tag or subnet that was deleted meanwhile cannot filter any more:
+  // nothing would match, and nothing would say why.
+  const structureLoaded = useStructure((state) => state.loaded);
+  const tags = useStructure((state) => state.tags);
+  const subnets = useStructure((state) => state.subnets);
+  const { tagIds, subnetId } = filters;
+  useEffect(() => {
+    if (!structureLoaded) {
+      return;
+    }
+    const known = tagIds.filter((id) => tags.some((tag) => tag.id === id));
+    const gone = subnetId !== null && !subnets.some((subnet) => subnet.id === subnetId);
+    if (known.length < tagIds.length || gone) {
+      useSearch.getState().setFilters({ tagIds: known, subnetId: gone ? null : subnetId });
+    }
+  }, [structureLoaded, tags, subnets, tagIds, subnetId]);
+
   const store = useSearch.getState;
   const open = (index: number) => {
     const hit = hits[index];
     if (hit) {
       store().select(index);
+      void openHit(hit);
+    }
+  };
+  /** Enter can be faster than the search: then the hits still belong to the text before. */
+  const openSelected = async () => {
+    if (store().hitsQuery !== store().query) {
+      await store().refresh();
+      if (store().hitsQuery !== store().query) {
+        return;
+      }
+    }
+    const state = store();
+    const hit = state.hits[state.selected];
+    if (hit) {
       void openHit(hit);
     }
   };
@@ -326,10 +357,8 @@ export function SearchPanel() {
         store().select(selected - 10);
         break;
       case 'Enter':
-        if (selected >= 0) {
-          event.preventDefault();
-          open(selected);
-        }
+        event.preventDefault();
+        void openSelected();
         break;
       default:
     }
@@ -343,7 +372,7 @@ export function SearchPanel() {
       : status === 'done'
         ? hits.length === 0
           ? t('search.none')
-          : t('search.count', { count: hits.length })
+          : t(hits.length < SEARCH_LIMIT ? 'search.count' : 'search.countFirst', { count: hits.length })
         : status === 'searching'
           ? t('search.searching')
           : '';

@@ -4,13 +4,13 @@
  * Moving a document also offers "Nicht zugeordnet", moving a subnet the
  * top level; a subnet is never offered below itself.
  */
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { useLocale, useT } from '@/i18n';
 import { ColorDot } from '@/modules/documents/Explorer';
-import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { useStructureDialogs, type PickerState } from './dialogStore';
+import { useElementTitle } from './elementTitle';
 import { NO_PLACEMENT, useStructure } from './structureStore';
 import { buildIndex, inTreeOrder, PATH_SEPARATOR, pathTo, subtree } from './tree';
 
@@ -30,16 +30,16 @@ function Picker({ state }: { state: PickerState }) {
   const placement = useStructure((store) =>
     state.mode === 'moveSubnet' ? NO_PLACEMENT : (store.byElement[state.documentId] ?? NO_PLACEMENT),
   );
-  const title = useWorkspace((store) =>
+  const elementTitle = useElementTitle(state.mode === 'moveSubnet' ? null : state.documentId);
+  const title =
     state.mode === 'moveSubnet'
       ? (subnets.find((subnet) => subnet.id === state.subnetId)?.name ?? '')
-      : (store.documents.find((document) => document.id === state.documentId)?.title ?? ''),
-  );
+      : elementTitle;
   const [query, setQuery] = useState('');
   const [current, setCurrent] = useState(0);
 
   const index = useMemo(() => buildIndex(subnets, locale), [subnets, locale]);
-  const entries = useMemo(() => {
+  const matching = useMemo(() => {
     const excluded = state.mode === 'moveSubnet' ? subtree(index, state.subnetId) : new Set<string>();
     const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
     const list = inTreeOrder(index)
@@ -62,8 +62,9 @@ function Picker({ state }: { state: PickerState }) {
               path: t(state.mode === 'moveSubnet' ? 'structure.topLevel' : 'explorer.group.unassigned'),
             },
           ];
-    return [...(words.length === 0 ? special : []), ...list].slice(0, SHOWN);
+    return [...(words.length === 0 ? special : []), ...list];
   }, [index, query, locale, state, t]);
+  const entries = matching.slice(0, SHOWN);
 
   const close = () => {
     useStructureDialogs.getState().close();
@@ -109,6 +110,11 @@ function Picker({ state }: { state: PickerState }) {
         : t('structure.pickAssignDocument', { title });
   const listId = 'pw-subnet-picker-list';
   const optionId = (position: number) => `pw-subnet-picker-${String(position)}`;
+
+  // The arrow keys leave the visible part of a long list.
+  useEffect(() => {
+    document.getElementById(`pw-subnet-picker-${String(current)}`)?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
 
   return (
     <Dialog title={heading} onClose={close} testId="subnet-picker" width="w-[min(560px,92vw)]">
@@ -161,6 +167,9 @@ function Picker({ state }: { state: PickerState }) {
             );
           })}
         </ul>
+        {matching.length > entries.length ? (
+          <p className="text-muted">{t('tags.more', { count: matching.length - entries.length })}</p>
+        ) : null}
         {entries.length === 0 ? <p className="text-muted">{t('structure.pickNone')}</p> : null}
       </div>
     </Dialog>

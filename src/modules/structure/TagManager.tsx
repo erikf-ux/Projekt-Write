@@ -27,19 +27,24 @@ function Manager() {
   const byElement = useStructure((store) => store.byElement);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const [merging, setMerging] = useState<string | null>(null);
+  const [merging, setMerging] = useState<{ id: string; target: string } | null>(null);
   const [error, setError] = useState<CommandError | null>(null);
   const close = () => {
     useStructureDialogs.getState().close();
   };
 
   const counts = useMemo(() => tagCounts(byElement), [byElement]);
+  // Rust sorts by code point; umlauts belong to their letters.
+  const sorted = useMemo(() => {
+    const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
+    return [...tags].sort((a, b) => collator.compare(a.name, b.name));
+  }, [tags, locale]);
   const shown = useMemo(() => {
     const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
-    return tags
+    return sorted
       .filter((tag) => words.every((word) => tag.name.toLocaleLowerCase(locale).includes(word)))
       .slice(0, SHOWN);
-  }, [tags, query, locale]);
+  }, [sorted, query, locale]);
 
   const rename = async () => {
     if (!editing) {
@@ -49,6 +54,16 @@ function Manager() {
     setError(result);
     if (!result) {
       setEditing(null);
+    }
+  };
+
+  const merge = async () => {
+    if (merging?.target) {
+      const result = await useStructure.getState().mergeTags(merging.id, merging.target);
+      setError(result);
+      if (!result) {
+        setMerging(null);
+      }
     }
   };
 
@@ -107,36 +122,54 @@ function Manager() {
                     {t('tags.save')}
                   </button>
                 </form>
-              ) : merging === tag.id ? (
-                <label className="flex flex-1 items-center gap-2">
-                  {t('tags.mergeInto', { tag: tag.name })}
-                  <select
-                    data-testid="tag-merge-target"
-                    className="text-ui h-7 flex-1 rounded-pw border border-muted bg-surface px-1 text-fg"
-                    defaultValue=""
-                    onChange={(event) => {
-                      const target = event.target.value;
-                      if (target) {
-                        setMerging(null);
-                        void useStructure
-                          .getState()
-                          .mergeTags(tag.id, target)
-                          .then((result) => {
-                            setError(result);
-                          });
-                      }
+              ) : merging?.id === tag.id ? (
+                <form
+                  className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void merge();
+                  }}
+                >
+                  <label className="flex min-w-0 flex-1 items-center gap-2">
+                    {t('tags.mergeInto', { tag: tag.name })}
+                    {/* A closed list changes with every arrow key: only the button merges. */}
+                    <select
+                      autoFocus
+                      data-testid="tag-merge-target"
+                      className="text-ui h-7 min-w-32 flex-1 rounded-pw border border-muted bg-surface px-1 text-fg"
+                      value={merging.target}
+                      onChange={(event) => {
+                        setMerging({ id: tag.id, target: event.target.value });
+                      }}
+                    >
+                      <option value="">{t('tags.mergeChoose')}</option>
+                      {sorted
+                        .filter((other) => other.id !== tag.id)
+                        .map((other) => (
+                          <option key={other.id} value={other.id}>
+                            {other.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="text-ui h-7 rounded-pw border border-muted px-2"
+                    onClick={() => {
+                      setMerging(null);
                     }}
                   >
-                    <option value="">{t('tags.mergeChoose')}</option>
-                    {tags
-                      .filter((other) => other.id !== tag.id)
-                      .map((other) => (
-                        <option key={other.id} value={other.id}>
-                          {other.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+                    {t('tag.cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="tag-merge-submit"
+                    disabled={merging.target === ''}
+                    className="text-ui h-7 rounded-pw bg-accent px-2 text-surface disabled:opacity-50"
+                  >
+                    {t('tag.merge')}
+                  </button>
+                </form>
               ) : (
                 <>
                   <span className="flex-1 truncate"># {tag.name}</span>
@@ -159,7 +192,7 @@ function Manager() {
                     data-action="merge"
                     disabled={tags.length < 2}
                     onClick={() => {
-                      setMerging(tag.id);
+                      setMerging({ id: tag.id, target: '' });
                     }}
                   >
                     {t('tags.mergeButton')}

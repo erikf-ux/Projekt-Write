@@ -10,9 +10,9 @@ import { useState } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT } from '@/i18n';
-import { useWorkspace } from '@/modules/documents/workspaceStore';
 import type { CommandError } from '@/types/generated/CommandError';
 import { useStructureDialogs } from './dialogStore';
+import { useElementTitle } from './elementTitle';
 import { NO_PLACEMENT, useStructure } from './structureStore';
 import { TagCombobox } from './TagCombobox';
 
@@ -26,9 +26,7 @@ function TagsForm({ documentId }: { documentId: string }) {
   const locale = useLocale((store) => store.locale);
   const tags = useStructure((store) => store.tags);
   const placement = useStructure((store) => store.byElement[documentId] ?? NO_PLACEMENT);
-  const title = useWorkspace(
-    (store) => store.documents.find((document) => document.id === documentId)?.title ?? '',
-  );
+  const title = useElementTitle(documentId);
   const [name, setName] = useState('');
   const [error, setError] = useState<CommandError | null>(null);
   const close = () => {
@@ -46,6 +44,15 @@ function TagsForm({ documentId }: { documentId: string }) {
     setError(result);
     if (!result) {
       setName('');
+    }
+  };
+
+  const remove = async (tagId: string) => {
+    const result = await useStructure.getState().untagDocument(documentId, tagId);
+    setError(result);
+    if (!result) {
+      // The button goes with its tag; without this, the focus would be lost.
+      document.querySelector<HTMLInputElement>('[data-testid="tags-input"]')?.focus();
     }
   };
 
@@ -67,7 +74,7 @@ function TagsForm({ documentId }: { documentId: string }) {
                   type="button"
                   aria-label={t('tags.remove', { tag: tag.name })}
                   className="inline-flex size-4 items-center justify-center rounded-pw text-muted hover:text-fg"
-                  onClick={() => void useStructure.getState().untagDocument(documentId, tag.id)}
+                  onClick={() => void remove(tag.id)}
                 >
                   <X aria-hidden="true" className="size-3" />
                 </button>
