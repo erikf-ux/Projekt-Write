@@ -480,6 +480,7 @@ const errorCodes: Record<ErrorCode, true> = {
   AI_PROVIDER_UNAVAILABLE: true,
   AI_RESPONSE_TOO_LARGE: true,
   AI_RESPONSE_INVALID: true,
+  AI_ANSWER_EMPTY: true,
   AI_CONVERSATION_TOO_LONG: true,
 };
 

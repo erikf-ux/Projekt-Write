@@ -1412,6 +1412,7 @@
   "error.aiProviderUnavailable": "The provider is unavailable or overloaded right now. Please try again later.",
   "error.aiResponseTooLarge": "The answer is larger than 4 MB and was discarded.",
   "error.aiResponseInvalid": "The provider’s answer could not be read.",
+  "error.aiAnswerEmpty": "The model used the whole length it is allowed for thinking and wrote no answer. Ask a shorter or simpler question, or choose another model.",
   "error.aiConversationTooLong": "The conversation is too long. Please start a new conversation.",
   "ai.panel.emptyDocument": "The active document is empty.",
   "ai.panel.attachmentTooLong": "The text to send along is too long: at most 200,000 characters."

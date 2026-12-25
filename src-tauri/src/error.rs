@@ -237,13 +237,15 @@ pub enum ErrorCode {
     AiResponseTooLarge,
     /// The answer of the provider does not read.
     AiResponseInvalid,
+    /// The answer reached its length limit before any text (all of it thinking).
+    AiAnswerEmpty,
     /// The conversation is too long to send; a new one has to start.
     AiConversationTooLong,
 }
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 107] = [
+    pub const ALL: [ErrorCode; 108] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -350,6 +352,7 @@ impl ErrorCode {
         ErrorCode::AiProviderUnavailable,
         ErrorCode::AiResponseTooLarge,
         ErrorCode::AiResponseInvalid,
+        ErrorCode::AiAnswerEmpty,
         ErrorCode::AiConversationTooLong,
     ];
 
@@ -462,6 +465,7 @@ impl ErrorCode {
             ErrorCode::AiProviderUnavailable => "error.aiProviderUnavailable",
             ErrorCode::AiResponseTooLarge => "error.aiResponseTooLarge",
             ErrorCode::AiResponseInvalid => "error.aiResponseInvalid",
+            ErrorCode::AiAnswerEmpty => "error.aiAnswerEmpty",
             ErrorCode::AiConversationTooLong => "error.aiConversationTooLong",
         }
     }

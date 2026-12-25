@@ -417,6 +417,8 @@ pub enum NoAnswer {
     Refused,
     /// The response does not read as an answer.
     Invalid,
+    /// The length limit was reached before the model wrote any text.
+    Empty,
 }
 
 impl NoAnswer {
@@ -424,6 +426,7 @@ impl NoAnswer {
         match self {
             NoAnswer::Refused => ErrorCode::AiRefused,
             NoAnswer::Invalid => ErrorCode::AiResponseInvalid,
+            NoAnswer::Empty => ErrorCode::AiAnswerEmpty,
         }
     }
 }
@@ -504,8 +507,14 @@ pub fn parse_answer(provider: AiProvider, body: &[u8]) -> Result<Answer, NoAnswe
             )
         }
     };
-    if text.is_empty() && !truncated {
-        return Err(NoAnswer::Invalid);
+    // An empty answer must not become part of the conversation: there is
+    // nothing to read, and the providers refuse every later request with it.
+    if text.trim().is_empty() {
+        return Err(if truncated {
+            NoAnswer::Empty
+        } else {
+            NoAnswer::Invalid
+        });
     }
     Ok(Answer {
         text,
@@ -813,6 +822,23 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_cut_off_before_any_text_is_no_answer() {
+        let claude = br#"{"stop_reason":"max_tokens","content":[{"type":"thinking","thinking":"","signature":"x"}]}"#;
+        let blank = br#"{"stop_reason":"max_tokens","content":[{"type":"text","text":"\n\n"}]}"#;
+        let openai = br#"{"choices":[{"finish_reason":"length","message":{"content":""}}]}"#;
+        let gemini = br#"{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[]}}]}"#;
+        for (provider, body) in [
+            (AiProvider::Claude, claude.as_slice()),
+            (AiProvider::Claude, blank),
+            (AiProvider::Openai, openai),
+            (AiProvider::Gemini, gemini),
+        ] {
+            assert_eq!(parse_answer(provider, body), Err(NoAnswer::Empty));
+        }
+        assert_eq!(NoAnswer::Empty.code(), ErrorCode::AiAnswerEmpty);
+    }
+
+    #[test]
     fn openai_answers_report_refusals_and_length() {
         let body = br#"{"model":"gpt-test","choices":[{"finish_reason":"length","message":{"content":"Teil","refusal":null}}]}"#;
         let answer = parse_answer(AiProvider::Openai, body).unwrap();
@@ -852,7 +878,7 @@ mod tests {
             parse_answer(AiProvider::Gemini, safety),
             Err(NoAnswer::Refused)
         );
-        let cut = br#"{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[]}}]}"#;
+        let cut = br#"{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"Teil"}]}}]}"#;
         assert!(parse_answer(AiProvider::Gemini, cut).unwrap().truncated);
     }
 
