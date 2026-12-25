@@ -1420,5 +1420,6 @@
   "error.aiAnswerEmpty": "The model used the whole length it is allowed for thinking and wrote no answer. Ask a shorter or simpler question, or choose another model.",
   "error.aiConversationTooLong": "The conversation is too long. Please start a new conversation.",
   "ai.panel.emptyDocument": "The active document is empty.",
+  "ai.panel.questionTooLong": "The question is too long: {count} over the limit of 20,000 characters.",
   "ai.panel.attachmentTooLong": "The text to send along is too long: at most 200,000 characters."
 }

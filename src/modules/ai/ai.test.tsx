@@ -417,6 +417,69 @@ describe('the side bar KI-Assistent', () => {
     useUi.getState().closeSettings();
   });
 
+  it('keeps a question that is too long whole, says by how much and does not send it', async () => {
+    useAi.setState({ settings: on });
+    const calls = mockCommands({ ai_key_status: () => claudeKey });
+    render(<AiPanel />);
+    const field = await screen.findByTestId<HTMLTextAreaElement>('ai-question');
+    // The browser cuts a pasted text at `maxlength` without a word.
+    expect(field).not.toHaveAttribute('maxlength');
+    const text = `${'😀'.repeat(20_000)}Ende.`;
+    fireEvent.change(field, { target: { value: text } });
+    expect(field).toHaveValue(text);
+    expect(screen.getByTestId('ai-question-too-long')).toHaveTextContent(
+      t('ai.panel.questionTooLong', { count: 5 }),
+    );
+    expect(field).toHaveAccessibleDescription(t('ai.panel.questionTooLong', { count: 5 }));
+    expect(screen.getByTestId('ai-send')).toBeDisabled();
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    fireEvent.change(field, { target: { value: '😀'.repeat(20_000) } });
+    expect(screen.queryByTestId('ai-question-too-long')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ai-send')).toBeEnabled();
+    expect(requests(calls, 'ai_prepare')).toHaveLength(0);
+  });
+
+  it('keeps the keyboard in the question field while it waits, and after "Abbrechen"', async () => {
+    let answer: () => void = () => undefined;
+    mockCommands({
+      ai_key_status: () => claudeKey,
+      ai_prepare: () => preview(),
+      ai_cancel: () => null,
+      ai_send: () =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve({ kind: 'answer', text: 'Ja.', model: null, truncated: false });
+          };
+        }),
+    });
+    useAi.setState({ settings: on, draft: 'Ist das ein Haiku?' });
+    render(
+      <>
+        <AiPanel />
+        <AiPreviewDialog />
+      </>,
+    );
+    const field = await screen.findByTestId('ai-question');
+    const button = screen.getByTestId('ai-send');
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(within(await screen.findByTestId('ai-preview')).getByTestId('ai-preview-send'));
+    await screen.findByTestId('ai-running');
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+    expect(field).toHaveAttribute('readonly');
+    // The pressed button goes away with the request.
+    screen.getByTestId('ai-cancel').focus();
+    fireEvent.click(screen.getByTestId('ai-cancel'));
+    answer();
+    await screen.findByTestId('ai-turn');
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+    expect(field).not.toHaveAttribute('readonly');
+  });
+
   it('needs an open document to send its text along', async () => {
     useAi.setState({ settings: on, draft: 'Fasse zusammen.', attach: 'document' });
     const calls = mockCommands({ ai_key_status: () => claudeKey });

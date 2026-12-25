@@ -436,14 +436,21 @@ describe('AI assistant (Phase 23)', () => {
     await previewed();
     await sendPreviewed();
     await $('[data-testid="ai-running"]').waitForDisplayed({ timeoutMsg: 'no running request shown' });
-    await expect($('[data-testid="ai-question"]')).toBeDisabled();
+    // Kept as it is, and the keyboard stays with it.
+    await expect($('[data-testid="ai-question"]')).toHaveAttribute('readonly');
+    await browser.waitUntil(() => browser.execute(() => document.activeElement?.id === 'pw-ai-question'), {
+      timeoutMsg: 'the question field lost the focus',
+    });
     await browser.waitUntil(async () => (await aiControl.requests()).length === 1, {
       timeoutMsg: 'the request did not reach the server',
     });
     await $('[data-testid="ai-cancel"]').click();
     await expect($('[data-testid="ai-cancelled"]')).toHaveText(de['error.aiCancelled'] ?? '?');
     await expect($('[data-testid="ai-running"]')).not.toBeExisting();
-    await expect($('[data-testid="ai-question"]')).toBeEnabled();
+    await expect($('[data-testid="ai-question"]')).not.toHaveAttribute('readonly');
+    await browser.waitUntil(() => browser.execute(() => document.activeElement?.id === 'pw-ai-question'), {
+      timeoutMsg: 'the focus did not come back to the question field',
+    });
     // The question stays for another try; no answer arrives late.
     expect(await $('[data-testid="ai-question"]').getValue()).toBe(QUESTIONS.cancelled);
     expect(await $$('[data-testid="ai-turn"]').length).toBe(2);
