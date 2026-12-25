@@ -6,7 +6,14 @@ import { useUi } from '@/modules/settings/uiStore';
 import type { UiState } from '@/types/generated/UiState';
 import { MASK, blockText, wordBefore } from './extract';
 import { DEFAULT_CHECK_SETTINGS, useLanguage } from './languageStore';
-import { LanguageCheck, WORD_PAUSE_MS, clearCheckCache, findingAt, replaceFinding } from './plugin';
+import {
+  LanguageCheck,
+  UNDO_PAUSE_MS,
+  WORD_PAUSE_MS,
+  clearCheckCache,
+  findingAt,
+  replaceFinding,
+} from './plugin';
 
 const DOC = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
@@ -112,7 +119,8 @@ beforeEach(() => {
         const word = String(request['word']);
         const dot = request['dot'] === true ? { dot: true as const } : {};
         calls.autocorrect.push({ word, span: String(request['span']), ...dot });
-        const correction = corrections[word] ?? null;
+        const taken = calls.rejected.some((r) => r.word === word);
+        const correction = taken ? null : (corrections[word] ?? null);
         return { correction, blockedBy: correction ? null : 3 };
       }
       case 'language_reject':
@@ -230,7 +238,10 @@ describe('autocorrect', () => {
     expect(target.state.doc.textContent).toBe('Das Fenster ');
     target.commands.undo();
     expect(target.state.doc.textContent).toBe('Das Fesnter ');
+    // The next Ctrl+Z may still take the word itself back.
     await vi.advanceTimersByTimeAsync(10);
+    expect(calls.rejected).toEqual([]);
+    await vi.advanceTimersByTimeAsync(UNDO_PAUSE_MS);
     expect(calls.rejected).toEqual([{ word: 'Fesnter', correction: 'Fenster' }]);
     target.destroy();
   });
@@ -295,6 +306,81 @@ describe('autocorrect', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.autocorrect).toEqual([]);
     target.destroy();
+  });
+});
+
+describe('corrections taken back with Ctrl+Z', () => {
+  const baum = { word: 'baum', correction: 'Baum' };
+  const tisch = { word: 'tisch', correction: 'Tisch' };
+  let target: Editor;
+
+  beforeEach(async () => {
+    settings(true);
+    corrections = { baum: 'Baum', tisch: 'Tisch' };
+    target = editor('<p></p>');
+    target.commands.setTextSelection(1);
+    await write(target, 'ein baum und ein tisch ');
+    expect(target.state.doc.textContent).toBe('ein Baum und ein Tisch ');
+  });
+
+  afterEach(() => {
+    target.destroy();
+  });
+
+  it('are all remembered, not only the last one', async () => {
+    target.commands.undo();
+    expect(target.state.doc.textContent).toBe('ein Baum und ein tisch ');
+    await vi.advanceTimersByTimeAsync(UNDO_PAUSE_MS);
+    expect(calls.rejected).toEqual([tisch]);
+    target.commands.undo();
+    target.commands.undo();
+    expect(target.state.doc.textContent).toBe('ein baum ');
+    await vi.advanceTimersByTimeAsync(UNDO_PAUSE_MS);
+    expect(calls.rejected).toEqual([tisch, baum]);
+  });
+
+  it('are remembered as soon as the text goes on, before the word is asked again', async () => {
+    target.commands.undo();
+    target.commands.setTextSelection('ein Baum und ein tisch'.length + 1);
+    await write(target, ', ');
+    expect(calls.rejected).toEqual([tisch]);
+    expect(target.state.doc.textContent).toBe('ein Baum und ein tisch,  ');
+  });
+
+  it('are not remembered when the word goes too', async () => {
+    while (target.commands.undo()) {
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(target.state.doc.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(UNDO_PAUSE_MS * 2);
+    expect(calls.rejected).toEqual([]);
+  });
+
+  it('are not remembered when they are repeated', async () => {
+    target.commands.undo();
+    target.commands.redo();
+    expect(target.state.doc.textContent).toBe('ein Baum und ein Tisch ');
+    await vi.advanceTimersByTimeAsync(UNDO_PAUSE_MS * 2);
+    await write(target, 'und');
+    expect(calls.rejected).toEqual([]);
+  });
+
+  it('stay for this session when they cannot be recorded', async () => {
+    mockIPC((command, args) => {
+      const { word } = (args as { request: { word: string } }).request;
+      if (command === 'language_autocorrect') {
+        return { correction: corrections[word] ?? null, blockedBy: null };
+      }
+      if (command === 'language_reject') {
+        throw { code: 'LIBRARY_NOT_OPEN', messageKey: 'error.libraryNotOpen' };
+      }
+      return command === 'language_check' ? [] : null;
+    });
+    target.commands.undo();
+    await vi.advanceTimersByTimeAsync(UNDO_PAUSE_MS);
+    target.commands.focus('end');
+    await write(target, 'baum und tisch ');
+    expect(target.state.doc.textContent).toBe('ein Baum und ein tisch Baum und tisch ');
   });
 });
 

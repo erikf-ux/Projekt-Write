@@ -12,7 +12,8 @@
  *   never during a composition, Rust decides with the uniqueness rule. The
  *   answer comes later and is dropped when the word has changed. A
  *   correction is its own undo step and briefly marked; `Ctrl + Z` brings
- *   the typed word back and records the correction as rejected.
+ *   the typed word back and records the correction as rejected, unless
+ *   further steps take the word back as well (ADR 0046).
  */
 import { Extension, getChangedRanges } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
@@ -33,6 +34,10 @@ export const CHECK_DELAY_MS = 400;
 export const FLASH_MS = 1500;
 /** Pause after `baum.` until the full stop counts as the end of the word. */
 export const WORD_PAUSE_MS = 800;
+/** Pause after `Ctrl + Z` until a correction counts as rejected. */
+export const UNDO_PAUSE_MS = 1000;
+/** Corrections to follow: `Ctrl + Z` reaches back about as far. */
+const CORRECTIONS_LIMIT = 200;
 const BATCH_TEXTS = 60;
 const BATCH_CHARS = 30_000;
 const CACHE_LIMIT = 40_000;
@@ -64,28 +69,34 @@ interface Pending {
 }
 
 interface Correction {
+  id: number;
   from: number;
   to: number;
   original: string;
   correction: string;
+  /**
+   * `restored`: Ctrl+Z brought the typed word back; the next one may take
+   * the word itself back. `rejected`: the typed word stayed, to be recorded.
+   */
+  state: 'standing' | 'restored' | 'rejected';
 }
 
 interface LanguageState {
   decorations: DecorationSet;
   pending: Pending[];
-  last: Correction | null;
+  /** What was corrected, the last one at the end. */
+  corrections: Correction[];
   flash: { from: number; to: number } | null;
-  /** A correction Ctrl+Z took back, to be recorded. */
-  reject: { word: string; correction: string } | null;
 }
 
 type Meta =
   | { kind: 'refresh'; decorations: DecorationSet }
   | { kind: 'pending'; pending: Pending }
   | { kind: 'drop'; id: number }
-  | { kind: 'corrected'; id: number; correction: Correction }
-  | { kind: 'withdrawn' }
+  | { kind: 'corrected'; correction: Correction }
+  | { kind: 'withdrawn'; id: number }
   | { kind: 'unflash' }
+  | { kind: 'settled' }
   | { kind: 'rejected' };
 
 export const languageCheckKey = new PluginKey<LanguageState>('languageCheck');
@@ -217,7 +228,34 @@ function mapRange<T extends { from: number; to: number }>(range: T, tr: Transact
   return to < from ? null : { ...range, from, to };
 }
 
-function applyState(tr: Transaction, value: LanguageState, newState: EditorState): LanguageState {
+/**
+ * Follows the corrections through a change. Ctrl+Z on one brings the typed
+ * word back, Ctrl+Y the correction. Any other change after Ctrl+Z means that
+ * the typed word was meant; a word that goes too says nothing.
+ */
+function followCorrections(corrections: Correction[], tr: Transaction): Correction[] {
+  // prosemirror-history marks its transactions with this key.
+  const history = tr.getMeta('history$') as { redo: boolean } | undefined;
+  return corrections.flatMap((correction): Correction[] => {
+    const next = mapRange(correction, tr);
+    if (!next || next.from === next.to) {
+      return [];
+    }
+    const text = tr.doc.textBetween(next.from, next.to);
+    if (!history) {
+      return [next.state === 'restored' ? { ...next, state: 'rejected' } : next];
+    }
+    if (next.state === 'standing' && !history.redo && text === next.original) {
+      return [{ ...next, state: 'restored' }];
+    }
+    if (next.state === 'restored' && history.redo && text === next.correction) {
+      return [{ ...next, state: 'standing' }];
+    }
+    return [next];
+  });
+}
+
+function applyState(tr: Transaction, value: LanguageState): LanguageState {
   const meta = tr.getMeta(languageCheckKey) as Meta | undefined;
   let next = value;
   if (tr.docChanged) {
@@ -233,20 +271,9 @@ function applyState(tr: Transaction, value: LanguageState, newState: EditorState
       decorations = decorations.remove(decorations.find(start, end));
     }
     const pending = value.pending.flatMap((p) => mapRange(p, tr) ?? []);
-    let last = value.last ? mapRange(value.last, tr) : null;
-    let reject = value.reject;
-    // Ctrl+Z on a correction: the typed word is back (prosemirror-history
-    // marks its undo transactions with this key).
-    const history = tr.getMeta('history$') as { redo: boolean } | undefined;
-    if (history && !history.redo && last) {
-      const end = last.from + last.original.length;
-      if (end <= newState.doc.content.size && newState.doc.textBetween(last.from, end) === last.original) {
-        reject = { word: last.original, correction: last.correction };
-        last = null;
-      }
-    }
+    const corrections = followCorrections(value.corrections, tr);
     const flash = value.flash ? mapRange(value.flash, tr) : null;
-    next = { decorations, pending, last, flash, reject };
+    next = { decorations, pending, corrections, flash };
   }
   if (!meta) {
     return next;
@@ -261,16 +288,21 @@ function applyState(tr: Transaction, value: LanguageState, newState: EditorState
     case 'corrected':
       return {
         ...next,
-        pending: next.pending.filter((p) => p.id !== meta.id),
-        last: meta.correction,
+        pending: next.pending.filter((p) => p.id !== meta.correction.id),
+        corrections: [...next.corrections.slice(1 - CORRECTIONS_LIMIT), meta.correction],
         flash: { from: meta.correction.from, to: meta.correction.to },
       };
     case 'withdrawn':
-      return { ...next, last: null, flash: null };
+      return { ...next, corrections: next.corrections.filter((c) => c.id !== meta.id), flash: null };
     case 'unflash':
       return { ...next, flash: null };
+    case 'settled':
+      return {
+        ...next,
+        corrections: next.corrections.map((c) => (c.state === 'restored' ? { ...c, state: 'rejected' } : c)),
+      };
     case 'rejected':
-      return { ...next, reject: null };
+      return { ...next, corrections: next.corrections.filter((c) => c.state !== 'rejected') };
   }
 }
 
@@ -325,6 +357,13 @@ function spanOf(
   return 'text';
 }
 
+/** Rejected corrections that could not be recorded, because no library is open. */
+const unrecorded = new Set<string>();
+
+function pairKey(word: string, correction: string): string {
+  return `${word}\u0001${correction}`;
+}
+
 /** What Rust is asked about a finished word. */
 type Question = Omit<AutocorrectRequest, 'documentId'>;
 
@@ -333,6 +372,10 @@ class Checker {
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   /** A word before a full stop that waits for a pause. */
   private waiting: { timer: ReturnType<typeof setTimeout>; id: number } | null = null;
+  /** Runs while a correction taken back may still go with its word. */
+  private undoTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The recording of rejected corrections: the next question waits for it. */
+  private recording: Promise<void> = Promise.resolve();
   private running = false;
   private destroyed = false;
   private nextId = 1;
@@ -368,12 +411,38 @@ class Checker {
     if (view.state.doc !== previous.doc) {
       this.schedule();
     }
-    const value = languageCheckKey.getState(view.state);
-    if (value?.reject) {
-      const { word, correction } = value.reject;
-      void call('language_reject', { word, correction });
-      this.dispatchMeta({ kind: 'rejected' });
+    const corrections = languageCheckKey.getState(view.state)?.corrections ?? [];
+    if (corrections !== languageCheckKey.getState(previous)?.corrections) {
+      this.watchUndo(corrections);
     }
+  }
+
+  /** Records the corrections that Ctrl+Z took back, when the typed word stays. */
+  private watchUndo(corrections: Correction[]): void {
+    if (this.undoTimer !== null) {
+      clearTimeout(this.undoTimer);
+      this.undoTimer = null;
+    }
+    const rejected = corrections.filter((c) => c.state === 'rejected');
+    if (rejected.length > 0) {
+      this.record(rejected);
+      this.dispatchMeta({ kind: 'rejected' });
+    } else if (corrections.some((c) => c.state === 'restored')) {
+      this.undoTimer = setTimeout(() => {
+        this.undoTimer = null;
+        this.dispatchMeta({ kind: 'settled' });
+      }, UNDO_PAUSE_MS);
+    }
+  }
+
+  private record(rejected: Correction[]): void {
+    const calls = rejected.map(async ({ original, correction }) => {
+      const result = await call('language_reject', { word: original, correction });
+      if (!result.ok) {
+        unrecorded.add(pairKey(original, correction));
+      }
+    });
+    this.recording = Promise.all([this.recording, ...calls]).then(() => undefined);
   }
 
   /** Read through a method: the check runs across awaits. */
@@ -392,6 +461,11 @@ class Checker {
     }
     if (this.waiting !== null) {
       clearTimeout(this.waiting.timer);
+    }
+    if (this.undoTimer !== null) {
+      clearTimeout(this.undoTimer);
+      const corrections = languageCheckKey.getState(this.view.state)?.corrections ?? [];
+      this.record(corrections.filter((c) => c.state === 'restored'));
     }
   }
 
@@ -519,17 +593,15 @@ class Checker {
    */
   typing(state: EditorState, from: number, to: number, text: string): boolean {
     this.stopWaiting();
-    const last = languageCheckKey.getState(state)?.last;
-    if (
-      !last ||
-      from !== last.to + 1 ||
-      !ADDRESS_GOES_ON.test(text) ||
-      !/^[.:]$/.test(state.doc.textBetween(last.to, from))
-    ) {
+    const last = languageCheckKey
+      .getState(state)
+      ?.corrections.find((c) => c.state === 'standing' && c.to + 1 === from);
+    if (!last || !ADDRESS_GOES_ON.test(text) || !/^[.:]$/.test(state.doc.textBetween(last.to, from))) {
       return false;
     }
     const tr = state.tr.insertText(text, from, to).insertText(last.original, last.from, last.to);
-    this.view.dispatch(tr.setMeta(languageCheckKey, { kind: 'withdrawn' } satisfies Meta).scrollIntoView());
+    tr.setMeta(languageCheckKey, { kind: 'withdrawn', id: last.id } satisfies Meta);
+    this.view.dispatch(tr.scrollIntoView());
     return true;
   }
 
@@ -610,6 +682,7 @@ class Checker {
   }
 
   private async ask(pending: Pending, question: Question): Promise<void> {
+    await this.recording;
     const result = await call('language_autocorrect', {
       ...(this.options.documentId ? { documentId: this.options.documentId } : {}),
       ...question,
@@ -631,6 +704,7 @@ class Checker {
     if (
       !current ||
       !correction ||
+      unrecorded.has(pairKey(current.word, correction)) ||
       this.view.composing ||
       current.to > doc.content.size ||
       doc.textBetween(current.from, current.to) !== current.word
@@ -641,12 +715,13 @@ class Checker {
     const tr = this.view.state.tr.insertText(correction, current.from, current.to);
     tr.setMeta(languageCheckKey, {
       kind: 'corrected',
-      id: pending.id,
       correction: {
+        id: pending.id,
         from: current.from,
         to: current.from + correction.length,
         original: current.word,
         correction,
+        state: 'standing',
       },
     } satisfies Meta);
     this.view.dispatch(closeHistory(tr));
@@ -678,11 +753,10 @@ export const LanguageCheck = Extension.create<LanguageCheckOptions>({
           init: () => ({
             decorations: DecorationSet.empty,
             pending: [],
-            last: null,
+            corrections: [],
             flash: null,
-            reject: null,
           }),
-          apply: (tr, value, _old, newState) => applyState(tr, value, newState),
+          apply: applyState,
         },
         view: (view) => {
           const checker = new Checker(view, options);
