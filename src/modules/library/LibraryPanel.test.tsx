@@ -347,7 +347,7 @@ describe('LibraryPanel', () => {
     });
     render(<LibraryPanel />);
     expect(await screen.findByRole('button', { name: 'Create library' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open existing library …' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open existing library…' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument();
   });
 });
