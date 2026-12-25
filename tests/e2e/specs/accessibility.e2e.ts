@@ -565,6 +565,31 @@ describe('Accessibility (Phase 14)', () => {
     await browser.waitUntil(async () => (await focused()).includes('#pw-explorer-list'));
   });
 
+  it('draws the focus of the gallery inside its panel, not cut off at the window (REV-20)', async () => {
+    await runByKeyboard('media.gallery');
+    await $('[data-testid="gallery"]').waitForDisplayed();
+    const frame = () =>
+      browser.execute(() => {
+        const panel = document.activeElement;
+        const style = panel ? getComputedStyle(panel) : null;
+        return {
+          view: (panel as HTMLElement | null)?.dataset['view'],
+          shown: style?.outlineStyle,
+          // How far the frame reaches beyond the panel.
+          outside: style ? parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) : null,
+        };
+      });
+    await browser.waitUntil(async () => (await frame()).view === 'gallery', {
+      timeoutMsg: 'the gallery did not get the focus',
+    });
+    const { shown, outside } = await frame();
+    expect(shown).toBe('solid');
+    // Outside it also has the whole panel painted again with every scroll.
+    expect(outside).toBeLessThanOrEqual(0);
+    await runByKeyboard('tab.close');
+    await expect($('[data-testid="gallery"]')).not.toBeExisting();
+  });
+
   it('opens the context menu of a tab with Shift+F10, moves in it and gives the focus back', async () => {
     await browser.execute(() => {
       document.querySelector<HTMLElement>('[data-testid="tabs"] [role="tab"][aria-selected="true"]')?.focus();

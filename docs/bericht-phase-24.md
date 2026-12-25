@@ -10,7 +10,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 ## Ergebnis in Kürze
 
-- **235 belegte Befunde, alle behoben.** 29 davon betrafen Datenverlust, Sicherheit oder Absturz, 70 Funktionen, die nicht taten, was sie anbieten, 136 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
+- **236 belegte Befunde, alle behoben.** 29 davon betrafen Datenverlust, Sicherheit oder Absturz, 70 Funktionen, die nicht taten, was sie anbieten, 137 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
 - **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
 - **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
 - **Tests:** 1.580 Vitest-Tests (vorher 1.070), 882 Rust-Tests (vorher 766), 25 E2E-Specs.
@@ -30,7 +30,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 | Sprachprüfung und Autokorrektur | 14      | Eindeutigkeit statt Raten (ADR 0046), Absätze nach ihrer Sprache                                                                                                                                                              |
 | KI-Assistent und Sicherheit     | 16      | Verständliche Meldungen, Kürzungen nur mit Hinweis, sicheres Abbrechen; hineingezogene Links ersetzen die App nicht mehr                                                                                                      |
 | App-Hülle, Bedienung, Aussehen  | 31      | Tastenkürzel wirken nicht hinter Dialogen, der Fokus bleibt, wo er hingehört, Platz auch bei 200 % Zoom, Kontrastmodus von Windows                                                                                            |
-| Gegenlesen der Behebungen       | 19      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
+| Gegenlesen der Behebungen       | 20      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
 
 Die Wünsche aus den Phasen 15 bis 23 wurden mitgeprüft. Beim Wischen (F-71) bewegte sich im Einstellungsdialog bei 50, 100, 150 und 200 % nur der Inhalt; Seite, Baum und Text dahinter blieben stehen.
 
@@ -50,7 +50,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
 | Arbeitsspeicher im Leerlauf, Referenzbibliothek (PSS) | 590 MB                   | ≤ 500 MB (Referenzgerät) |
 | Netzwerk                                              | keine Verbindung         | keine Verbindung         |
 
-- **Galerie:** In einem Lauf lag der zweite Durchgang mit 52 ms über der Testgrenze. Ein Vergleich mit dem Stand vor Phase 24 zeigt: Die App rechnet je Bild gleich lang (rund 3,3 ms, dazu 2,3 ms Layout). Den Rest braucht das Zeichnen ohne Grafikkarte; es schwankte bei beiden Ständen zwischen 27 und 42 ms.
+- **Galerie:** Der Wert liegt in diesem Container nahe an der Testgrenze und schwankt mit dem Rechner: Der Stand vor Phase 24 kam an einem Tag auf 40 bis 45 und auf 47 bis 56 ms (95 %). Den Anteil, der an der App lag, behebt REV-20; danach lagen alter und neuer Stand im Wechsel bei 47 sowie 48 und 51 ms.
 
 ## Welche Tests wurden durchgeführt?
 
@@ -102,7 +102,7 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 
 - Behoben sind die Befunde und der Test, der zu früh weiterging. Clippy läuft seit Lauf 164 auch im Container für Windows, bevor ein Stand in die CI geht.
 - **Beim Vergleich der Messwerte von Lauf 165** fiel auf, dass große Dokumente unter Linux 4 s zum Öffnen brauchten (REV-19). Das ist behoben.
-- **Galerie:** Im direkten Vergleich ist sie gegenüber Phase 23 höchstens 2 ms je Bild langsamer. Der Rest war Schwankung des Rechners; die Grenze bleibt.
+- **Galerie:** Zuerst hielten wir die höheren Werte für Schwankung des Rechners. Der Vergleich im Wechsel zeigte danach eine echte Ursache: Der Fokusrahmen um die Galerie lag außerhalb seines Bereichs und kostete beim Scrollen 3 bis 4 ms je Bild (REV-20). Er liegt jetzt innen und ist dadurch auch am Fensterrand zu sehen. Die Grenze von 50 ms bleibt.
 - **Import ohne Meldung:** Die App hat richtig gearbeitet (Lauf 166). Seit dieser Phase bleiben Fehlermeldungen stehen, bis man sie schließt; die Meldung zum Import verdeckt eine frühere nur kurz. Der Test fragte unter Windows weiter das alte, schon entfernte Element ab und sucht jetzt gezielt die neue Meldung.
 
 Messwerte der CI im Vergleich (Lauf 163 war der Abschluss von Phase 23; die Rechner der CI sind von Lauf zu Lauf unterschiedlich schnell):

@@ -50,7 +50,7 @@ function ViewPanel({ id, view, hidden, labelledBy }: ViewPanelProps) {
       role="tabpanel"
       aria-labelledby={labelledBy}
       hidden={hidden}
-      className="absolute inset-0 flex min-h-0 flex-col bg-surface"
+      className="absolute inset-0 flex min-h-0 flex-col bg-surface focus-visible:-outline-offset-2"
       data-view={view.kind}
     >
       {!shown ? null : view.kind === 'gallery' ? (
