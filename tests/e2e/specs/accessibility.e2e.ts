@@ -76,6 +76,8 @@ const HIDDEN_HERE: Record<string, string> = {
   'find.next': 'only with the find bar open',
   'code.goToLine': 'only for a code file (ADR 0044)',
   'code.toggleWrap': 'only for a code file (ADR 0044)',
+  'code.foldAll': 'only for a code file (ADR 0044)',
+  'code.unfoldAll': 'only for a code file (ADR 0044)',
   'find.previous': 'only with the find bar open',
   'tab.closeOthers': 'only with more than one tab',
   'tab.next': 'only with more than one tab',
