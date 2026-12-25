@@ -308,6 +308,7 @@ Andere Prüfer haben die Behebungen am Ende noch einmal unabhängig gelesen. Die
 | REV-18 | 4     | Auf Bildschirmen mit 768 Pixeln Höhe liegt die Fußzeile der Startseite unter dem Rand, weil der neue Hinweis zur Autokorrektur Platz braucht (CI-Lauf 165)                                                                                        | behoben |
 | REV-19 | 2     | Unter Linux dauert das Öffnen eines Dokuments mit 50.000 Wörtern 3 bis 4 s statt 0,3 s: WebKit sucht die neue Regel für Fußnoten bei jedem Absatz im ganzen restlichen Text (CI-Lauf 165). Der Test ließ bis 5 s zu; seine Grenze ist jetzt 1,5 s | behoben |
 | REV-20 | 3     | Der Fokusrahmen um Galerie, Mesh und Medien liegt außerhalb seines Bereichs: Er ragt in Tableiste und Explorer, ist am Fensterrand abgeschnitten und kostet beim Scrollen der Galerie unter Linux 3 bis 4 ms je Bild                              | behoben |
+| REV-21 | 3     | Das Mesh wird beim Öffnen zweimal gelesen, auch wenn sich nichts geändert hat, und erscheint deshalb in einer großen Bibliothek etwa eine Sekunde später als vor Phase 24                                                                         | behoben |
 
 ## Lieferung
 

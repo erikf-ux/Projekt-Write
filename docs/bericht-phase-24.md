@@ -10,11 +10,11 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 ## Ergebnis in Kürze
 
-- **237 belegte Befunde, alle behoben.** 30 davon betrafen Datenverlust, Sicherheit oder Absturz, 70 Funktionen, die nicht taten, was sie anbieten, 137 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
+- **238 belegte Befunde, alle behoben.** 30 davon betrafen Datenverlust, Sicherheit oder Absturz, 70 Funktionen, die nicht taten, was sie anbieten, 138 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
 - **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
 - **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
-- **Tests:** 1.580 Vitest-Tests (vorher 1.070), 883 Rust-Tests (vorher 766), 25 E2E-Specs.
-- **CI:** Lauf 167 auf Linux und Windows grün. Danach kam noch LIE-1 hinzu; Lauf 168 prüft diese Behebung.
+- **Tests:** 1.589 Vitest-Tests (vorher 1.070), 883 Rust-Tests (vorher 766), 25 E2E-Specs.
+- **CI:** Lauf 167 und 168 auf Linux und Windows grün, 168 schon mit der Behebung von LIE-1. Lauf 169 prüft noch die kleine Änderung am Mesh (REV-21).
 
 ## Was wurde implementiert?
 
@@ -30,7 +30,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 | Sprachprüfung und Autokorrektur | 14      | Eindeutigkeit statt Raten (ADR 0046), Absätze nach ihrer Sprache                                                                                                                                                              |
 | KI-Assistent und Sicherheit     | 16      | Verständliche Meldungen, Kürzungen nur mit Hinweis, sicheres Abbrechen; hineingezogene Links ersetzen die App nicht mehr                                                                                                      |
 | App-Hülle, Bedienung, Aussehen  | 31      | Tastenkürzel wirken nicht hinter Dialogen, der Fokus bleibt, wo er hingehört, Platz auch bei 200 % Zoom, Kontrastmodus von Windows                                                                                            |
-| Gegenlesen der Behebungen       | 20      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
+| Gegenlesen der Behebungen       | 21      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
 | Lieferung                       | 1       | Nach einem kurz vollen Datenträger ging alles Weitere beim Neustart verloren, obwohl die App es als gespeichert meldete (LIE-1); behoben mit SQLx 0.9.1                                                                       |
 
 Die Wünsche aus den Phasen 15 bis 23 wurden mitgeprüft. Beim Wischen (F-71) bewegte sich im Einstellungsdialog bei 50, 100, 150 und 200 % nur der Inhalt; Seite, Baum und Text dahinter blieben stehen.
@@ -56,7 +56,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
 
 ## Welche Tests wurden durchgeführt?
 
-- **`npm run check`:** Prettier, ESLint, Typprüfung, 1.580 Vitest-Tests.
+- **`npm run check`:** Prettier, ESLint, Typprüfung, 1.589 Vitest-Tests.
 - **Rust:** rustfmt, Clippy mit und ohne `--features e2e`, 883 Tests, Lizenzliste ohne Abweichung.
 - **E2E lokal (Linux):** 25 von 25 Specs mit Netzwerkaufzeichnung bestanden, keine Verbindung nach außen. In zwei Läufen davor scheiterte je einmal nur die Zeitgrenze der Galerie (51 und 52 statt 50 ms, siehe Messung).
 - **Neue Prüfungen der Phase:**
@@ -64,7 +64,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
   - Autokorrektur gegen einen Korpus richtiger Wörter und Tippfehler; ein zweiter Korpus mit 210 richtigen Wörtern blieb unverändert.
   - Bildschirmfotos aller Ansichten in hell und dunkel, Deutsch und Englisch, in mehreren Fenstergrößen und mit 150 und 200 % Zoom.
 - **Geänderte Tests:** Einige alte Tests hielten fehlerhaftes Verhalten fest, zum Beispiel den Abbruch des ganzen Exports bei einer nicht lesbaren Datei. Sie prüfen jetzt das richtige Verhalten. Abgeschwächt wurde kein Test.
-- **CI:** Lauf 167 auf Linux und Windows grün, Lauf 168 folgt (siehe unten).
+- **CI:** Lauf 167 und 168 auf Linux und Windows grün, Lauf 169 folgt (siehe unten).
 
 ## Was konnte nicht getestet werden und warum?
 
@@ -102,24 +102,29 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 | 165  | Fußzeile der Startseite (REV-18); ein Test, der schon bei der Zwischenmeldung einer Wiederherstellung weiterging; Galerie einmal 54 statt höchstens 50 ms | Anfrage an eine fremde Adresse (REV-17); Fußzeile (REV-18); Import einer Textdatei ohne Meldung |
 | 166  | grün, 25 von 25 E2E-Specs                                                                                                                                 | Derselbe Test zum Import; sonst grün                                                            |
 | 167  | grün, 25 von 25 E2E-Specs                                                                                                                                 | grün, beide Durchläufe, keine Verbindung nach außen gesehen                                     |
+| 168  | grün, 25 von 25 E2E-Specs                                                                                                                                 | grün, beide Durchläufe, keine Verbindung nach außen gesehen                                     |
 
 - Behoben sind die Befunde und der Test, der zu früh weiterging. Clippy läuft seit Lauf 164 auch im Container für Windows, bevor ein Stand in die CI geht.
 - **Beim Vergleich der Messwerte von Lauf 165** fiel auf, dass große Dokumente unter Linux 4 s zum Öffnen brauchten (REV-19). Das ist behoben.
 - **Galerie:** Zuerst hielten wir die höheren Werte für Schwankung des Rechners. Der Vergleich im Wechsel zeigte danach eine echte Ursache: Der Fokusrahmen um die Galerie lag außerhalb seines Bereichs und kostete beim Scrollen 3 bis 4 ms je Bild (REV-20). Er liegt jetzt innen und ist dadurch auch am Fensterrand zu sehen. Die Grenze von 50 ms bleibt.
+- **Mesh:** Beim Vergleich der Messwerte von Lauf 168 fiel auf, dass das Mesh der Referenzbibliothek unter Windows erst nach 4,3 s erschien (Lauf 163: 2,6 s). Es wurde beim Öffnen zweimal gelesen (REV-21). Im Wechsel gemessen, erstes Bild in diesem Container: vor Phase 24 2,3 und 2,7 s, ohne Behebung 3,6 s, mit Behebung 2,6 und 2,8 s.
 - **Import ohne Meldung:** Die App hat richtig gearbeitet (Lauf 166). Seit dieser Phase bleiben Fehlermeldungen stehen, bis man sie schließt; die Meldung zum Import verdeckt eine frühere nur kurz. Der Test fragte unter Windows weiter das alte, schon entfernte Element ab und sucht jetzt gezielt die neue Meldung.
 
 Messwerte der CI im Vergleich (Lauf 163 war der Abschluss von Phase 23; die Rechner der CI sind von Lauf zu Lauf unterschiedlich schnell):
 
-| Messung                          | Linux 163        | Linux 167        | Windows 163      | Windows 167      |
-| -------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- |
-| Kaltstart mit 10.000 Dokumenten  | 1.820 ms         | 1.165 ms         | 1.784 ms         | 1.308 ms         |
-| 50.000 Wörter öffnen (drei Mal)  | 385, 298, 329 ms | 266, 223, 250 ms | 262, 235, 244 ms | 148, 143, 141 ms |
-| Tippen in 50.000 Wörtern, 95 %   | 42 ms            | 33 ms            | 20,6 ms          | 18,7 ms          |
-| Galerie, zweiter Durchgang, 95 % | 39 ms            | 32 ms            | 18,8 ms          | 17,0 ms          |
-| Mesh, Zoom, 95 %                 | 21 ms            | 18 ms            | 16,7 ms          | 16,6 ms          |
-| Arbeitsspeicher nach allem       | 1.964 MB         | 1.959 MB         | 379 MB           | 334 MB           |
+| Messung                          | Linux 163        | Linux 167        | Linux 168        | Windows 163      | Windows 167      | Windows 168      |
+| -------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- | ---------------- | ---------------- |
+| Kaltstart mit 10.000 Dokumenten  | 1.820 ms         | 1.165 ms         | 1.530 ms         | 1.784 ms         | 1.308 ms         | 1.833 ms         |
+| 50.000 Wörter öffnen (drei Mal)  | 385, 298, 329 ms | 266, 223, 250 ms | 352, 305, 304 ms | 262, 235, 244 ms | 148, 143, 141 ms | 272, 248, 250 ms |
+| Tippen in 50.000 Wörtern, 95 %   | 42 ms            | 33 ms            | 42 ms            | 20,6 ms          | 18,7 ms          | 18,8 ms          |
+| Galerie, zweiter Durchgang, 95 % | 39 ms            | 32 ms            | 39 ms            | 18,8 ms          | 17,0 ms          | 17,1 ms          |
+| Mesh, Zoom, 95 %                 | 21 ms            | 18 ms            | 18 ms            | 16,7 ms          | 16,6 ms          | 16,9 ms          |
+| Arbeitsspeicher nach allem       | 1.964 MB         | 1.959 MB         | 1.840 MB         | 379 MB           | 334 MB           | 336 MB           |
+| Mesh, erstes Bild (REV-21)       | nicht notiert    | 3.232 ms         | 3.813 ms         | 2.557 ms         | 3.132 ms         | 4.252 ms         |
 
-Kein Wert ist schlechter als in Phase 23. Ein Teil des Gewinns kann an schnelleren Rechnern der CI liegen. Alle Zeiten in der Tabelle halten ihr Ziel.
+Lauf 167 traf schnelle Rechner, Lauf 168 langsamere: Dort lädt schon die leere Seite unter Windows in 475 statt 408 ms, ähnlich wie in Lauf 163 (499 ms). Verglichen mit Lauf 163 sind die Werte unter Linux gleich oder besser. Unter Windows sind sie etwa gleich, bis auf das erste Bild des Mesh, das REV-21 behebt.
+
+Über dem Ziel lag in Lauf 168 das Tippen in einem Dokument mit 251 Absätzen direkt nach dem Öffnen unter Linux: 54 statt 50 ms (95 %), in Lauf 167 waren es 31 ms. Der Test bricht erst ab 500 ms ab; er soll nur grobe Fehler finden, weil die Rechner der CI schwanken.
 
 ## Nächster Schritt
 
