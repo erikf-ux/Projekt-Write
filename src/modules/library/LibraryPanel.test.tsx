@@ -322,7 +322,7 @@ describe('LibraryPanel', () => {
       'backups/pre-migration/projectwrite-schema-1-x.db',
     );
     expect(screen.getByText(/2 Dateien ohne Datenbankeintrag/)).toBeInTheDocument();
-    expect(screen.getByText('Bei 1 Dokumenten fehlt die Datei.')).toBeInTheDocument();
+    expect(screen.getByText('Bei 1 Dokument fehlt die Datei.')).toBeInTheDocument();
   });
 
   it('never shows raw rejection text', async () => {

@@ -83,8 +83,8 @@ export interface TextSession {
   selectedText(): string;
   /**
    * The document as readable text (what the AI assistant sends along,
-   * ADR 0045): the file text of Markdown, plain text and code, the text of
-   * `.pwrite` with blank lines between blocks.
+   * ADR 0045): the file text of Markdown, plain text and code, `.pwrite` as
+   * Markdown, so that lists, tables and code can be told from sentences.
    */
   readableText(): string;
   /** Puts `text` in place of the selection, as pasting it would. */
@@ -288,7 +288,7 @@ export class EditorSession implements TextSession {
 
   readableText(): string {
     if (this.format === 'pwrite') {
-      return this.editor.getText({ blockSeparator: '\n\n' });
+      return serializeMarkdown({ frontMatter: '', body: this.editor.getJSON() });
     }
     return this.text();
   }

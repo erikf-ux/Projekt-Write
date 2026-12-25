@@ -270,6 +270,12 @@ describe('subnet picker', () => {
 });
 
 describe('breadcrumbs', () => {
+  it('separate the title from "Nicht zugeordnet", as from a subnet', () => {
+    render(<Breadcrumbs documentId="ohne-subnetz" title="Kapitel" />);
+    const nav = screen.getByRole('navigation', { name: 'Pfad des Dokuments' });
+    expect(nav.textContent).toContain('Nicht zugeordnet›Kapitel');
+  });
+
   it('show the path of the primary subnet, the others and the tags', async () => {
     await useStructure.getState().load();
     render(<Breadcrumbs documentId={DOC} title="Kapitel" />);

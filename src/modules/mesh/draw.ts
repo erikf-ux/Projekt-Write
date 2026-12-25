@@ -508,6 +508,12 @@ export function draw(input: DrawInput): DrawStats {
       ctx.globalAlpha = 0.85;
       ctx.fillRect(label.x - 3, label.y, label.width, label.height);
       ctx.globalAlpha = 1;
+    } else {
+      // Lines behind the letters would strike them through.
+      ctx.strokeStyle = palette.surface;
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(label.text, label.x, label.y + label.height / 2);
     }
     ctx.fillStyle = palette.text;
     ctx.fillText(label.text, label.x, label.y + label.height / 2);

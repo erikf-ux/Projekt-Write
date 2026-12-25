@@ -11,7 +11,8 @@
 //!    profile (`de` → `de-CH` in a Swiss document), then the default
 //!    language, then any dictionary of it, else the bare language (no
 //!    dictionary: only the rules apply). Very short paragraphs inherit the
-//!    language of the paragraph before them.
+//!    language of the paragraph before them, those at the beginning (a
+//!    title) that of the first longer one.
 //! 3. The profile of the document.
 //! 4. The default language of the app.
 

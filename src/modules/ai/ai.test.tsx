@@ -2,6 +2,9 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { translate, useLocale } from '@/i18n';
+import { useWorkspace, type OpenDocument } from '@/modules/documents/workspaceStore';
+import { openCodeSession } from '@/modules/editor/code/codeSession';
+import { closeAllSessions, openSession } from '@/modules/editor/session';
 import { useUi } from '@/modules/settings/uiStore';
 import type { AiKeyStatus } from '@/types/generated/AiKeyStatus';
 import type { AiPreview } from '@/types/generated/AiPreview';
@@ -414,6 +417,69 @@ describe('the side bar KI-Assistent', () => {
     useUi.getState().closeSettings();
   });
 
+  it('keeps a question that is too long whole, says by how much and does not send it', async () => {
+    useAi.setState({ settings: on });
+    const calls = mockCommands({ ai_key_status: () => claudeKey });
+    render(<AiPanel />);
+    const field = await screen.findByTestId<HTMLTextAreaElement>('ai-question');
+    // The browser cuts a pasted text at `maxlength` without a word.
+    expect(field).not.toHaveAttribute('maxlength');
+    const text = `${'😀'.repeat(20_000)}Ende.`;
+    fireEvent.change(field, { target: { value: text } });
+    expect(field).toHaveValue(text);
+    expect(screen.getByTestId('ai-question-too-long')).toHaveTextContent(
+      t('ai.panel.questionTooLong', { count: 5 }),
+    );
+    expect(field).toHaveAccessibleDescription(t('ai.panel.questionTooLong', { count: 5 }));
+    expect(screen.getByTestId('ai-send')).toBeDisabled();
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
+    fireEvent.change(field, { target: { value: '😀'.repeat(20_000) } });
+    expect(screen.queryByTestId('ai-question-too-long')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ai-send')).toBeEnabled();
+    expect(requests(calls, 'ai_prepare')).toHaveLength(0);
+  });
+
+  it('keeps the keyboard in the question field while it waits, and after "Abbrechen"', async () => {
+    let answer: () => void = () => undefined;
+    mockCommands({
+      ai_key_status: () => claudeKey,
+      ai_prepare: () => preview(),
+      ai_cancel: () => null,
+      ai_send: () =>
+        new Promise((resolve) => {
+          answer = () => {
+            resolve({ kind: 'answer', text: 'Ja.', model: null, truncated: false });
+          };
+        }),
+    });
+    useAi.setState({ settings: on, draft: 'Ist das ein Haiku?' });
+    render(
+      <>
+        <AiPanel />
+        <AiPreviewDialog />
+      </>,
+    );
+    const field = await screen.findByTestId('ai-question');
+    const button = screen.getByTestId('ai-send');
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(within(await screen.findByTestId('ai-preview')).getByTestId('ai-preview-send'));
+    await screen.findByTestId('ai-running');
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+    expect(field).toHaveAttribute('readonly');
+    // The pressed button goes away with the request.
+    screen.getByTestId('ai-cancel').focus();
+    fireEvent.click(screen.getByTestId('ai-cancel'));
+    answer();
+    await screen.findByTestId('ai-turn');
+    await waitFor(() => {
+      expect(field).toHaveFocus();
+    });
+    expect(field).not.toHaveAttribute('readonly');
+  });
+
   it('needs an open document to send its text along', async () => {
     useAi.setState({ settings: on, draft: 'Fasse zusammen.', attach: 'document' });
     const calls = mockCommands({ ai_key_status: () => claudeKey });
@@ -421,5 +487,31 @@ describe('the side bar KI-Assistent', () => {
     fireEvent.click(await screen.findByTestId('ai-send'));
     expect(await screen.findByTestId('ai-note')).toHaveTextContent(t('ai.panel.noEditor'));
     expect(requests(calls, 'ai_prepare')).toHaveLength(0);
+  });
+
+  it('puts only the code of an answer into a code file, and the whole answer into a text', async () => {
+    const answer = 'So geht es:\n\n```python\nprint(1)\n```\n\nMehr braucht es nicht.';
+    const turn = { answer, provider: 'claude' as const, model: null, truncated: false };
+    mockCommands({ ai_key_status: () => claudeKey });
+    const surface = { label: 'Text', editable: true, onChange: () => undefined, onBlur: () => undefined };
+    const code = openCodeSession({
+      ...surface,
+      id: 'ext:code',
+      text: '',
+      language: 'python',
+      fileName: 'a.py',
+    });
+    const text = openSession({ ...surface, id: 'notiz', format: 'txt', text: '' });
+    const document = { readOnly: false } as OpenDocument;
+    useWorkspace.setState({ active: 'ext:code', open: { 'ext:code': document, notiz: document } });
+    useAi.setState({ settings: on, conversation: [{ ...turn, question: { text: '?', attachment: null } }] });
+    render(<AiPanel />);
+    fireEvent.click(await screen.findByTestId('ai-insert'));
+    expect(code.text()).toBe('print(1)');
+    useWorkspace.setState({ active: 'notiz' });
+    fireEvent.click(screen.getByTestId('ai-insert'));
+    expect(text.text()).toBe(answer);
+    useWorkspace.setState({ active: null, open: {} });
+    closeAllSessions();
   });
 });

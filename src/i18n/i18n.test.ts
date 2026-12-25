@@ -22,6 +22,29 @@ describe('dictionaries', () => {
   });
 });
 
+describe('texts with a number', () => {
+  it('name the number they follow', () => {
+    for (const dictionary of Object.values(dictionaries)) {
+      for (const text of Object.values(dictionary)) {
+        for (const [, name = ''] of text.matchAll(/\{(\w+)\|/g)) {
+          expect(text).toContain(`{${name}}`);
+          expect(text.replace(/\{\w+\|[^|}]+\|[^|}]+\}/g, ''), text).not.toContain('|');
+        }
+      }
+    }
+  });
+
+  it('have a singular', () => {
+    expect(translate('de', 'mediaPicker.pages', { count: 1 })).toBe('1 Seite');
+    expect(translate('de', 'mediaPicker.pages', { count: 0 })).toBe('0 Seiten');
+    expect(translate('en', 'mediaPicker.pages', { count: 21 })).toBe('21 pages');
+    expect(translate('de', 'backup.done', { documents: 1, media: 2 })).toContain('1 Dokument, 2 Medien.');
+    expect(translate('de', 'media.emptyTrash.kept', { count: 1 })).toBe(
+      '1 Medium bleibt im Papierkorb, weil Dokumente es noch verwenden.',
+    );
+  });
+});
+
 describe('detectLocale', () => {
   it('follows the system language list', () => {
     expect(detectLocale(['de-AT', 'en-US'])).toBe('de');

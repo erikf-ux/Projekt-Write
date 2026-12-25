@@ -671,25 +671,26 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
             {t('mesh.filter.memberships')}
           </label>
         </fieldset>
-        <span className="flex-1" />
-        <button
-          type="button"
-          className="rounded px-1.5 py-0.5 hover:bg-muted/30"
-          data-testid="mesh-suggestions-toggle"
-          aria-pressed={suggestionsOpen}
-          onClick={toggleSuggestions}
-        >
-          {t('mesh.suggestions')}
-        </button>
-        <button
-          type="button"
-          className="rounded px-1.5 py-0.5 hover:bg-muted/30 disabled:opacity-50"
-          data-testid="mesh-layout"
-          disabled={!graph}
-          onClick={() => void mesh.autoLayout(false)}
-        >
-          {t('mesh.layout')}
-        </button>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 hover:bg-muted/30"
+            data-testid="mesh-suggestions-toggle"
+            aria-pressed={suggestionsOpen}
+            onClick={toggleSuggestions}
+          >
+            {t('mesh.suggestions')}
+          </button>
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 hover:bg-muted/30 disabled:opacity-50"
+            data-testid="mesh-layout"
+            disabled={!graph}
+            onClick={() => void mesh.autoLayout(false)}
+          >
+            {t('mesh.layout')}
+          </button>
+        </div>
         {graph && graph.hidden > 0 ? (
           <span className="text-warning" data-testid="mesh-hidden" role="status">
             {t('mesh.hidden', { count: graph.hidden })}

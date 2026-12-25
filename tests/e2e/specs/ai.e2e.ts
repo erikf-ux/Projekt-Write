@@ -338,7 +338,7 @@ describe('AI assistant (Phase 23)', () => {
     await $('[data-testid="ai-models-load"]').click();
     const preview = await previewed();
     expect(preview.provider).toBe(de['ai.provider.claude']);
-    expect(preview.url).toBe(`GET ${origin}/v1/models`);
+    expect(preview.url).toBe(`GET ${origin}/v1/models?limit=1000`);
     expect(preview.modelsOnly).toBe(true);
     expect(preview.body).toBe('');
     expect(preview.cancelFocused).toBe(true);
@@ -436,14 +436,21 @@ describe('AI assistant (Phase 23)', () => {
     await previewed();
     await sendPreviewed();
     await $('[data-testid="ai-running"]').waitForDisplayed({ timeoutMsg: 'no running request shown' });
-    await expect($('[data-testid="ai-question"]')).toBeDisabled();
+    // Kept as it is, and the keyboard stays with it.
+    await expect($('[data-testid="ai-question"]')).toHaveAttribute('readonly');
+    await browser.waitUntil(() => browser.execute(() => document.activeElement?.id === 'pw-ai-question'), {
+      timeoutMsg: 'the question field lost the focus',
+    });
     await browser.waitUntil(async () => (await aiControl.requests()).length === 1, {
       timeoutMsg: 'the request did not reach the server',
     });
     await $('[data-testid="ai-cancel"]').click();
     await expect($('[data-testid="ai-cancelled"]')).toHaveText(de['error.aiCancelled'] ?? '?');
     await expect($('[data-testid="ai-running"]')).not.toBeExisting();
-    await expect($('[data-testid="ai-question"]')).toBeEnabled();
+    await expect($('[data-testid="ai-question"]')).not.toHaveAttribute('readonly');
+    await browser.waitUntil(() => browser.execute(() => document.activeElement?.id === 'pw-ai-question'), {
+      timeoutMsg: 'the focus did not come back to the question field',
+    });
     // The question stays for another try; no answer arrives late.
     expect(await $('[data-testid="ai-question"]').getValue()).toBe(QUESTIONS.cancelled);
     expect(await $$('[data-testid="ai-turn"]').length).toBe(2);
@@ -511,7 +518,7 @@ describe('AI assistant (Phase 23)', () => {
     await aiControl.reset();
     await $('[data-testid="ai-models-load"]').click();
     preview = await previewed();
-    expect(preview.url).toBe(`GET ${origin}/v1beta/models`);
+    expect(preview.url).toBe(`GET ${origin}/v1beta/models?pageSize=1000`);
     await sendPreviewed();
     // Only models that answer (generateContent) are listed.
     expect(await listedModels()).toEqual(['gemini-test']);

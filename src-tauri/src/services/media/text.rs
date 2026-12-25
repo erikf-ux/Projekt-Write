@@ -292,7 +292,10 @@ fn decode_into(text: &str, out: &mut String) {
     while let Some(start) = rest.find('&') {
         out.push_str(&rest[..start]);
         rest = &rest[start..];
-        let decoded = rest.find(';').filter(|end| *end <= 12).and_then(|end| {
+        // No further than a reference is long: searching the whole rest for
+        // each `&` of a text without `;` takes minutes for a few megabytes.
+        let end = rest.bytes().take(13).position(|byte| byte == b';');
+        let decoded = end.and_then(|end| {
             let entity = &rest[1..end];
             let character = match entity {
                 "lt" => Some('<'),
@@ -593,5 +596,28 @@ mod tests {
         let (kept, _, state) = prepare_pages(&["".to_owned()]);
         assert!(kept.is_empty());
         assert_eq!(state, TextState::Empty);
+    }
+
+    #[test]
+    fn references_are_decoded_and_the_rest_stays() {
+        let decode = |text: &str| {
+            let mut out = String::new();
+            decode_into(text, &mut out);
+            out
+        };
+        assert_eq!(
+            decode("a &lt;b&gt; &amp;&#228;&#xE4; & ä; &nbsp; &äöüäöüäöü;"),
+            "a <b> &ää & ä; &nbsp; &äöüäöüäöü;"
+        );
+    }
+
+    #[test]
+    fn many_ampersands_are_read_in_linear_time() {
+        let started = std::time::Instant::now();
+        let mut out = String::new();
+        decode_into(&"&".repeat(2_000_000), &mut out);
+        assert_eq!(out.len(), 2_000_000);
+        // Well under a second; a search of the whole rest took 95 seconds.
+        assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
     }
 }

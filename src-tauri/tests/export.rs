@@ -8,9 +8,11 @@ use std::fs;
 use std::path::Path;
 
 use project_write_lib::clock::Generators;
+use project_write_lib::services::backup;
 use project_write_lib::services::documents::DocumentFormat;
 use project_write_lib::services::export::ExportError;
 use project_write_lib::services::export::exporters::{self, Exporter, ExporterError};
+use project_write_lib::services::export::pack;
 use project_write_lib::services::extensions;
 use project_write_lib::services::library::Library;
 use project_write_lib::services::media::{Decision, SubnetPlacement};
@@ -348,8 +350,6 @@ async fn counts(library: &Library) -> (i64, i64) {
 
 #[tokio::test]
 async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
-    use project_write_lib::services::export::pack;
-
     let dir = common::temp_dir("pw-export-");
     let source = create(&dir.path().join("quelle")).await;
     let image = import_svg(&source, "karte.svg").await;
@@ -484,4 +484,122 @@ async fn a_package_travels_with_its_media_and_a_changed_one_is_refused() {
         .unwrap_or_default();
     assert!(tmp_left.is_empty(), "{tmp_left:?}");
     target.close().await;
+}
+
+/// A package with one medium per entry of `media` (bytes put together from
+/// a head and a tail), as [`pack::export_pack`] writes it. `deflated`: the
+/// media are compressed, as nobody but a forger does.
+fn write_pack(file: &Path, media: &[(Vec<u8>, Vec<u8>)], deflated: bool) {
+    use std::io::Write as _;
+    let document = pwrite::to_bytes(&pwrite::new_file(
+        &Uuid::new_v4().to_string(),
+        "Fotoalbum",
+        "2026-12-25T10:00:00.000Z",
+        "de-DE",
+        pwrite::empty_content(),
+    ));
+    let sha = project_write_lib::services::documents::sha256_hex;
+    let entries: Vec<(Uuid, Vec<u8>)> = media
+        .iter()
+        .map(|(head, tail)| (Uuid::new_v4(), [head.as_slice(), tail].concat()))
+        .collect();
+    let manifest = serde_json::json!({
+        "format": "pwritepack", "formatVersion": 1, "appVersion": "0.1.0", "title": "Fotoalbum",
+        "documentSha256": sha(&document),
+        "media": entries.iter().map(|(id, data)| serde_json::json!({
+            "id": id, "path": format!("media/{id}.png"), "size": data.len(), "sha256": sha(data),
+            "originalName": "Foto.png", "mimeType": "image/png",
+        })).collect::<Vec<_>>(),
+    });
+    let mut zip = zip::ZipWriter::new(fs::File::create(file).unwrap());
+    let packed = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let stored = packed.compression_method(zip::CompressionMethod::Stored);
+    zip.start_file("manifest.json", packed).unwrap();
+    zip.write_all(manifest.to_string().as_bytes()).unwrap();
+    zip.start_file("document.pwrite", packed).unwrap();
+    zip.write_all(&document).unwrap();
+    for (id, data) in &entries {
+        zip.start_file(
+            format!("media/{id}.png"),
+            if deflated { packed } else { stored },
+        )
+        .unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+/// A picture of 2 × 2 pixels; bytes after its end belong to the file.
+fn small_png() -> Vec<u8> {
+    let mut png = Vec::new();
+    image::RgbImage::new(2, 2)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    png
+}
+
+#[tokio::test]
+async fn a_small_package_that_unpacks_to_a_gigabyte_is_refused() {
+    let dir = common::temp_dir("pw-pack-");
+    let library = create(&dir.path().join("lib")).await;
+    let file = dir.path().join("bombe.pwritepack");
+    // Each a valid picture of nearly 100 MiB, together 1 MB on disk.
+    let media: Vec<_> = (0..10u8)
+        .map(|index| (small_png(), vec![index; 99 * 1024 * 1024]))
+        .collect();
+    write_pack(&file, &media, true);
+    drop(media);
+    assert!(fs::metadata(&file).unwrap().len() < 2 * 1024 * 1024);
+    let result = pack::import_pack(&file, &library.media(), &library.documents()).await;
+    assert!(
+        matches!(result, Err(pack::PackError::Refused(_))),
+        "{result:?}"
+    );
+    assert_eq!(library.media().list().await.unwrap().len(), 0);
+    let left: Vec<_> = fs::read_dir(dir.path().join("lib/tmp"))
+        .map(|entries| entries.filter_map(Result::ok).collect())
+        .unwrap_or_default();
+    assert!(left.is_empty(), "{left:?}");
+    library.close().await;
+}
+
+#[tokio::test]
+async fn a_package_with_many_large_photos_is_imported() {
+    let dir = common::temp_dir("pw-pack-");
+    let library = create(&dir.path().join("lib")).await;
+    let file = dir.path().join("Fotoalbum.pwritepack");
+    // 40 photos of 8 MiB that do not compress (xorshift).
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let media: Vec<_> = (0..40)
+        .map(|_| {
+            let mut noise = Vec::with_capacity(8 * 1024 * 1024);
+            while noise.len() < 8 * 1024 * 1024 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                noise.extend_from_slice(&state.to_le_bytes());
+            }
+            (small_png(), noise)
+        })
+        .collect();
+    write_pack(&file, &media, false);
+    drop(media);
+    let outcome = pack::import_pack(&file, &library.media(), &library.documents())
+        .await
+        .unwrap();
+    assert_eq!((outcome.imported, outcome.reused), (40, 0));
+
+    // The backup of such a library passes its own check.
+    let folder = dir.path().join("backups");
+    fs::create_dir_all(&folder).unwrap();
+    let outcome = library
+        .backups()
+        .create(&folder, Default::default(), |_| {})
+        .await
+        .unwrap();
+    backup::check(&outcome.path, dir.path(), None, std::sync::Arc::new(|_| {}))
+        .await
+        .unwrap();
+    library.close().await;
 }

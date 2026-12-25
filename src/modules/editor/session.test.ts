@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeAllSessions, openSession, type SessionOptions } from './session';
 
-function session(format: 'md' | 'txt', text: string, extra: Partial<SessionOptions> = {}) {
+function session(format: 'md' | 'txt' | 'pwrite', text: string, extra: Partial<SessionOptions> = {}) {
   const created = openSession({
     id: `doc-${format}-${String(Math.random())}`,
     format,
@@ -21,6 +21,37 @@ afterEach(() => {
 });
 
 describe('editor session', () => {
+  it('gives a rich text to read as Markdown, with its lists, tables and code', () => {
+    const paragraph = (value: string) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
+    const item = (value: string) => ({ type: 'listItem', content: [paragraph(value)] });
+    const cell = (type: string, value: string) => ({ type, content: [paragraph(value)] });
+    const recipe = session(
+      'pwrite',
+      JSON.stringify({
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Rezept' }] },
+          { type: 'orderedList', content: [item('Mehl sieben'), item('Eier dazugeben')] },
+          {
+            type: 'table',
+            content: [
+              { type: 'tableRow', content: [cell('tableHeader', 'Zutat'), cell('tableHeader', 'Menge')] },
+              { type: 'tableRow', content: [cell('tableCell', 'Mehl'), cell('tableCell', '200 g')] },
+            ],
+          },
+          { type: 'codeBlock', attrs: { language: 'python' }, content: [{ type: 'text', text: 'print(1)' }] },
+        ],
+      }),
+    );
+    const text = recipe.readableText();
+    expect(text).toMatch(/^# Rezept\n\n1\. Mehl sieben\n2\. Eier dazugeben\n\n/);
+    expect(text).toMatch(/\| Zutat +\| Menge +\|\n\|[ -]+\|[ -]+\|\n\| Mehl +\| 200 g +\|/);
+    expect(text).toMatch(/```python\nprint\(1\)\n```\n$/);
+    expect(
+      session('pwrite', JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] })).readableText(),
+    ).toBe('');
+  });
+
   it('opens Markdown in rich text and saves it unchanged', () => {
     const text = '# Kapitel\n\nEin *kursiver* und ein **fetter** Satz mit [Link](https://example.org).\n';
     const markdown = session('md', text);

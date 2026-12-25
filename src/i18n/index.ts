@@ -26,17 +26,25 @@ export function isMessageKey(key: string): key is MessageKey {
   return Object.hasOwn(de, key);
 }
 
-/** Translates `key`; `{name}` placeholders are replaced from `params`. */
+/**
+ * Translates `key`; `{name}` placeholders are replaced from `params`.
+ * `{name|one|many}` is `one` if the number is 1, otherwise `many`:
+ * `{count} {count|Seite|Seiten}`.
+ */
 export function translate(
   locale: Locale,
   key: MessageKey,
   params: Record<string, string | number> = {},
 ): string {
   const template = dictionaries[locale][key];
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = params[name];
-    return value === undefined ? match : String(value);
-  });
+  return template
+    .replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (_match, name: string, one: string, many: string) =>
+      params[name] === 1 || params[name] === '1' ? one : many,
+    )
+    .replace(/\{(\w+)\}/g, (match, name: string) => {
+      const value = params[name];
+      return value === undefined ? match : String(value);
+    });
 }
 
 interface LocaleState {

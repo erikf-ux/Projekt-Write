@@ -227,8 +227,18 @@ pub enum ErrorCode {
     AiAccessDenied,
     /// A limit of the provider is reached: too many requests or no credit left (`details.status`).
     AiLimitReached,
+    /// The account has no credit, or its spend limit is reached (`details.status`).
+    AiNoCredit,
+    /// The key belongs to a whole organisation and names no workspace (`details.status`).
+    AiKeyWithoutWorkspace,
+    /// The provider offers the model only while it may keep the requests for a time (`details.status`).
+    AiRetentionRequired,
+    /// The provider does not offer the service in this country or without billing (`details.status`).
+    AiNotAvailable,
     /// The provider does not know the model (`details.status`).
     AiModelUnknown,
+    /// The model exists but answers no text questions here (`details.status`).
+    AiModelUnsuitable,
     /// The request is too large for the model (`details.status`).
     AiRequestTooLarge,
     /// The provider rejected the request (`details.status`).
@@ -241,13 +251,15 @@ pub enum ErrorCode {
     AiResponseTooLarge,
     /// The answer of the provider does not read.
     AiResponseInvalid,
+    /// The answer reached its length limit before any text (all of it thinking).
+    AiAnswerEmpty,
     /// The conversation is too long to send; a new one has to start.
     AiConversationTooLong,
 }
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 109] = [
+    pub const ALL: [ErrorCode; 115] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -349,13 +361,19 @@ impl ErrorCode {
         ErrorCode::AiKeyInvalid,
         ErrorCode::AiAccessDenied,
         ErrorCode::AiLimitReached,
+        ErrorCode::AiNoCredit,
+        ErrorCode::AiKeyWithoutWorkspace,
+        ErrorCode::AiRetentionRequired,
+        ErrorCode::AiNotAvailable,
         ErrorCode::AiModelUnknown,
+        ErrorCode::AiModelUnsuitable,
         ErrorCode::AiRequestTooLarge,
         ErrorCode::AiRequestRejected,
         ErrorCode::AiRefused,
         ErrorCode::AiProviderUnavailable,
         ErrorCode::AiResponseTooLarge,
         ErrorCode::AiResponseInvalid,
+        ErrorCode::AiAnswerEmpty,
         ErrorCode::AiConversationTooLong,
     ];
 
@@ -463,13 +481,19 @@ impl ErrorCode {
             ErrorCode::AiKeyInvalid => "error.aiKeyInvalid",
             ErrorCode::AiAccessDenied => "error.aiAccessDenied",
             ErrorCode::AiLimitReached => "error.aiLimitReached",
+            ErrorCode::AiNoCredit => "error.aiNoCredit",
+            ErrorCode::AiKeyWithoutWorkspace => "error.aiKeyWithoutWorkspace",
+            ErrorCode::AiRetentionRequired => "error.aiRetentionRequired",
+            ErrorCode::AiNotAvailable => "error.aiNotAvailable",
             ErrorCode::AiModelUnknown => "error.aiModelUnknown",
+            ErrorCode::AiModelUnsuitable => "error.aiModelUnsuitable",
             ErrorCode::AiRequestTooLarge => "error.aiRequestTooLarge",
             ErrorCode::AiRequestRejected => "error.aiRequestRejected",
             ErrorCode::AiRefused => "error.aiRefused",
             ErrorCode::AiProviderUnavailable => "error.aiProviderUnavailable",
             ErrorCode::AiResponseTooLarge => "error.aiResponseTooLarge",
             ErrorCode::AiResponseInvalid => "error.aiResponseInvalid",
+            ErrorCode::AiAnswerEmpty => "error.aiAnswerEmpty",
             ErrorCode::AiConversationTooLong => "error.aiConversationTooLong",
         }
     }

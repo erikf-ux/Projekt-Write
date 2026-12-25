@@ -10,6 +10,7 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { create } from 'zustand';
 import { Dialog } from '@/components/Dialog';
 import { useLocale, useT } from '@/i18n';
+import { MediaIcon } from '@/modules/documents/Explorer';
 import { useMedia } from '@/modules/media/mediaStore';
 import { mediaUrl } from '@/modules/media/mediaUrl';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
@@ -78,6 +79,32 @@ export function MediaPicker() {
   return request ? (
     <Picker key={`${request.tab}:${request.mode}`} tab={request.tab} mode={request.mode} />
   ) : null;
+}
+
+/** The picture of a medium; its icon as long as none was made (a PDF nobody saw in the gallery yet). */
+function Preview({ medium }: { medium: MediaSummary }) {
+  const version = useMedia((state) => state.thumbnailVersion[medium.id]);
+  const [failed, setFailed] = useState<number | null | undefined>(null);
+  if (failed === version) {
+    return (
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-pw bg-sidebar text-muted">
+        <MediaIcon kind={medium.kind} />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={
+        medium.mimeType === 'image/svg+xml' ? mediaUrl(medium.id) : mediaUrl(medium.id, 'thumbnail', version)
+      }
+      alt=""
+      className="size-8 shrink-0 rounded-pw bg-sidebar object-cover"
+      draggable={false}
+      onError={() => {
+        setFailed(version);
+      }}
+    />
+  );
 }
 
 function Picker({ tab, mode }: { tab: string; mode: PickerMode }) {
@@ -222,12 +249,7 @@ function Picker({ tab, mode }: { tab: string; mode: PickerMode }) {
               }}
               onDoubleClick={insert}
             >
-              <img
-                src={mediaUrl(medium.id, 'thumbnail')}
-                alt=""
-                className="size-8 shrink-0 rounded-pw bg-sidebar object-cover"
-                draggable={false}
-              />
+              <Preview medium={medium} />
               <span className="min-w-0 flex-1 truncate">{medium.title}</span>
               {medium.pageCount ? (
                 <span className="text-muted">{t('mediaPicker.pages', { count: medium.pageCount })}</span>

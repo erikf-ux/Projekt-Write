@@ -20,7 +20,7 @@ import {
 const DOC = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
 interface Calls {
-  checked: { text: string; language?: string; start?: string }[];
+  checked: { text: string; language?: string; inherit?: string; start?: string }[];
   /** `dot` only where a full stop follows. */
   autocorrect: { word: string; span: string; dot?: true }[];
   /** The text that shows the language of a word, by the word. */
@@ -32,7 +32,7 @@ let calls: Calls;
 let corrections: Record<string, string>;
 
 /** A tiny stand-in for the Rust check: flags `Fesnter`, `Die die` and double spaces. */
-function check(text: string) {
+function check({ text, inherit }: { text: string; inherit?: string }) {
   const findings = [];
   for (const match of text.matchAll(/Fesnter|Worterbuch/g)) {
     findings.push({
@@ -64,7 +64,8 @@ function check(text: string) {
       replacements: [' '],
     });
   }
-  return { language: 'de-DE', dictionary: 'de-DE', findings };
+  const language = inherit ?? (text.includes('weather') ? 'en-US' : 'de-DE');
+  return { language, dictionary: language, findings };
 }
 
 function settings(autocorrect: boolean, enabled = true) {
@@ -125,9 +126,9 @@ beforeEach(() => {
       case 'language_profile':
         return { languages: [], autocorrect: true };
       case 'language_check': {
-        const texts = request['texts'] as { text: string; language?: string }[];
+        const texts = request['texts'] as { text: string; language?: string; inherit?: string }[];
         calls.checked.push(...texts);
-        return texts.map((t) => check(t.text));
+        return texts.map(check);
       }
       case 'language_autocorrect': {
         const word = String(request['word']);
@@ -267,6 +268,27 @@ describe('language check in the editor', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(calls.checked.find(({ text }) => text === 'vielen Dank.')?.start).toBeUndefined();
     expect(calls.checked.map(({ text }) => text)).toContain('vielen Dank.');
+    target.destroy();
+  });
+
+  it('checks a title in the language of the text below it, and only in that', async () => {
+    const english = 'We stayed at home, because the weather was cold and grey all week.';
+    const target = editor(`<h1>Home</h1><p>By the sea</p><p>${english}</p><p>At last</p>`);
+    await vi.advanceTimersByTimeAsync(1000);
+    const asked = calls.checked.map(({ text, inherit }) => [text, inherit]);
+    expect(asked[0]).toEqual([english, undefined]);
+    // Never in the default language first.
+    expect(asked.filter(([text]) => text === 'Home')).toEqual([['Home', 'en-US']]);
+    expect(asked.filter(([text]) => text === 'By the sea')).toEqual([['By the sea', 'en-US']]);
+    expect(asked.at(-1)?.[1]).toBe('en-US');
+    target.destroy();
+  });
+
+  it('checks a document of short lines from the top', async () => {
+    const target = editor('<p>Milch</p><p>Das Fesnter</p>');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls.checked[0]).toEqual({ text: 'Milch' });
+    expect(target.view.dom.querySelector('.pw-check-spelling')?.textContent).toBe('Fesnter');
     target.destroy();
   });
 
@@ -559,6 +581,15 @@ describe('which words the autocorrect is asked about', () => {
     target.commands.setTextSelection(target.state.doc.content.size - 2);
     await write(target, ' matin ');
     expect(calls.shown).toHaveProperty('matin', undefined);
+    target.destroy();
+  });
+
+  it('sends the text below a title that has none before it', async () => {
+    const english = 'We stayed at home, because the weather was cold and grey all week.';
+    const target = editor(`<h1>By the</h1><p>${english}</p>`);
+    target.commands.setTextSelection('By the'.length + 1);
+    await write(target, ' spring ');
+    expect(calls.shown['spring']).toBe(english);
     target.destroy();
   });
 

@@ -425,10 +425,14 @@ function Cell({ side, current }: { side: SideBySideRow['left'] | SideBySideRow['
         ? 'border-l-2 border-l-accent bg-accent/10'
         : 'border-l border-muted/20';
   return (
-    <td className={`px-2 py-0.5 break-words whitespace-pre-wrap ${tone}`} data-line={side.kind}>
+    // A long line goes on below its text, not below its number.
+    <td
+      className={`py-0.5 pr-2 pl-15 -indent-13 break-words whitespace-pre-wrap ${tone}`}
+      data-line={side.kind}
+    >
       <span
         aria-hidden="true"
-        className={`mr-2 inline-block min-w-8 px-0.5 text-right select-none ${current ? 'rounded-pw bg-accent text-surface' : 'text-muted'}`}
+        className={`mr-2 inline-block min-w-8 px-0.5 indent-0 text-right select-none ${current ? 'rounded-pw bg-accent text-surface' : 'text-muted'}`}
       >
         {side.number}
       </span>

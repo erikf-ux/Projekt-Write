@@ -7,7 +7,8 @@
 //! - **Server:** started on demand as a child process with Java 17 or newer
 //!   (`JAVA_HOME` or `java` on the path), on `127.0.0.1` and a free port,
 //!   never public. It has no login, so only Rust talks to it. It ends with
-//!   the app.
+//!   the app, also while it still starts and when the app crashes
+//!   ([`EndsWithApp`]).
 //! - **Check:** one request per text and language (`/v2/check`). Spelling
 //!   comes from the dictionaries and style rules stay off (section 14), so
 //!   matches of the kinds `misspelling` and `style` are dropped.
@@ -16,8 +17,9 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -25,6 +27,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::engine::{EngineError, FindingKind, LanguageEngine, OwnWords, RawFinding};
+use crate::process::EndsWithApp;
 use crate::services::settings::app::AppSettingsStore;
 
 /// The server jar of a LanguageTool installation.
@@ -71,16 +74,41 @@ pub enum SetupError {
     NotSaved,
 }
 
+/// The server process. Dropping it ends the process.
+struct Process {
+    child: EndsWithApp,
+    /// Tells the thread that started the process that it is over; the
+    /// thread has to wait for that ([`EndsWithApp::spawn`]).
+    _alive: mpsc::Sender<()>,
+}
+
 enum Server {
     Off,
-    Starting,
-    Running { child: Child, port: u16 },
+    /// The start with this number is under way; the process, once there is
+    /// one, waits here so that [`LanguageTool::stop`] finds it.
+    Starting {
+        start: u64,
+        process: Option<Process>,
+    },
+    Running {
+        process: Process,
+        port: u16,
+    },
     Failed(String),
+}
+
+impl Server {
+    /// Whether `start` is still under way: neither stopped nor followed by
+    /// another start.
+    fn is_starting(&self, start: u64) -> bool {
+        matches!(self, Server::Starting { start: current, .. } if *current == start)
+    }
 }
 
 pub struct LanguageTool {
     settings: Arc<Mutex<AppSettingsStore>>,
     server: Arc<Mutex<Server>>,
+    starts: AtomicU64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -130,6 +158,7 @@ impl LanguageTool {
         Self {
             settings,
             server: Arc::new(Mutex::new(Server::Off)),
+            starts: AtomicU64::new(0),
         }
     }
 
@@ -168,7 +197,7 @@ impl LanguageTool {
         let (folder, enabled) = self.setup();
         let (state, problem) = match &*lock(&self.server) {
             Server::Off => (ToolState::Off, None),
-            Server::Starting => (ToolState::Starting, None),
+            Server::Starting { .. } => (ToolState::Starting, None),
             Server::Running { .. } => (ToolState::Running, None),
             Server::Failed(problem) => (ToolState::Failed, Some(problem.clone())),
         };
@@ -215,49 +244,45 @@ impl LanguageTool {
         let (Some(folder), true) = self.setup() else {
             return;
         };
+        let start = self.starts.fetch_add(1, Ordering::Relaxed);
         {
             let mut server = lock(&self.server);
-            if matches!(*server, Server::Starting | Server::Running { .. }) {
+            if matches!(*server, Server::Starting { .. } | Server::Running { .. }) {
                 return;
             }
-            *server = Server::Starting;
+            *server = Server::Starting {
+                start,
+                process: None,
+            };
         }
         let server = Arc::clone(&self.server);
         std::thread::spawn(move || {
-            let outcome = start(&folder);
-            let mut slot = lock(&server);
-            // Stopped meanwhile: do not keep what came up.
-            if !matches!(*slot, Server::Starting) {
-                if let Ok((mut child, _)) = outcome {
-                    let _ = child.kill();
-                }
-                return;
-            }
-            *slot = match outcome {
-                Ok((child, port)) => Server::Running { child, port },
-                Err(problem) => {
+            let (alive, over) = mpsc::channel();
+            let outcome = run(&folder, &server, start, alive);
+            if let Err(problem) = outcome {
+                let mut slot = lock(&server);
+                // Stopped meanwhile: then this is no failure.
+                if slot.is_starting(start) {
                     log::warn!("LanguageTool did not start: {problem}");
-                    Server::Failed(problem)
+                    *slot = Server::Failed(problem);
                 }
-            };
+            }
+            // Until the process is dropped; there is no message.
+            let _ = over.recv();
         });
     }
 
-    /// Ends the server (app exit, switched off, other installation).
+    /// Ends the server (app exit, switched off, other installation), also
+    /// one that is still starting.
     pub fn stop(&self) {
-        let mut server = lock(&self.server);
-        if let Server::Running { child, .. } = &mut *server {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-        *server = Server::Off;
+        *lock(&self.server) = Server::Off;
     }
 
     fn port(&self) -> Option<u16> {
         let mut server = lock(&self.server);
-        if let Server::Running { child, port } = &mut *server {
+        if let Server::Running { process, port } = &mut *server {
             // Ended on its own: the status says so.
-            if child.try_wait().ok().flatten().is_some() {
+            if process.child.has_ended() {
                 *server = Server::Failed("stopped".to_owned());
                 return None;
             }
@@ -267,16 +292,18 @@ impl LanguageTool {
     }
 
     fn mark_failed(&self) {
-        let mut server = lock(&self.server);
-        if let Server::Running { child, .. } = &mut *server {
-            let _ = child.kill();
-        }
-        *server = Server::Failed("stopped".to_owned());
+        *lock(&self.server) = Server::Failed("stopped".to_owned());
     }
 }
 
-/// Checks Java, starts the server and waits until it answers.
-fn start(folder: &Path) -> Result<(Child, u16), String> {
+/// Checks Java, starts the server and waits until it answers, as long as
+/// `start` is under way.
+fn run(
+    folder: &Path,
+    server: &Mutex<Server>,
+    start: u64,
+    alive: mpsc::Sender<()>,
+) -> Result<(), String> {
     let java = java_command();
     let version = Command::new(&java)
         .arg("-version")
@@ -294,7 +321,8 @@ fn start(folder: &Path) -> Result<(Child, u16), String> {
         return Err("java".to_owned());
     }
     let port = free_port().map_err(|_| "start".to_owned())?;
-    let mut child = Command::new(&java)
+    let mut command = Command::new(&java);
+    command
         .current_dir(folder)
         .arg("-cp")
         .arg(folder.join(SERVER_JAR))
@@ -303,20 +331,51 @@ fn start(folder: &Path) -> Result<(Child, u16), String> {
         .arg(port.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "start".to_owned())?;
+        .stderr(Stdio::null());
+    {
+        // Under the lock: `stop` comes either before the process or finds it.
+        let mut slot = lock(server);
+        let Server::Starting {
+            start: current,
+            process,
+        } = &mut *slot
+        else {
+            return Ok(());
+        };
+        if *current != start {
+            return Ok(());
+        }
+        let child = EndsWithApp::spawn(&mut command).map_err(|_| "start".to_owned())?;
+        *process = Some(Process {
+            child,
+            _alive: alive,
+        });
+    }
     let started = Instant::now();
     while started.elapsed() < START_TIMEOUT {
-        if child.try_wait().ok().flatten().is_some() {
-            return Err("start".to_owned());
-        }
-        if request(port, "GET", "/v2/languages", None).is_ok() {
-            return Ok((child, port));
+        let answers = request(port, "GET", "/v2/languages", None).is_ok();
+        {
+            let mut slot = lock(server);
+            let Server::Starting {
+                start: current,
+                process,
+            } = &mut *slot
+            else {
+                return Ok(());
+            };
+            if *current != start {
+                return Ok(());
+            }
+            if process.as_mut().is_none_or(|p| p.child.has_ended()) {
+                return Err("start".to_owned());
+            }
+            if answers && let Some(process) = process.take() {
+                *slot = Server::Running { process, port };
+                return Ok(());
+            }
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    let _ = child.kill();
     Err("start".to_owned())
 }
 

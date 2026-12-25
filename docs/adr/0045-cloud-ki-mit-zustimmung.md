@@ -31,11 +31,11 @@ Auf Rückfrage entschied der Auftraggeber am selben Tag für Weg (1), „Opt-in 
    - Rust lehnt jeden KI-Befehl mit dem Fehlercode `AI_DISABLED` ab (Meldung `error.aiDisabled`), auch wenn ihn die Oberfläche doch schickt. Ausgenommen sind nur das Lesen und Setzen des Schalters selbst (`ai_settings_get`, `ai_settings_set`). (Paket D: Der Entwurf schrieb `ai.disabled`; Fehlercodes heißen in der App durchgehend so wie `AI_DISABLED`.)
 2. **Drei Anbieter mit festen Adressen.** Nur HTTPS, keine Weiterleitungen, kein anderer Host:
 
-   | Anbieter           | Antwort                                                                                 | Modellliste                                                   |
-   | ------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-   | Claude (Anthropic) | `POST https://api.anthropic.com/v1/messages`                                            | `GET https://api.anthropic.com/v1/models`                     |
-   | ChatGPT (OpenAI)   | `POST https://api.openai.com/v1/chat/completions`                                       | `GET https://api.openai.com/v1/models`                        |
-   | Gemini (Google)    | `POST https://generativelanguage.googleapis.com/v1beta/models/{Modell}:generateContent` | `GET https://generativelanguage.googleapis.com/v1beta/models` |
+   | Anbieter           | Antwort                                                                                 | Modellliste                                                                 |
+   | ------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+   | Claude (Anthropic) | `POST https://api.anthropic.com/v1/messages`                                            | `GET https://api.anthropic.com/v1/models?limit=1000`                        |
+   | ChatGPT (OpenAI)   | `POST https://api.openai.com/v1/chat/completions`                                       | `GET https://api.openai.com/v1/models`                                      |
+   | Gemini (Google)    | `POST https://generativelanguage.googleapis.com/v1beta/models/{Modell}:generateContent` | `GET https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000` |
 
 3. **Der eigene Schlüssel liegt im Schlüsselbund des Systems.**
    - Windows: Anmeldeinformationsverwaltung. Linux: Secret Service, etwa der GNOME-Schlüsselbund oder KWallet.
@@ -71,6 +71,7 @@ Auf Rückfrage entschied der Auftraggeber am selben Tag für Weg (1), „Opt-in 
 9. **Modelle.**
    - Für Claude ist `claude-opus-5-6` voreingestellt. Für die Modelle, die es können, bittet die Anfrage um die Ausweichmodelle des Anbieters, falls das Modell ablehnt (`"fallbacks": "default"`, Kopfzeile `anthropic-beta: server-side-fallback-2026-07-01`). Auch das steht in der Vorschau.
    - Für ChatGPT und Gemini gibt es keine Voreinstellung. Der Nutzer lädt die Modellliste beim Anbieter oder gibt einen Modellnamen ein. Die Namen ändern sich oft; eine veraltete Voreinstellung würde nur zu Fehlern führen.
+   - Die Liste lässt nur Modelle weg, die sicher keine Textfrage beantworten (bekannte Familien: Einbettungen, Sprache, Bilder, Musik, Video, Moderation; bei OpenAI auch Modelle, die es nur in der Responses-Schnittstelle gibt). Ein unbekannter Name bleibt stehen, er kann das neueste Modell sein. Die neuesten stehen oben, wenn der Anbieter ein Datum nennt (Claude, OpenAI). Ein Name lässt sich weiter von Hand eingeben. (Phase 24)
    - Frühere Antworten gehen ohne Denkblöcke zurück, nur als Text. Die Vorschau bleibt so lesbar, und ein Anbieterwechsel innerhalb einer Unterhaltung ist möglich.
 10. **Protokoll.**
     - Es enthält nur Anbieter, Art der Anfrage (Antwort oder Modellliste), HTTP-Status und Dauer.

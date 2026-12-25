@@ -3,6 +3,8 @@
  * start, CSP, rejected file system access, contrast, keyboard focus.
  * Runs last; the start screen then shows the library of library.e2e.ts.
  */
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { browser, $, $$, expect } from '@wdio/globals';
 import { contrastRatio, MIN_TEXT_CONTRAST } from '../../../src/modules/themes/contrast';
 import { themes, type ThemeName } from '../../../src/modules/themes/tokens';
@@ -183,6 +185,37 @@ describe('Project Write – Phase 1 smoke test', () => {
     expect(result.imageLoaded).toBe(false);
     expect(result.violations.some((d) => d.startsWith('script-src'))).toBe(true);
     expect(result.violations.some((d) => d.startsWith('img-src'))).toBe(true);
+  });
+
+  it('never shows another page in its window', async () => {
+    const asked: string[] = [];
+    const server = http.createServer((request, response) => {
+      asked.push(request.url ?? '');
+      response.end('<title>another page</title>');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const page = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+      const before = await browser.getUrl();
+      await browser.execute((address: string) => {
+        window.location.href = `${address}/navigation`;
+      }, page);
+      await browser.execute((address: string) => {
+        const link = document.createElement('a');
+        link.href = `${address}/new-window`;
+        link.target = '_blank';
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }, page);
+      // Long enough for a local page to arrive.
+      await browser.pause(1000);
+      expect(await browser.getUrl()).toBe(before);
+      expect(await $('[data-testid="check-summary"]').isExisting()).toBe(true);
+      expect(asked).toEqual([]);
+    } finally {
+      server.close();
+    }
   });
 
   it('rejects file system, shell, sql and path access from the frontend', async () => {

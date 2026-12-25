@@ -73,12 +73,17 @@ pub fn plausible_size(packed: u64, unpacked: u64) -> bool {
 pub struct Archive {
     zip: zip::ZipArchive<File>,
     names: Vec<String>,
+    /// Size of the archive file.
+    packed: u64,
+    /// Bytes unpacked so far, all entries together.
+    unpacked: u64,
 }
 
 impl Archive {
     /// Opens `file` and checks the names of all entries: their shape and
     /// `allowed`, no repeats.
     pub fn open(file: File, allowed: impl Fn(&str) -> bool) -> Result<Self, ArchiveError> {
+        let packed = file.metadata()?.len();
         let mut zip = zip::ZipArchive::new(file).map_err(|_| ArchiveError::NotZip)?;
         if zip.len() > MAX_ENTRIES {
             return Err(ArchiveError::TooManyEntries);
@@ -108,7 +113,12 @@ impl Archive {
             }
             names.push(shown);
         }
-        Ok(Self { zip, names })
+        Ok(Self {
+            zip,
+            names,
+            packed,
+            unpacked: 0,
+        })
     }
 
     /// The entry names, in archive order.
@@ -123,7 +133,8 @@ impl Archive {
         Ok(data)
     }
 
-    /// Streams one entry into `out`, at most `limit` bytes; returns size and
+    /// Streams one entry into `out`, at most `limit` bytes and no more than
+    /// the archive may hold in all ([`plausible_size`]); returns size and
     /// SHA-256 (lower-case hex) of what was read.
     pub fn copy(
         &mut self,
@@ -152,7 +163,8 @@ impl Archive {
                 Err(_) => return Err(ArchiveError::Damaged(name.to_owned())),
             };
             total += read as u64;
-            if total > limit {
+            self.unpacked += read as u64;
+            if total > limit || !plausible_size(self.packed, self.unpacked) {
                 return Err(ArchiveError::TooLarge(name.to_owned()));
             }
             hasher.update(&buffer[..read]);
@@ -218,5 +230,40 @@ mod tests {
             assert!(!safe_name(bad.as_bytes()), "{bad:?}");
         }
         assert!(!safe_name("x".repeat(MAX_NAME_BYTES + 1).as_bytes()));
+    }
+
+    #[test]
+    fn all_entries_together_are_limited_by_the_size_of_the_archive() {
+        let mebibyte = 1024 * 1024;
+        // A backup: text packed to a tenth, photos stored as they are.
+        assert!(plausible_size(300 * mebibyte, 3000 * mebibyte));
+        assert!(plausible_size(60_000 * mebibyte, 60_010 * mebibyte));
+        // One small, extremely regular text.
+        assert!(plausible_size(50 * 1024, 50 * mebibyte));
+        assert!(!plausible_size(mebibyte, 1000 * mebibyte));
+
+        // Counted while reading: 7 entries of 50 MiB in about 350 KiB.
+        let mut file = tempfile::tempfile().unwrap();
+        let mut zip = zip::ZipWriter::new(&mut file);
+        let zeros = vec![0u8; 50 * 1024 * 1024];
+        for index in 0..7 {
+            zip.start_file(
+                format!("a{index}"),
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            zip.write_all(&zeros).unwrap();
+        }
+        zip.finish().unwrap();
+        let mut archive = Archive::open(file, |_| true).unwrap();
+        let results: Vec<bool> = (0..7)
+            .map(|index| {
+                archive
+                    .copy(&format!("a{index}"), 50 * 1024 * 1024, &mut Discard)
+                    .is_ok()
+            })
+            .collect();
+        // 256 MiB and 200 times the 350 KiB of the file.
+        assert_eq!(results, [true, true, true, true, true, true, false]);
     }
 }
