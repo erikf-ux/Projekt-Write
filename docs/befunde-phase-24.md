@@ -8,30 +8,31 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Dokumente, Speichern, Wiederherstellung
 
-| Nr.    | Stufe | Befund                                                                                                                                       | Stand     |
-| ------ | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| DOC-1  | 1     | Nach einem Absturz wird ungespeicherter Text einer externen Datei nicht angeboten; die nächste Eingabe überschreibt ihn                      | behoben   |
-| DOC-2  | 1     | Ein Entwurf wird gelöscht, wenn sein Dokument gerade nicht lesbar ist                                                                        | behoben   |
-| DOC-3  | 2     | In der Historie eines importierten oder kopierten Dokuments fehlt der ursprüngliche Stand                                                    | behoben   |
-| DOC-4  | 1     | Text, der beim Schließen eines Tabs, beim Beenden oder beim Umwandeln getippt wird, geht verloren                                            | behoben   |
-| DOC-5  | 1     | „Später“ bewahrt den Text eines Absturzes nicht: Ein weiteres Wort im Dokument löscht ihn                                                    | behoben   |
-| DOC-6  | 3     | Entwürfe bleiben nach einem normalen Ende liegen und werden beim nächsten Start als „Absturz“ angeboten                                      | behoben   |
-| DOC-7  | 2     | Ein Entwurf, der vor dem Umwandeln entstand, schreibt rohen Dateiinhalt ins Dokument oder lässt sich nicht wiederherstellen                  | behoben   |
-| DOC-8  | 1     | „Speichern unter“ ersetzt eine Datei ohne Rückfrage, wenn die Endung erst danach ergänzt wird                                                | in Arbeit |
-| DOC-9  | 2     | „Speichern unter“ über eine in einem anderen Tab offene Datei macht diesen Tab unspeicherbar                                                 | in Arbeit |
-| DOC-10 | 3     | Eine Datei der Bibliothek, die über „Datei öffnen“ geöffnet wird, ist eine zweite, unabhängige Kopie des Dokuments                           | in Arbeit |
-| DOC-11 | 3     | Externe Dateien mit langen Namen lassen sich bearbeiten, aber nie speichern                                                                  | in Arbeit |
-| DOC-12 | 2     | „Rückgängig“ und „Wiederholen“ der Struktur legen ein offenes Dokument in den Papierkorb; sein Tab lässt sich weder speichern noch schließen | behoben   |
-| DOC-13 | 3     | Nach dem Zurückstellen der Uhr entstehen keine Versionen mehr oder immer dieselben                                                           | behoben   |
-| DOC-14 | 2     | Solange die Verlustwarnung offen ist, meldet „Version speichern“ fälschlich Erfolg; Schließen, Löschen und Kopieren tun ohne Hinweis nichts  | behoben   |
-| DOC-15 | 3     | Der Versionsvergleich zeigt Änderungen in langen Texten nicht                                                                                | behoben   |
-| DOC-16 | 3     | Beim Beenden heißt es, eine Datei sei nicht gespeichert, obwohl sie gerade gespeichert oder verworfen wurde                                  | behoben   |
-| DOC-17 | 3     | Mit mehr als 100 Tabs wird die Sitzung gar nicht gespeichert                                                                                 | behoben   |
-| DOC-18 | 2     | Ein Dokument mit fehlender oder beschädigter Datei lässt sich nicht aus seiner eigenen Historie wiederherstellen                             | behoben   |
-| DOC-19 | 3     | Das Wiederherstellen eines Entwurfs ersetzt einen neueren Text einer externen Datei ohne Hinweis                                             | behoben   |
-| DOC-20 | 3     | Entwürfe externer Dateien hängen an der Bibliothek und schützen nach einem Wechsel nichts mehr                                               | behoben   |
-| DOC-22 | 2     | Tippen in langen externen Dateien ist spürbar langsamer als in Dokumenten der Bibliothek                                                     | behoben   |
-| DOC-23 | 3     | Beim Schließen einer externen Datei bleibt ihr Entwurf manchmal liegen (etwa einmal von 100)                                                 | behoben   |
+| Nr.    | Stufe | Befund                                                                                                                                                                         | Stand   |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| DOC-1  | 1     | Nach einem Absturz wird ungespeicherter Text einer externen Datei nicht angeboten; die nächste Eingabe überschreibt ihn                                                        | behoben |
+| DOC-2  | 1     | Ein Entwurf wird gelöscht, wenn sein Dokument gerade nicht lesbar ist                                                                                                          | behoben |
+| DOC-3  | 2     | In der Historie eines importierten oder kopierten Dokuments fehlt der ursprüngliche Stand                                                                                      | behoben |
+| DOC-4  | 1     | Text, der beim Schließen eines Tabs, beim Beenden oder beim Umwandeln getippt wird, geht verloren                                                                              | behoben |
+| DOC-5  | 1     | „Später“ bewahrt den Text eines Absturzes nicht: Ein weiteres Wort im Dokument löscht ihn                                                                                      | behoben |
+| DOC-6  | 3     | Entwürfe bleiben nach einem normalen Ende liegen und werden beim nächsten Start als „Absturz“ angeboten                                                                        | behoben |
+| DOC-7  | 2     | Ein Entwurf, der vor dem Umwandeln entstand, schreibt rohen Dateiinhalt ins Dokument oder lässt sich nicht wiederherstellen                                                    | behoben |
+| DOC-8  | 1     | „Speichern unter“ ersetzt eine Datei ohne Rückfrage, wenn die Endung erst danach ergänzt wird                                                                                  | behoben |
+| DOC-9  | 2     | „Speichern unter“ über eine in einem anderen Tab offene Datei macht diesen Tab unspeicherbar                                                                                   | behoben |
+| DOC-10 | 3     | Eine Datei der Bibliothek, die über „Datei öffnen“ geöffnet wird, ist eine zweite, unabhängige Kopie des Dokuments                                                             | behoben |
+| DOC-11 | 3     | Externe Dateien mit langen Namen lassen sich bearbeiten, aber nie speichern                                                                                                    | behoben |
+| DOC-12 | 2     | „Rückgängig“ und „Wiederholen“ der Struktur legen ein offenes Dokument in den Papierkorb; sein Tab lässt sich weder speichern noch schließen                                   | behoben |
+| DOC-13 | 3     | Nach dem Zurückstellen der Uhr entstehen keine Versionen mehr oder immer dieselben                                                                                             | behoben |
+| DOC-14 | 2     | Solange die Verlustwarnung offen ist, meldet „Version speichern“ fälschlich Erfolg; Schließen, Löschen und Kopieren tun ohne Hinweis nichts                                    | behoben |
+| DOC-15 | 3     | Der Versionsvergleich zeigt Änderungen in langen Texten nicht                                                                                                                  | behoben |
+| DOC-16 | 3     | Beim Beenden heißt es, eine Datei sei nicht gespeichert, obwohl sie gerade gespeichert oder verworfen wurde                                                                    | behoben |
+| DOC-17 | 3     | Mit mehr als 100 Tabs wird die Sitzung gar nicht gespeichert                                                                                                                   | behoben |
+| DOC-18 | 2     | Ein Dokument mit fehlender oder beschädigter Datei lässt sich nicht aus seiner eigenen Historie wiederherstellen                                                               | behoben |
+| DOC-19 | 3     | Das Wiederherstellen eines Entwurfs ersetzt einen neueren Text einer externen Datei ohne Hinweis                                                                               | behoben |
+| DOC-20 | 3     | Entwürfe externer Dateien hängen an der Bibliothek und schützen nach einem Wechsel nichts mehr                                                                                 | behoben |
+| DOC-22 | 2     | Tippen in langen externen Dateien ist spürbar langsamer als in Dokumenten der Bibliothek                                                                                       | behoben |
+| DOC-23 | 3     | Beim Schließen einer externen Datei bleibt ihr Entwurf manchmal liegen (etwa einmal von 100)                                                                                   | behoben |
+| DOC-24 | 1     | Speichern zwei Stellen denselben Tab gleichzeitig, wartet jede endlos auf die andere, und das Fenster steht still (Folge einer Korrektur dieser Phase, im Gesamttest gefunden) | behoben |
 
 ## Bibliothek und Backup
 
@@ -53,94 +54,96 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## KI-Assistent und Sicherheit
 
-| Nr.    | Stufe | Befund                                                                                                      | Stand   |
-| ------ | ----- | ----------------------------------------------------------------------------------------------------------- | ------- |
-| SEC-1  | 2     | Eine Antwort, die nur aus Überlegungen besteht, gilt als leere Antwort; jede Folgefrage wird dann abgelehnt | offen   |
-| SEC-2  | 2     | Häufige Ablehnungen (etwa ein Konto ohne Guthaben) zeigen nur „HTTP 400“                                    | offen   |
-| SEC-3  | 2     | Markierte Zeilen mit einfachem Umbruch gehen zusammengeklebt an die KI                                      | offen   |
-| SEC-4  | 3     | Nach „Senden“ und nach jeder Antwort ist der Tastaturfokus weg                                              | offen   |
-| SEC-5  | 2     | Die Modellliste von ChatGPT bietet überwiegend Modelle an, die nicht antworten können                       | offen   |
-| SEC-6  | 3     | Die Modelllisten von Claude und Gemini enden nach der ersten Seite                                          | offen   |
-| SEC-7  | 3     | Eine eingefügte Frage über 20.000 Zeichen wird ohne Hinweis abgeschnitten                                   | offen   |
-| SEC-8  | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen (siehe ED-20)                         | behoben |
-| SEC-9  | 2     | „Am Cursor einfügen“ schreibt die ganze Antwort samt Erklärtext in eine Code-Datei                          | offen   |
-| SEC-10 | 3     | „Aktives Dokument“ geht bei formatiertem Text ohne seine Gliederung an die KI                               | offen   |
-| SEC-11 | 1     | Ein auf das Fenster gezogener Weblink ersetzt die ganze App durch diese Webseite                            | offen   |
-| SEC-12 | 2     | Ein kleines, präpariertes Paket füllt den Arbeitsspeicher                                                   | offen   |
-| SEC-13 | 3     | Eine präparierte Office-Datei beschäftigt einen Prozessorkern über Stunden                                  | offen   |
-| SEC-14 | 3     | LanguageTool läuft weiter, wenn die App beim Starten des Dienstes geschlossen wird oder abstürzt            | offen   |
+| Nr.    | Stufe | Befund                                                                                                      | Stand     |
+| ------ | ----- | ----------------------------------------------------------------------------------------------------------- | --------- |
+| SEC-1  | 2     | Eine Antwort, die nur aus Überlegungen besteht, gilt als leere Antwort; jede Folgefrage wird dann abgelehnt | in Arbeit |
+| SEC-2  | 2     | Häufige Ablehnungen (etwa ein Konto ohne Guthaben) zeigen nur „HTTP 400“                                    | in Arbeit |
+| SEC-3  | 2     | Markierte Zeilen mit einfachem Umbruch gehen zusammengeklebt an die KI                                      | in Arbeit |
+| SEC-4  | 3     | Nach „Senden“ und nach jeder Antwort ist der Tastaturfokus weg                                              | in Arbeit |
+| SEC-5  | 2     | Die Modellliste von ChatGPT bietet überwiegend Modelle an, die nicht antworten können                       | in Arbeit |
+| SEC-6  | 3     | Die Modelllisten von Claude und Gemini enden nach der ersten Seite                                          | in Arbeit |
+| SEC-7  | 3     | Eine eingefügte Frage über 20.000 Zeichen wird ohne Hinweis abgeschnitten                                   | in Arbeit |
+| SEC-8  | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen (siehe ED-20)                         | behoben   |
+| SEC-9  | 2     | „Am Cursor einfügen“ schreibt die ganze Antwort samt Erklärtext in eine Code-Datei                          | in Arbeit |
+| SEC-10 | 3     | „Aktives Dokument“ geht bei formatiertem Text ohne seine Gliederung an die KI                               | in Arbeit |
+| SEC-11 | 1     | Ein auf das Fenster gezogener Weblink ersetzt die ganze App durch diese Webseite                            | in Arbeit |
+| SEC-12 | 2     | Ein kleines, präpariertes Paket füllt den Arbeitsspeicher                                                   | in Arbeit |
+| SEC-13 | 3     | Eine präparierte Office-Datei beschäftigt einen Prozessorkern über Stunden                                  | in Arbeit |
+| SEC-14 | 3     | LanguageTool läuft weiter, wenn die App beim Starten des Dienstes geschlossen wird oder abstürzt            | in Arbeit |
 
 ## Sprachprüfung und Autokorrektur
 
-| Nr.     | Stufe | Befund                                                                                                                   | Stand     |
-| ------- | ----- | ------------------------------------------------------------------------------------------------------------------------ | --------- |
-| LANG-1  | 1     | Richtige Wörter, die das Wörterbuch nicht kennt, werden ersetzt (Leon → Neon, Coach → Couch)                             | in Arbeit |
-| LANG-2  | 1     | Tippfehler werden zu einem falschen Wort „korrigiert“ (Schluß → Schlug)                                                  | in Arbeit |
-| LANG-3  | 2     | Abkürzungen vor ihrem Punkt werden großgeschrieben (max. → Max.)                                                         | in Arbeit |
-| LANG-4  | 3     | „Kennen Sie sie noch?“ gilt als doppeltes Wort                                                                           | in Arbeit |
-| LANG-5  | 3     | Falscher Hinweis auf Großschreibung nach manchen Abkürzungen und nach der Anrede eines Briefs                            | in Arbeit |
-| LANG-6  | 1     | Englische Kurzformen werden beim Tippen zerstört (doesn’t → does’t)                                                      | in Arbeit |
-| LANG-7  | 1     | Webadressen, E-Mail-Adressen und Dateinamen werden beim Tippen verändert                                                 | in Arbeit |
-| LANG-8  | 1     | Ein klein getipptes Substantiv mit Tippfehler wird nie zum Substantiv, aber in jedem sechsten Fall zu einem anderen Wort | in Arbeit |
-| LANG-9  | 2     | Code im Fließtext wird verändert, während er getippt wird                                                                | in Arbeit |
-| LANG-10 | 3     | Nur die letzte zurückgenommene Korrektur wird gemerkt                                                                    | in Arbeit |
+| Nr.     | Stufe | Befund                                                                                                                   | Stand   |
+| ------- | ----- | ------------------------------------------------------------------------------------------------------------------------ | ------- |
+| LANG-1  | 1     | Richtige Wörter, die das Wörterbuch nicht kennt, werden ersetzt (Leon → Neon, Coach → Couch)                             | behoben |
+| LANG-2  | 1     | Tippfehler werden zu einem falschen Wort „korrigiert“ (Schluß → Schlug)                                                  | behoben |
+| LANG-3  | 2     | Abkürzungen vor ihrem Punkt werden großgeschrieben (max. → Max.)                                                         | behoben |
+| LANG-4  | 3     | „Kennen Sie sie noch?“ gilt als doppeltes Wort                                                                           | behoben |
+| LANG-5  | 3     | Falscher Hinweis auf Großschreibung nach manchen Abkürzungen und nach der Anrede eines Briefs                            | behoben |
+| LANG-6  | 1     | Englische Kurzformen werden beim Tippen zerstört (doesn’t → does’t)                                                      | behoben |
+| LANG-7  | 1     | Webadressen, E-Mail-Adressen und Dateinamen werden beim Tippen verändert                                                 | behoben |
+| LANG-8  | 1     | Ein klein getipptes Substantiv mit Tippfehler wird nie zum Substantiv, aber in jedem sechsten Fall zu einem anderen Wort | behoben |
+| LANG-9  | 2     | Code im Fließtext wird verändert, während er getippt wird                                                                | behoben |
+| LANG-10 | 3     | Nur die letzte zurückgenommene Korrektur wird gemerkt                                                                    | behoben |
+| LANG-11 | 1     | Ein englischer Absatz in einem deutschen Dokument wird nach deutschen Regeln korrigiert                                  | behoben |
+| LANG-12 | 3     | Erfundene Zusammensetzungen stehen in den Vorschlägen vor gebräuchlichen Wörtern                                         | behoben |
 
 ## Code-Editor und externe Dateien
 
-| Nr.     | Stufe | Befund                                                                                                                                 | Stand     |
-| ------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| CODE-1  | 1     | Wie DOC-1                                                                                                                              | behoben   |
-| CODE-2  | 1     | Die Frage nach einer Änderung von außen nimmt beim Tippen die Tastatur; die nächste Leertaste drückt „Neu laden“ und verwirft den Text | in Arbeit |
-| CODE-3  | 1     | Wie DOC-8                                                                                                                              | in Arbeit |
-| CODE-4  | 2     | Mit Autosave für externe Dateien lässt sich ein Tab, dessen Datei nicht schreibbar ist, nicht mehr schließen                           | behoben   |
-| CODE-5  | 2     | Die Suche beginnt nicht am Cursor und überspringt den ersten Treffer                                                                   | in Arbeit |
-| CODE-6  | 2     | `^` und `$` gelten in Code nur für Anfang und Ende der ganzen Datei                                                                    | in Arbeit |
-| CODE-7  | 2     | „Ersetzen“ ändert dieselbe Stelle immer wieder, wenn der neue Text den alten enthält                                                   | in Arbeit |
-| CODE-8  | 2     | Beim Tippen des Ersatztexts springt die Suche zurück; „Ersetzen“ trifft dann eine andere Stelle                                        | in Arbeit |
-| CODE-9  | 2     | Wie DOC-9                                                                                                                              | in Arbeit |
-| CODE-10 | 3     | „Abbrechen“ beendet „Alle schließen“ nicht                                                                                             | behoben   |
-| CODE-11 | 3     | „Verwerfen“ beim Beenden lässt den Entwurf liegen                                                                                      | behoben   |
-| CODE-12 | 3     | Eine große Datei, die zweimal geöffnet wird, bekommt zwei Tabs mit derselben Kennung                                                   | in Arbeit |
-| CODE-13 | 3     | „Speichern unter“ auf eine symbolische Verknüpfung ersetzt die Verknüpfung                                                             | in Arbeit |
-| CODE-14 | 3     | Alte Mac-Zeilenenden werden ohne den versprochenen Hinweis geändert                                                                    | in Arbeit |
-| CODE-15 | 3     | Wie DOC-11, dazu Dateinamen, die nicht UTF-8 sind                                                                                      | in Arbeit |
-| CODE-16 | 3     | Eine kurz verschwundene Datei gilt dauerhaft als „nicht mehr vorhanden“                                                                | in Arbeit |
-| CODE-17 | 3     | Beim Ersetzen mit regulären Ausdrücken stehen `$1`, `\n` und `\t` wörtlich im Text                                                     | in Arbeit |
-| CODE-18 | 3     | „Neu laden“ verliert Cursor, Bildlauf, Faltung und Rückgängig-Schritte                                                                 | in Arbeit |
-| CODE-19 | 3     | Der Entwurf der alten Datei überlebt „Speichern unter“                                                                                 | behoben   |
-| CODE-20 | 3     | „Rückgängig“ und „Wiederholen“ im Menü sind bei Code-Dateien gesperrt                                                                  | in Arbeit |
-| CODE-21 | 4     | Die Prüfung auf Änderungen öffnet externe Dateien alle zwei Sekunden zum Schreiben                                                     | in Arbeit |
-| CODE-22 | 4     | Nach „Speichern unter“ nennt der Code-Editor Screenreadern den alten Namen; bei schreibgeschützter Bibliothek bleibt er beschreibbar   | in Arbeit |
-| CODE-23 | 4     | „Statistik“ tut in einem Code-Tab nichts und öffnet sich später von selbst                                                             | in Arbeit |
+| Nr.     | Stufe | Befund                                                                                                                                 | Stand   |
+| ------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| CODE-1  | 1     | Wie DOC-1                                                                                                                              | behoben |
+| CODE-2  | 1     | Die Frage nach einer Änderung von außen nimmt beim Tippen die Tastatur; die nächste Leertaste drückt „Neu laden“ und verwirft den Text | behoben |
+| CODE-3  | 1     | Wie DOC-8                                                                                                                              | behoben |
+| CODE-4  | 2     | Mit Autosave für externe Dateien lässt sich ein Tab, dessen Datei nicht schreibbar ist, nicht mehr schließen                           | behoben |
+| CODE-5  | 2     | Die Suche beginnt nicht am Cursor und überspringt den ersten Treffer                                                                   | behoben |
+| CODE-6  | 2     | `^` und `$` gelten in Code nur für Anfang und Ende der ganzen Datei                                                                    | behoben |
+| CODE-7  | 2     | „Ersetzen“ ändert dieselbe Stelle immer wieder, wenn der neue Text den alten enthält                                                   | behoben |
+| CODE-8  | 2     | Beim Tippen des Ersatztexts springt die Suche zurück; „Ersetzen“ trifft dann eine andere Stelle                                        | behoben |
+| CODE-9  | 2     | Wie DOC-9                                                                                                                              | behoben |
+| CODE-10 | 3     | „Abbrechen“ beendet „Alle schließen“ nicht                                                                                             | behoben |
+| CODE-11 | 3     | „Verwerfen“ beim Beenden lässt den Entwurf liegen                                                                                      | behoben |
+| CODE-12 | 3     | Eine große Datei, die zweimal geöffnet wird, bekommt zwei Tabs mit derselben Kennung                                                   | behoben |
+| CODE-13 | 3     | „Speichern unter“ auf eine symbolische Verknüpfung ersetzt die Verknüpfung                                                             | behoben |
+| CODE-14 | 3     | Alte Mac-Zeilenenden werden ohne den versprochenen Hinweis geändert                                                                    | behoben |
+| CODE-15 | 3     | Wie DOC-11, dazu Dateinamen, die nicht UTF-8 sind                                                                                      | behoben |
+| CODE-16 | 3     | Eine kurz verschwundene Datei gilt dauerhaft als „nicht mehr vorhanden“                                                                | behoben |
+| CODE-17 | 3     | Beim Ersetzen mit regulären Ausdrücken stehen `$1`, `\n` und `\t` wörtlich im Text                                                     | behoben |
+| CODE-18 | 3     | „Neu laden“ verliert Cursor, Bildlauf, Faltung und Rückgängig-Schritte                                                                 | behoben |
+| CODE-19 | 3     | Der Entwurf der alten Datei überlebt „Speichern unter“                                                                                 | behoben |
+| CODE-20 | 3     | „Rückgängig“ und „Wiederholen“ im Menü sind bei Code-Dateien gesperrt                                                                  | behoben |
+| CODE-21 | 4     | Die Prüfung auf Änderungen öffnet externe Dateien alle zwei Sekunden zum Schreiben                                                     | behoben |
+| CODE-22 | 4     | Nach „Speichern unter“ nennt der Code-Editor Screenreadern den alten Namen; bei schreibgeschützter Bibliothek bleibt er beschreibbar   | behoben |
+| CODE-23 | 4     | „Statistik“ tut in einem Code-Tab nichts und öffnet sich später von selbst                                                             | behoben |
 
 ## Schreibfläche
 
-| Nr.   | Stufe | Befund                                                                                                                       | Stand     |
-| ----- | ----- | ---------------------------------------------------------------------------------------------------------------------------- | --------- |
-| ED-1  | 2     | „Ersetzen“ ändert einen anderen Treffer als den gewählten; der erste Treffer wird übersprungen                               | in Arbeit |
-| ED-2  | 3     | Nach „Neu laden“ sucht die offene Suchleiste im alten Text                                                                   | in Arbeit |
-| ED-3  | 3     | Ein schreibgeschütztes Dokument lässt sich über Befehle verändern, danach lässt sich sein Tab nicht schließen                | behoben   |
-| ED-4  | 3     | Gruppen eines regulären Ausdrucks lassen sich beim Ersetzen nicht verwenden                                                  | in Arbeit |
-| ED-5  | 2     | Ein kopiertes Bild bekommt seine interne Adresse als Titel und verliert seinen Link                                          | behoben   |
-| ED-6  | 2     | „Als reinen Text einfügen“ fügt keinen reinen Text ein                                                                       | behoben   |
-| ED-7  | 2     | Listen aus Word kommen als Absätze mit Zeichen an                                                                            | behoben   |
-| ED-8  | 2     | Word-Text mit einer Leerzeile verhindert das Speichern eines Markdown-Dokuments                                              | behoben   |
-| ED-9  | 2     | Zellen aus Excel werden als Bild statt als Tabelle eingefügt                                                                 | behoben   |
-| ED-10 | 2     | Fett oder kursiv über einen Zeilenumbruch oder ein Bild hinweg verhindert das Speichern eines Markdown-Dokuments             | behoben   |
-| ED-11 | 2     | Tabellen lassen sich einfügen, aber nicht ändern: keine Zeile oder Spalte hinzufügen oder löschen                            | behoben   |
-| ED-12 | 3     | Aus „5 \* 3 \* 2 = 30“ wird „5 3 2 = 30“                                                                                     | behoben   |
-| ED-13 | 3     | `- [ ] Milch` ergibt keinen Aufgabenpunkt                                                                                    | behoben   |
-| ED-14 | 4     | Ein getippter Markdown-Link bleibt Text                                                                                      | behoben   |
-| ED-15 | 3     | „www.…“ im Link-Dialog ergibt einen toten Link; nach dem Ändern eines Links löscht der nächste Buchstabe den verlinkten Text | behoben   |
-| ED-16 | 3     | Eine Adresse vor Komma oder Punkt wird nie zum Link                                                                          | behoben   |
-| ED-17 | 2     | Ein Blick in die Quelltextansicht umgeht die Verlustwarnung                                                                  | behoben   |
-| ED-18 | 3     | Mehrere markierte Tabellenzellen zählen als eine                                                                             | behoben   |
-| ED-19 | 3     | Tab schreibt in Klartext, Quelltext und Codeblock nichts und verlässt den Text                                               | behoben   |
-| ED-20 | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen, auch beim Verschieben im selben Dokument              | behoben   |
-| ED-21 | 2     | Das Kästchen einer Aufgabe steht in einer eigenen Zeile über dem Text                                                        | behoben   |
-| ED-22 | 2     | Erledigte Aufgaben sehen im Druck unter Windows wie offene aus                                                               | behoben   |
-| ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | behoben   |
-| ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben   |
+| Nr.   | Stufe | Befund                                                                                                                       | Stand   |
+| ----- | ----- | ---------------------------------------------------------------------------------------------------------------------------- | ------- |
+| ED-1  | 2     | „Ersetzen“ ändert einen anderen Treffer als den gewählten; der erste Treffer wird übersprungen                               | behoben |
+| ED-2  | 3     | Nach „Neu laden“ sucht die offene Suchleiste im alten Text                                                                   | behoben |
+| ED-3  | 3     | Ein schreibgeschütztes Dokument lässt sich über Befehle verändern, danach lässt sich sein Tab nicht schließen                | behoben |
+| ED-4  | 3     | Gruppen eines regulären Ausdrucks lassen sich beim Ersetzen nicht verwenden                                                  | behoben |
+| ED-5  | 2     | Ein kopiertes Bild bekommt seine interne Adresse als Titel und verliert seinen Link                                          | behoben |
+| ED-6  | 2     | „Als reinen Text einfügen“ fügt keinen reinen Text ein                                                                       | behoben |
+| ED-7  | 2     | Listen aus Word kommen als Absätze mit Zeichen an                                                                            | behoben |
+| ED-8  | 2     | Word-Text mit einer Leerzeile verhindert das Speichern eines Markdown-Dokuments                                              | behoben |
+| ED-9  | 2     | Zellen aus Excel werden als Bild statt als Tabelle eingefügt                                                                 | behoben |
+| ED-10 | 2     | Fett oder kursiv über einen Zeilenumbruch oder ein Bild hinweg verhindert das Speichern eines Markdown-Dokuments             | behoben |
+| ED-11 | 2     | Tabellen lassen sich einfügen, aber nicht ändern: keine Zeile oder Spalte hinzufügen oder löschen                            | behoben |
+| ED-12 | 3     | Aus „5 \* 3 \* 2 = 30“ wird „5 3 2 = 30“                                                                                     | behoben |
+| ED-13 | 3     | `- [ ] Milch` ergibt keinen Aufgabenpunkt                                                                                    | behoben |
+| ED-14 | 4     | Ein getippter Markdown-Link bleibt Text                                                                                      | behoben |
+| ED-15 | 3     | „www.…“ im Link-Dialog ergibt einen toten Link; nach dem Ändern eines Links löscht der nächste Buchstabe den verlinkten Text | behoben |
+| ED-16 | 3     | Eine Adresse vor Komma oder Punkt wird nie zum Link                                                                          | behoben |
+| ED-17 | 2     | Ein Blick in die Quelltextansicht umgeht die Verlustwarnung                                                                  | behoben |
+| ED-18 | 3     | Mehrere markierte Tabellenzellen zählen als eine                                                                             | behoben |
+| ED-19 | 3     | Tab schreibt in Klartext, Quelltext und Codeblock nichts und verlässt den Text                                               | behoben |
+| ED-20 | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen, auch beim Verschieben im selben Dokument              | behoben |
+| ED-21 | 2     | Das Kästchen einer Aufgabe steht in einer eigenen Zeile über dem Text                                                        | behoben |
+| ED-22 | 2     | Erledigte Aufgaben sehen im Druck unter Windows wie offene aus                                                               | behoben |
+| ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | behoben |
+| ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben |
 
 ## Noch nicht geprüft
 
