@@ -10,44 +10,46 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 | Nr.    | Stufe | Befund                                                                                                                                       | Stand     |
 | ------ | ----- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| DOC-1  | 1     | Nach einem Absturz wird ungespeicherter Text einer externen Datei nicht angeboten; die nächste Eingabe überschreibt ihn                      | in Arbeit |
-| DOC-2  | 1     | Ein Entwurf wird gelöscht, wenn sein Dokument gerade nicht lesbar ist                                                                        | in Arbeit |
-| DOC-3  | 2     | In der Historie eines importierten oder kopierten Dokuments fehlt der ursprüngliche Stand                                                    | in Arbeit |
-| DOC-4  | 1     | Text, der beim Schließen eines Tabs, beim Beenden oder beim Umwandeln getippt wird, geht verloren                                            | in Arbeit |
-| DOC-5  | 1     | „Später“ bewahrt den Text eines Absturzes nicht: Ein weiteres Wort im Dokument löscht ihn                                                    | in Arbeit |
-| DOC-6  | 3     | Entwürfe bleiben nach einem normalen Ende liegen und werden beim nächsten Start als „Absturz“ angeboten                                      | in Arbeit |
-| DOC-7  | 2     | Ein Entwurf, der vor dem Umwandeln entstand, schreibt rohen Dateiinhalt ins Dokument oder lässt sich nicht wiederherstellen                  | in Arbeit |
-| DOC-8  | 1     | „Speichern unter“ ersetzt eine Datei ohne Rückfrage, wenn die Endung erst danach ergänzt wird                                                | offen     |
-| DOC-9  | 2     | „Speichern unter“ über eine in einem anderen Tab offene Datei macht diesen Tab unspeicherbar                                                 | offen     |
-| DOC-10 | 3     | Eine Datei der Bibliothek, die über „Datei öffnen“ geöffnet wird, ist eine zweite, unabhängige Kopie des Dokuments                           | offen     |
-| DOC-11 | 3     | Externe Dateien mit langen Namen lassen sich bearbeiten, aber nie speichern                                                                  | offen     |
-| DOC-12 | 2     | „Rückgängig“ und „Wiederholen“ der Struktur legen ein offenes Dokument in den Papierkorb; sein Tab lässt sich weder speichern noch schließen | in Arbeit |
-| DOC-13 | 3     | Nach dem Zurückstellen der Uhr entstehen keine Versionen mehr oder immer dieselben                                                           | in Arbeit |
-| DOC-14 | 2     | Solange die Verlustwarnung offen ist, meldet „Version speichern“ fälschlich Erfolg; Schließen, Löschen und Kopieren tun ohne Hinweis nichts  | in Arbeit |
-| DOC-15 | 3     | Der Versionsvergleich zeigt Änderungen in langen Texten nicht                                                                                | in Arbeit |
-| DOC-16 | 3     | Beim Beenden heißt es, eine Datei sei nicht gespeichert, obwohl sie gerade gespeichert oder verworfen wurde                                  | in Arbeit |
-| DOC-17 | 3     | Mit mehr als 100 Tabs wird die Sitzung gar nicht gespeichert                                                                                 | in Arbeit |
-| DOC-18 | 2     | Ein Dokument mit fehlender oder beschädigter Datei lässt sich nicht aus seiner eigenen Historie wiederherstellen                             | in Arbeit |
-| DOC-19 | 3     | Das Wiederherstellen eines Entwurfs ersetzt einen neueren Text einer externen Datei ohne Hinweis                                             | in Arbeit |
-| DOC-20 | 3     | Entwürfe externer Dateien hängen an der Bibliothek und schützen nach einem Wechsel nichts mehr                                               | in Arbeit |
+| DOC-1  | 1     | Nach einem Absturz wird ungespeicherter Text einer externen Datei nicht angeboten; die nächste Eingabe überschreibt ihn                      | behoben   |
+| DOC-2  | 1     | Ein Entwurf wird gelöscht, wenn sein Dokument gerade nicht lesbar ist                                                                        | behoben   |
+| DOC-3  | 2     | In der Historie eines importierten oder kopierten Dokuments fehlt der ursprüngliche Stand                                                    | behoben   |
+| DOC-4  | 1     | Text, der beim Schließen eines Tabs, beim Beenden oder beim Umwandeln getippt wird, geht verloren                                            | behoben   |
+| DOC-5  | 1     | „Später“ bewahrt den Text eines Absturzes nicht: Ein weiteres Wort im Dokument löscht ihn                                                    | behoben   |
+| DOC-6  | 3     | Entwürfe bleiben nach einem normalen Ende liegen und werden beim nächsten Start als „Absturz“ angeboten                                      | behoben   |
+| DOC-7  | 2     | Ein Entwurf, der vor dem Umwandeln entstand, schreibt rohen Dateiinhalt ins Dokument oder lässt sich nicht wiederherstellen                  | behoben   |
+| DOC-8  | 1     | „Speichern unter“ ersetzt eine Datei ohne Rückfrage, wenn die Endung erst danach ergänzt wird                                                | in Arbeit |
+| DOC-9  | 2     | „Speichern unter“ über eine in einem anderen Tab offene Datei macht diesen Tab unspeicherbar                                                 | in Arbeit |
+| DOC-10 | 3     | Eine Datei der Bibliothek, die über „Datei öffnen“ geöffnet wird, ist eine zweite, unabhängige Kopie des Dokuments                           | in Arbeit |
+| DOC-11 | 3     | Externe Dateien mit langen Namen lassen sich bearbeiten, aber nie speichern                                                                  | in Arbeit |
+| DOC-12 | 2     | „Rückgängig“ und „Wiederholen“ der Struktur legen ein offenes Dokument in den Papierkorb; sein Tab lässt sich weder speichern noch schließen | behoben   |
+| DOC-13 | 3     | Nach dem Zurückstellen der Uhr entstehen keine Versionen mehr oder immer dieselben                                                           | behoben   |
+| DOC-14 | 2     | Solange die Verlustwarnung offen ist, meldet „Version speichern“ fälschlich Erfolg; Schließen, Löschen und Kopieren tun ohne Hinweis nichts  | behoben   |
+| DOC-15 | 3     | Der Versionsvergleich zeigt Änderungen in langen Texten nicht                                                                                | behoben   |
+| DOC-16 | 3     | Beim Beenden heißt es, eine Datei sei nicht gespeichert, obwohl sie gerade gespeichert oder verworfen wurde                                  | behoben   |
+| DOC-17 | 3     | Mit mehr als 100 Tabs wird die Sitzung gar nicht gespeichert                                                                                 | behoben   |
+| DOC-18 | 2     | Ein Dokument mit fehlender oder beschädigter Datei lässt sich nicht aus seiner eigenen Historie wiederherstellen                             | behoben   |
+| DOC-19 | 3     | Das Wiederherstellen eines Entwurfs ersetzt einen neueren Text einer externen Datei ohne Hinweis                                             | behoben   |
+| DOC-20 | 3     | Entwürfe externer Dateien hängen an der Bibliothek und schützen nach einem Wechsel nichts mehr                                               | behoben   |
+| DOC-22 | 2     | Tippen in langen externen Dateien ist spürbar langsamer als in Dokumenten der Bibliothek                                                     | behoben   |
+| DOC-23 | 3     | Beim Schließen einer externen Datei bleibt ihr Entwurf manchmal liegen (etwa einmal von 100)                                                 | behoben   |
 
 ## Bibliothek und Backup
 
 | Nr.    | Stufe | Befund                                                                                                                                     | Stand     |
 | ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| LIB-1  | 2     | Eine einzige fehlende Datei verhindert jedes Backup; nach einem Update öffnet sich die Bibliothek nicht mehr                               | offen     |
-| LIB-2  | 1     | Ging die Uhr vor, löscht die Aufbewahrung das eben erstellte Backup                                                                        | offen     |
-| LIB-3  | 1     | Die Aufbewahrung löscht Backups, die der Nutzer kopiert oder umbenannt hat                                                                 | offen     |
-| LIB-4  | 2     | Ein Backup lässt sich in die offene Bibliothek hinein wiederherstellen                                                                     | offen     |
-| LIB-5  | 2     | „Alte Kopie trotzdem öffnen“ gilt nur bis zum nächsten Start                                                                               | offen     |
-| LIB-6  | 2     | Eine geleerte Datenbank öffnet sich als neue, leere Bibliothek                                                                             | offen     |
-| LIB-7  | 1     | Wer beim Wiederherstellen eines Backups weiterschreibt, überschreibt das wiederhergestellte Dokument                                       | offen     |
-| LIB-8  | 3     | „Backup erstellen“ speichert offene Änderungen nicht vorher                                                                                | offen     |
-| LIB-9  | 2     | „Abbrechen“ beim Prüfen und Wiederherstellen eines Backups wirkt nicht                                                                     | offen     |
-| LIB-10 | 2     | Während der Momentaufnahme eines Backups entstehen keine Entwürfe und es öffnet sich kein Dokument                                         | offen     |
-| LIB-11 | 3     | Nach einem halb gescheiterten Speichern meldet die Statusleiste beim Zurücknehmen „Gespeichert“, obwohl die Datei den anderen Text enthält | in Arbeit |
-| LIB-12 | 2     | Fehlt der gewählte Backup-Ordner, landet das Backup still auf dem Laufwerk der Bibliothek                                                  | offen     |
-| LIB-13 | 3     | Eine kleine, präparierte Backup-Datei kann das Laufwerk füllen                                                                             | offen     |
+| LIB-1  | 2     | Eine einzige fehlende Datei verhindert jedes Backup; nach einem Update öffnet sich die Bibliothek nicht mehr                               | in Arbeit |
+| LIB-2  | 1     | Ging die Uhr vor, löscht die Aufbewahrung das eben erstellte Backup                                                                        | in Arbeit |
+| LIB-3  | 1     | Die Aufbewahrung löscht Backups, die der Nutzer kopiert oder umbenannt hat                                                                 | in Arbeit |
+| LIB-4  | 2     | Ein Backup lässt sich in die offene Bibliothek hinein wiederherstellen                                                                     | in Arbeit |
+| LIB-5  | 2     | „Alte Kopie trotzdem öffnen“ gilt nur bis zum nächsten Start                                                                               | in Arbeit |
+| LIB-6  | 2     | Eine geleerte Datenbank öffnet sich als neue, leere Bibliothek                                                                             | in Arbeit |
+| LIB-7  | 1     | Wer beim Wiederherstellen eines Backups weiterschreibt, überschreibt das wiederhergestellte Dokument                                       | in Arbeit |
+| LIB-8  | 3     | „Backup erstellen“ speichert offene Änderungen nicht vorher                                                                                | in Arbeit |
+| LIB-9  | 2     | „Abbrechen“ beim Prüfen und Wiederherstellen eines Backups wirkt nicht                                                                     | in Arbeit |
+| LIB-10 | 2     | Während der Momentaufnahme eines Backups entstehen keine Entwürfe und es öffnet sich kein Dokument                                         | in Arbeit |
+| LIB-11 | 3     | Nach einem halb gescheiterten Speichern meldet die Statusleiste beim Zurücknehmen „Gespeichert“, obwohl die Datei den anderen Text enthält | behoben   |
+| LIB-12 | 2     | Fehlt der gewählte Backup-Ordner, landet das Backup still auf dem Laufwerk der Bibliothek                                                  | in Arbeit |
+| LIB-13 | 3     | Eine kleine, präparierte Backup-Datei kann das Laufwerk füllen                                                                             | in Arbeit |
 
 ## KI-Assistent und Sicherheit
 
@@ -87,58 +89,58 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 | Nr.     | Stufe | Befund                                                                                                                                 | Stand     |
 | ------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| CODE-1  | 1     | Wie DOC-1                                                                                                                              | in Arbeit |
-| CODE-2  | 1     | Die Frage nach einer Änderung von außen nimmt beim Tippen die Tastatur; die nächste Leertaste drückt „Neu laden“ und verwirft den Text | offen     |
-| CODE-3  | 1     | Wie DOC-8                                                                                                                              | offen     |
-| CODE-4  | 2     | Mit Autosave für externe Dateien lässt sich ein Tab, dessen Datei nicht schreibbar ist, nicht mehr schließen                           | in Arbeit |
-| CODE-5  | 2     | Die Suche beginnt nicht am Cursor und überspringt den ersten Treffer                                                                   | offen     |
-| CODE-6  | 2     | `^` und `$` gelten in Code nur für Anfang und Ende der ganzen Datei                                                                    | offen     |
-| CODE-7  | 2     | „Ersetzen“ ändert dieselbe Stelle immer wieder, wenn der neue Text den alten enthält                                                   | offen     |
-| CODE-8  | 2     | Beim Tippen des Ersatztexts springt die Suche zurück; „Ersetzen“ trifft dann eine andere Stelle                                        | offen     |
-| CODE-9  | 2     | Wie DOC-9                                                                                                                              | offen     |
-| CODE-10 | 3     | „Abbrechen“ beendet „Alle schließen“ nicht                                                                                             | in Arbeit |
-| CODE-11 | 3     | „Verwerfen“ beim Beenden lässt den Entwurf liegen                                                                                      | in Arbeit |
-| CODE-12 | 3     | Eine große Datei, die zweimal geöffnet wird, bekommt zwei Tabs mit derselben Kennung                                                   | offen     |
-| CODE-13 | 3     | „Speichern unter“ auf eine symbolische Verknüpfung ersetzt die Verknüpfung                                                             | offen     |
-| CODE-14 | 3     | Alte Mac-Zeilenenden werden ohne den versprochenen Hinweis geändert                                                                    | offen     |
-| CODE-15 | 3     | Wie DOC-11, dazu Dateinamen, die nicht UTF-8 sind                                                                                      | offen     |
-| CODE-16 | 3     | Eine kurz verschwundene Datei gilt dauerhaft als „nicht mehr vorhanden“                                                                | offen     |
-| CODE-17 | 3     | Beim Ersetzen mit regulären Ausdrücken stehen `$1`, `\n` und `\t` wörtlich im Text                                                     | offen     |
-| CODE-18 | 3     | „Neu laden“ verliert Cursor, Bildlauf, Faltung und Rückgängig-Schritte                                                                 | offen     |
-| CODE-19 | 3     | Der Entwurf der alten Datei überlebt „Speichern unter“                                                                                 | in Arbeit |
-| CODE-20 | 3     | „Rückgängig“ und „Wiederholen“ im Menü sind bei Code-Dateien gesperrt                                                                  | offen     |
-| CODE-21 | 4     | Die Prüfung auf Änderungen öffnet externe Dateien alle zwei Sekunden zum Schreiben                                                     | offen     |
-| CODE-22 | 4     | Nach „Speichern unter“ nennt der Code-Editor Screenreadern den alten Namen; bei schreibgeschützter Bibliothek bleibt er beschreibbar   | offen     |
-| CODE-23 | 4     | „Statistik“ tut in einem Code-Tab nichts und öffnet sich später von selbst                                                             | offen     |
+| CODE-1  | 1     | Wie DOC-1                                                                                                                              | behoben   |
+| CODE-2  | 1     | Die Frage nach einer Änderung von außen nimmt beim Tippen die Tastatur; die nächste Leertaste drückt „Neu laden“ und verwirft den Text | in Arbeit |
+| CODE-3  | 1     | Wie DOC-8                                                                                                                              | in Arbeit |
+| CODE-4  | 2     | Mit Autosave für externe Dateien lässt sich ein Tab, dessen Datei nicht schreibbar ist, nicht mehr schließen                           | behoben   |
+| CODE-5  | 2     | Die Suche beginnt nicht am Cursor und überspringt den ersten Treffer                                                                   | in Arbeit |
+| CODE-6  | 2     | `^` und `$` gelten in Code nur für Anfang und Ende der ganzen Datei                                                                    | in Arbeit |
+| CODE-7  | 2     | „Ersetzen“ ändert dieselbe Stelle immer wieder, wenn der neue Text den alten enthält                                                   | in Arbeit |
+| CODE-8  | 2     | Beim Tippen des Ersatztexts springt die Suche zurück; „Ersetzen“ trifft dann eine andere Stelle                                        | in Arbeit |
+| CODE-9  | 2     | Wie DOC-9                                                                                                                              | in Arbeit |
+| CODE-10 | 3     | „Abbrechen“ beendet „Alle schließen“ nicht                                                                                             | behoben   |
+| CODE-11 | 3     | „Verwerfen“ beim Beenden lässt den Entwurf liegen                                                                                      | behoben   |
+| CODE-12 | 3     | Eine große Datei, die zweimal geöffnet wird, bekommt zwei Tabs mit derselben Kennung                                                   | in Arbeit |
+| CODE-13 | 3     | „Speichern unter“ auf eine symbolische Verknüpfung ersetzt die Verknüpfung                                                             | in Arbeit |
+| CODE-14 | 3     | Alte Mac-Zeilenenden werden ohne den versprochenen Hinweis geändert                                                                    | in Arbeit |
+| CODE-15 | 3     | Wie DOC-11, dazu Dateinamen, die nicht UTF-8 sind                                                                                      | in Arbeit |
+| CODE-16 | 3     | Eine kurz verschwundene Datei gilt dauerhaft als „nicht mehr vorhanden“                                                                | in Arbeit |
+| CODE-17 | 3     | Beim Ersetzen mit regulären Ausdrücken stehen `$1`, `\n` und `\t` wörtlich im Text                                                     | in Arbeit |
+| CODE-18 | 3     | „Neu laden“ verliert Cursor, Bildlauf, Faltung und Rückgängig-Schritte                                                                 | in Arbeit |
+| CODE-19 | 3     | Der Entwurf der alten Datei überlebt „Speichern unter“                                                                                 | behoben   |
+| CODE-20 | 3     | „Rückgängig“ und „Wiederholen“ im Menü sind bei Code-Dateien gesperrt                                                                  | in Arbeit |
+| CODE-21 | 4     | Die Prüfung auf Änderungen öffnet externe Dateien alle zwei Sekunden zum Schreiben                                                     | in Arbeit |
+| CODE-22 | 4     | Nach „Speichern unter“ nennt der Code-Editor Screenreadern den alten Namen; bei schreibgeschützter Bibliothek bleibt er beschreibbar   | in Arbeit |
+| CODE-23 | 4     | „Statistik“ tut in einem Code-Tab nichts und öffnet sich später von selbst                                                             | in Arbeit |
 
 ## Schreibfläche
 
-| Nr.   | Stufe | Befund                                                                                                                       | Stand   |
-| ----- | ----- | ---------------------------------------------------------------------------------------------------------------------------- | ------- |
-| ED-1  | 2     | „Ersetzen“ ändert einen anderen Treffer als den gewählten; der erste Treffer wird übersprungen                               | offen   |
-| ED-2  | 3     | Nach „Neu laden“ sucht die offene Suchleiste im alten Text                                                                   | offen   |
-| ED-3  | 3     | Ein schreibgeschütztes Dokument lässt sich über Befehle verändern, danach lässt sich sein Tab nicht schließen                | behoben |
-| ED-4  | 3     | Gruppen eines regulären Ausdrucks lassen sich beim Ersetzen nicht verwenden                                                  | offen   |
-| ED-5  | 2     | Ein kopiertes Bild bekommt seine interne Adresse als Titel und verliert seinen Link                                          | behoben |
-| ED-6  | 2     | „Als reinen Text einfügen“ fügt keinen reinen Text ein                                                                       | behoben |
-| ED-7  | 2     | Listen aus Word kommen als Absätze mit Zeichen an                                                                            | behoben |
-| ED-8  | 2     | Word-Text mit einer Leerzeile verhindert das Speichern eines Markdown-Dokuments                                              | behoben |
-| ED-9  | 2     | Zellen aus Excel werden als Bild statt als Tabelle eingefügt                                                                 | behoben |
-| ED-10 | 2     | Fett oder kursiv über einen Zeilenumbruch oder ein Bild hinweg verhindert das Speichern eines Markdown-Dokuments             | behoben |
-| ED-11 | 2     | Tabellen lassen sich einfügen, aber nicht ändern: keine Zeile oder Spalte hinzufügen oder löschen                            | behoben |
-| ED-12 | 3     | Aus „5 \* 3 \* 2 = 30“ wird „5 3 2 = 30“                                                                                     | behoben |
-| ED-13 | 3     | `- [ ] Milch` ergibt keinen Aufgabenpunkt                                                                                    | behoben |
-| ED-14 | 4     | Ein getippter Markdown-Link bleibt Text                                                                                      | behoben |
-| ED-15 | 3     | „www.…“ im Link-Dialog ergibt einen toten Link; nach dem Ändern eines Links löscht der nächste Buchstabe den verlinkten Text | behoben |
-| ED-16 | 3     | Eine Adresse vor Komma oder Punkt wird nie zum Link                                                                          | behoben |
-| ED-17 | 2     | Ein Blick in die Quelltextansicht umgeht die Verlustwarnung                                                                  | behoben |
-| ED-18 | 3     | Mehrere markierte Tabellenzellen zählen als eine                                                                             | behoben |
-| ED-19 | 3     | Tab schreibt in Klartext, Quelltext und Codeblock nichts und verlässt den Text                                               | behoben |
-| ED-20 | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen, auch beim Verschieben im selben Dokument              | behoben |
-| ED-21 | 2     | Das Kästchen einer Aufgabe steht in einer eigenen Zeile über dem Text                                                        | behoben |
-| ED-22 | 2     | Erledigte Aufgaben sehen im Druck unter Windows wie offene aus                                                               | behoben |
-| ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | behoben |
-| ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben |
+| Nr.   | Stufe | Befund                                                                                                                       | Stand     |
+| ----- | ----- | ---------------------------------------------------------------------------------------------------------------------------- | --------- |
+| ED-1  | 2     | „Ersetzen“ ändert einen anderen Treffer als den gewählten; der erste Treffer wird übersprungen                               | in Arbeit |
+| ED-2  | 3     | Nach „Neu laden“ sucht die offene Suchleiste im alten Text                                                                   | in Arbeit |
+| ED-3  | 3     | Ein schreibgeschütztes Dokument lässt sich über Befehle verändern, danach lässt sich sein Tab nicht schließen                | behoben   |
+| ED-4  | 3     | Gruppen eines regulären Ausdrucks lassen sich beim Ersetzen nicht verwenden                                                  | in Arbeit |
+| ED-5  | 2     | Ein kopiertes Bild bekommt seine interne Adresse als Titel und verliert seinen Link                                          | behoben   |
+| ED-6  | 2     | „Als reinen Text einfügen“ fügt keinen reinen Text ein                                                                       | behoben   |
+| ED-7  | 2     | Listen aus Word kommen als Absätze mit Zeichen an                                                                            | behoben   |
+| ED-8  | 2     | Word-Text mit einer Leerzeile verhindert das Speichern eines Markdown-Dokuments                                              | behoben   |
+| ED-9  | 2     | Zellen aus Excel werden als Bild statt als Tabelle eingefügt                                                                 | behoben   |
+| ED-10 | 2     | Fett oder kursiv über einen Zeilenumbruch oder ein Bild hinweg verhindert das Speichern eines Markdown-Dokuments             | behoben   |
+| ED-11 | 2     | Tabellen lassen sich einfügen, aber nicht ändern: keine Zeile oder Spalte hinzufügen oder löschen                            | behoben   |
+| ED-12 | 3     | Aus „5 \* 3 \* 2 = 30“ wird „5 3 2 = 30“                                                                                     | behoben   |
+| ED-13 | 3     | `- [ ] Milch` ergibt keinen Aufgabenpunkt                                                                                    | behoben   |
+| ED-14 | 4     | Ein getippter Markdown-Link bleibt Text                                                                                      | behoben   |
+| ED-15 | 3     | „www.…“ im Link-Dialog ergibt einen toten Link; nach dem Ändern eines Links löscht der nächste Buchstabe den verlinkten Text | behoben   |
+| ED-16 | 3     | Eine Adresse vor Komma oder Punkt wird nie zum Link                                                                          | behoben   |
+| ED-17 | 2     | Ein Blick in die Quelltextansicht umgeht die Verlustwarnung                                                                  | behoben   |
+| ED-18 | 3     | Mehrere markierte Tabellenzellen zählen als eine                                                                             | behoben   |
+| ED-19 | 3     | Tab schreibt in Klartext, Quelltext und Codeblock nichts und verlässt den Text                                               | behoben   |
+| ED-20 | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen, auch beim Verschieben im selben Dokument              | behoben   |
+| ED-21 | 2     | Das Kästchen einer Aufgabe steht in einer eigenen Zeile über dem Text                                                        | behoben   |
+| ED-22 | 2     | Erledigte Aufgaben sehen im Druck unter Windows wie offene aus                                                               | behoben   |
+| ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | behoben   |
+| ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben   |
 
 ## Noch nicht geprüft
 
