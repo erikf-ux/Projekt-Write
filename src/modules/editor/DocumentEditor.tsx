@@ -271,6 +271,9 @@ function DocumentPanel({
         session.view === 'rich' ? 'rich' : session.isMarkdown ? 'source' : 'plain',
         session.openIssues,
       );
+    if (takeFocusRequest(id)) {
+      session.focus();
+    }
     return session;
   });
 

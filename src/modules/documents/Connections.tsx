@@ -43,7 +43,7 @@ export function Connections() {
   return (
     <section
       aria-labelledby="connections-title"
-      className="flex max-h-[40%] shrink-0 flex-col border-t border-muted/40"
+      className="flex max-h-[40%] shrink-0 flex-col overflow-y-auto border-t border-muted/40"
       data-testid="connections"
     >
       <h2
@@ -59,7 +59,7 @@ export function Connections() {
           {t('connections.empty')}
         </p>
       ) : (
-        <ul className="min-h-0 overflow-y-auto pb-2">
+        <ul className="min-h-16 overflow-y-auto pb-2">
           {list.map((document) => (
             <li key={document.id}>
               <button

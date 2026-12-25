@@ -830,8 +830,9 @@ export function openSession(options: SessionOptions): EditorSession {
 let focusRequest: string | null = null;
 
 /**
- * Puts the focus into the writing surface of a tab. A code tab may still
- * be loading CodeMirror: it takes the focus when it is ready.
+ * Puts the focus into the writing surface of a tab. A surface that is
+ * not there yet (CodeMirror is loading, a conversion replaces it) takes the
+ * focus when it is ready.
  */
 export function focusTextSession(id: string): void {
   const session = sessions.get(id);
