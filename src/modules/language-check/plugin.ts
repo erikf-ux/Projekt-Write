@@ -27,6 +27,7 @@ import type { Finding } from '@/types/generated/Finding';
 import type { Span } from '@/types/generated/Span';
 import type { TextStart } from '@/types/generated/TextStart';
 import { blockText, finishedWord, insideOpenCode, type BlockText, type CheckPart } from './extract';
+import { ResultCache } from './resultCache';
 import { checkSettings, documentLanguage, useLanguage } from './languageStore';
 
 /** Pause after typing before paragraphs are checked. */
@@ -107,22 +108,7 @@ type Meta =
 export const languageCheckKey = new PluginKey<LanguageState>('languageCheck');
 
 /** Results by document, language and text. */
-const cache = new Map<string, CheckedText>();
-
-function remember(key: string, value: CheckedText): void {
-  if (cache.size >= CACHE_LIMIT) {
-    // The oldest tenth goes (a Map keeps the order of insertion).
-    let drop = Math.ceil(CACHE_LIMIT / 10);
-    for (const old of cache.keys()) {
-      cache.delete(old);
-      drop -= 1;
-      if (drop === 0) {
-        break;
-      }
-    }
-  }
-  cache.set(key, value);
-}
+const cache = new ResultCache<CheckedText>(CACHE_LIMIT);
 
 /** Forgets every cached result (tests). */
 export function clearCheckCache(): void {
@@ -577,12 +563,15 @@ class Checker {
     const { doc, selection } = this.view.state;
     const missing: VisitedPart[] = [];
     const seen = new Set<string>();
+    let parts = 0;
     walkParts(doc, this.documentKey, epoch, (visited) => {
+      parts += 1;
       if (!visited.checked && !seen.has(visited.key)) {
         seen.add(visited.key);
         missing.push(visited);
       }
     });
+    cache.reserve(parts);
     if (missing.length === 0) {
       this.refresh();
       return;
@@ -616,7 +605,7 @@ class Checker {
       (values as CheckedText[]).forEach((checked, index) => {
         const item = batch[index];
         if (item) {
-          remember(item.key, checked);
+          cache.set(item.key, checked);
         }
       });
     } finally {
