@@ -23,11 +23,13 @@ Jeder Test nennt, was zu tun ist, und was als bestanden gilt. Ergebnisse bitte i
    - Mit Smart App Control (Windows 11) blockiert Windows die Installation ganz; das ist bekannt und dokumentiert (`docs/installation.md`). Bitte notieren, ob Smart App Control aktiv war.
 2. Installieren. Die Lizenzseite zeigt die Wahl zwischen MIT und Apache-2.0.
 3. Über das Startmenü starten, Bibliothek wählen, ein Dokument schreiben, schließen und wieder öffnen.
+   - **Einfügen aus Word und Excel:** eine Seite mit nummerierter und verschachtelter Liste, Leerzeilen und einer Fußnote, danach einige Zellen (`Strg + V`).
+   - **Erwartet:** richtige Listen mit ihren Ebenen und Nummern, die Zellen als Tabelle (kein Bild), und Speichern ohne Rückfrage.
 4. **Dateizuordnung:**
    - Eine `.pwrite`-Datei im Explorer doppelklicken: Sie öffnet sich in Project Write, auch wenn die App schon läuft.
    - Bei einer `.md`-Datei „Öffnen mit“ → Project Write wählen.
 5. **Ordnerdialog:** Beim ersten Start „Ordner wählen“ öffnet den echten Windows-Dialog; die gewählte Bibliothek wird angelegt.
-6. **Drucken:** Datei › Drucken öffnet den Systemdialog; „Microsoft Print to PDF“ ergibt eine PDF mit Bild und Seitenumbrüchen.
+6. **Drucken:** Datei › Drucken öffnet den Systemdialog; „Microsoft Print to PDF“ ergibt eine PDF mit Bild und Seitenumbrüchen. Auch ohne Hintergrundgrafiken ist der Haken einer erledigten Aufgabe zu sehen.
 7. Über „Apps & Features“ deinstallieren.
    - **Erwartet:** Programm und Startmenüeintrag sind weg; der Bibliotheksordner ist unverändert da.
 8. Dasselbe mit dem MSI-Paket (`msiexec` oder Doppelklick), Schritte 2, 3 und 7.
@@ -50,7 +52,7 @@ Jeder Test nennt, was zu tun ist, und was als bestanden gilt. Ergebnisse bitte i
 Ohne Maus, nur mit `Tab`, `Umschalt + Tab`, Pfeiltasten, `Enter`, `Escape`, `Shift + F10` und der Kontextmenütaste:
 
 1. Durch die ganze Arbeitsfläche wandern: Aktivitätsleiste, Explorer, Tabs, Schreibfläche, Statusleiste.
-   - **Erwartet:** Der Fokus ist immer sichtbar und die Reihenfolge logisch; man kommt aus keinem Bereich nicht mehr heraus (außer aus Dialogen, siehe 2).
+   - **Erwartet:** Der Fokus ist immer sichtbar und die Reihenfolge logisch; man kommt aus keinem Bereich nicht mehr heraus (außer aus Dialogen, siehe 2). In Textdateien, in der Quelltextansicht und in Code rückt `Tab` ein; dort führt `Escape` und danach `Tab` weiter.
 2. Jeden Dialog öffnen, zum Beispiel Einstellungen, Umbenennen, Papierkorb leeren, Export und Backup.
    - **Erwartet:** `Tab` bleibt im Dialog, `Escape` schließt ihn, danach steht der Fokus wieder dort, wo er vorher war.
 3. **Befehlspalette** (`Strg + Umschalt + P`): einen Befehl suchen und mit `Enter` ausführen. Auch Befehle, die den Fokus selbst setzen, etwa „Umbenennen“ (F-59).
