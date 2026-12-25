@@ -113,10 +113,15 @@ export const MarkdownHeading = Heading.extend({
 });
 
 export const MarkdownHardBreak = HardBreak.extend({
-  renderMarkdown(_node, _helpers, context) {
+  renderMarkdown(node, _helpers, context) {
     // A heading ends at the line end, and a line of only two spaces would
-    // be a blank line; `<br>` is part of the allowed subset.
-    return context.parentType === 'heading' || context.previousNode?.type === 'hardBreak' ? '<br>' : '  \n';
+    // be a blank line; `<br>` is part of the allowed subset. The adapter
+    // asks for it too (`pwTag`).
+    return context.parentType === 'heading' ||
+      context.previousNode?.type === 'hardBreak' ||
+      attribute(node, 'pwTag') === true
+      ? '<br>'
+      : '  \n';
   },
 });
 
@@ -170,6 +175,21 @@ export const MarkdownCodeBlock = CodeBlock.extend({
 });
 
 export const MarkdownLink = Link.extend({
+  // Formatting never stays on an object, so a picture in a longer link
+  // (`[vor ![alt](src) nach](href)`) takes the address as its own.
+  parseMarkdown(token, helpers) {
+    const href = tokenString(token['href']) ?? '';
+    const title = token['title'] === '' ? null : tokenString(token['title']);
+    const content = helpers
+      .parseInline(token.tokens ?? [])
+      .map((node) =>
+        node.type === 'image' && (node.attrs?.['href'] ?? null) === null
+          ? { ...node, attrs: { ...node.attrs, href, linkTitle: title } }
+          : node,
+      );
+    return helpers.applyMark('link', content, { href, title });
+  },
+
   renderMarkdown(node, helpers, context) {
     const href = attribute(node, 'href');
     const title = attribute(node, 'title');

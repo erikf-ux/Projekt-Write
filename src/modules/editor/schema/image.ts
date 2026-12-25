@@ -72,6 +72,20 @@ export function imageMarkdown({ src, alt, title }: ImageAttributes): string {
   return `![${text}](${linkDestination(src)}${linkTitle(title)})`;
 }
 
+/** Whether Markdown needs `<img …>`: `![alt](src)` has no size and no side. */
+function isHtmlImage(image: ImageAttributes): boolean {
+  return image.width !== null || image.height !== null || image.align !== null;
+}
+
+/** Whether a node is written starting with `<img` (a link around it starts with `[`). */
+export function startsWithImageTag(node: JSONContent): boolean {
+  if (node.type !== 'image') {
+    return false;
+  }
+  const image = attributes(node);
+  return isHtmlImage(image) && image.href === null;
+}
+
 /** `<img …>` of the allowed subset, attributes in a fixed order. */
 export function imageHtml(image: ImageAttributes): string {
   const parts = [`src="${escapeHtmlAttribute(image.src)}"`];
@@ -559,10 +573,7 @@ export const Image = Node.create({
 
   renderMarkdown: (node: JSONContent) => {
     const image = attributes(node);
-    const rendered =
-      image.width !== null || image.height !== null || image.align !== null
-        ? imageHtml(image)
-        : imageMarkdown(image);
+    const rendered = isHtmlImage(image) ? imageHtml(image) : imageMarkdown(image);
     if (image.href === null) {
       return rendered;
     }

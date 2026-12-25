@@ -21,6 +21,7 @@ import {
   isNbspParagraph,
   markdownManager,
   parseMarkdown,
+  plainObject,
   serializeMarkdown,
   type MarkdownDocument,
 } from './adapter';
@@ -212,7 +213,7 @@ function commonMarks(a: string, b: string): string {
 function canonicalInline(content: JSONContent[], heading: boolean, inTable: boolean): unknown[] {
   // One piece per character or atom.
   let pieces: Piece[] = [];
-  content.forEach((child, index) => {
+  content.map(plainObject).forEach((child, index) => {
     const marks = markKey(child.marks, index);
     if (child.type === 'text') {
       const code = (child.marks ?? []).some((mark) => mark.type === 'code');

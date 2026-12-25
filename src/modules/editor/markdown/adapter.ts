@@ -14,6 +14,7 @@
  */
 import type { JSONContent } from '@tiptap/core';
 import { markdownExtensions } from '../schema/extensions';
+import { startsWithImageTag } from '../schema/image';
 import { pdfReferencesFromLinks } from '../schema/pdfReference';
 import { ProjectWriteMarkdownManager } from './manager';
 
@@ -179,7 +180,8 @@ export function isBlankParagraph(node: JSONContent | undefined): boolean {
 /**
  * A copy of the document as Markdown writes it: without empty paragraphs at
  * the edges, with alternating markers for adjacent lists of the same kind,
- * numbered lists with digits, each code span on its own, autolinks raw.
+ * numbered lists with digits, each code span on its own, autolinks raw,
+ * objects in the line without formatting.
  */
 export function prepareForMarkdown(document: JSONContent): JSONContent {
   const content = prepareContent(document.content ?? [], { codeRuns: 0 });
@@ -192,6 +194,27 @@ export function prepareForMarkdown(document: JSONContent): JSONContent {
 
 interface PrepareState {
   codeRuns: number;
+}
+
+/**
+ * An object in the line (line break, picture, reference, footnote mark) as
+ * Markdown holds it: without formatting. Markdown has none there, and
+ * reading gives an object none; the `**` around the text beside it would
+ * close and open at the object, often behind a space, where it stays in the
+ * text as asterisks. Only the link over a picture means something: a
+ * picture has an address of its own for it (`[![alt](src)](href)`).
+ */
+export function plainObject(node: JSONContent): JSONContent {
+  if (node.type === 'text' || node.marks === undefined) {
+    return node;
+  }
+  const { marks, ...object } = node;
+  const link = marks.find((mark) => mark.type === 'link');
+  if (node.type !== 'image' || link === undefined || (node.attrs?.['href'] ?? null) !== null) {
+    return object;
+  }
+  const { href, title } = (link.attrs ?? {}) as { href?: string; title?: string | null };
+  return { ...object, attrs: { ...node.attrs, href: href ?? null, linkTitle: title ?? null } };
 }
 
 /**
@@ -260,16 +283,34 @@ function trimHardBreaks(content: JSONContent[]): JSONContent[] {
   return start === 0 && end === content.length ? content : content.slice(start, end);
 }
 
+/**
+ * A picture written as `<img …>` (with a size or a side, as every new one
+ * has) alone on the first line starts an HTML block, and the text below the
+ * line break would go into it. With `<br>` it stays in the line.
+ */
+function keepTextBelowImage(content: JSONContent[]): JSONContent[] {
+  const [first] = content;
+  if (first === undefined || !startsWithImageTag(first)) {
+    return content;
+  }
+  const at = content.findIndex((child) => child.type === 'hardBreak');
+  const alone = content.slice(1, at).every((child) => child.type === 'text' && child.text?.trim() === '');
+  return at === -1 || !alone
+    ? content
+    : content.map((child, index) => (index === at ? { ...child, attrs: { pwTag: true } } : child));
+}
+
 function prepareContent(input: JSONContent[], state: PrepareState): JSONContent[] {
   let previous: JSONContent | null = null;
-  const content = input.some((child) => child.type === 'text') ? splitCodeEdges(input) : input;
+  const objects = input.map(plainObject);
+  const content = objects.some((child) => child.type === 'text') ? splitCodeEdges(objects) : objects;
   return content.map((child, index) => {
     let node: JSONContent = Array.isArray(child.content)
       ? { ...child, content: prepareContent(child.content, state) }
       : child;
     node = asAutolink(node, content[index - 1], content[index + 1]) ?? node;
     if (node.type === 'paragraph' && Array.isArray(node.content)) {
-      node = { ...node, content: trimHardBreaks(node.content) };
+      node = { ...node, content: keepTextBelowImage(trimHardBreaks(node.content)) };
     }
     if (node.type === 'text' && node.marks?.some((mark) => mark.type === 'code') === true) {
       // Each code span on its own: Markdown cannot change formatting inside

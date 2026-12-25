@@ -161,8 +161,9 @@ function checkInline(node: JSONContent, report: Report, context: Context): void 
       }
       continue;
     }
+    // Objects are written without formatting (adapter: `plainObject`).
     if (child.type === 'hardBreak') {
-      slots.push({ kind: 'space', marks });
+      slots.push({ kind: 'space', marks: new Set() });
       lineStart = true;
       continue;
     }
@@ -172,7 +173,7 @@ function checkInline(node: JSONContent, report: Report, context: Context): void 
       (child.attrs?.['width'] != null || child.attrs?.['height'] != null || child.attrs?.['align'] != null);
     if (lineStart && (html || (sizedImage && context.inList))) report('htmlLineStart', node);
     // Atoms start with `!`, `<` or `[` in Markdown.
-    slots.push({ kind: 'punctuation', marks });
+    slots.push({ kind: 'punctuation', marks: new Set() });
     lineStart = false;
   }
   slots.push({ kind: 'edge', marks: new Set() });

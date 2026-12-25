@@ -173,7 +173,9 @@ function inline(generator: Generator, allowBreaks: boolean): JSONContent[] {
   for (let index = 0; index < count; index += 1) {
     if (generator.chance(0.15)) {
       const atom = generator.pick(INLINE_ATOMS);
-      if (atom.type !== 'hardBreak' || allowBreaks) content.push(atom);
+      // Formatting over a selection also lands on the objects in it.
+      const marks = generator.chance(0.3) ? generator.pick(MARK_SETS) : undefined;
+      if (atom.type !== 'hardBreak' || allowBreaks) content.push(marks ? { ...atom, marks } : atom);
       continue;
     }
     const marks = generator.pick(MARK_SETS);
