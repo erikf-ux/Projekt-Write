@@ -440,6 +440,8 @@ const errorCodes: Record<ErrorCode, true> = {
   IMPORT_NOT_FOUND: true,
   MEDIA_OPEN_FAILED: true,
   BACKUP_REFUSED: true,
+  BACKUP_TOO_LARGE: true,
+  BACKUP_DATABASE_FAILED: true,
   BACKUP_NEWER: true,
   BACKUP_RUNNING: true,
   BACKUP_TARGET_INSIDE_LIBRARY: true,

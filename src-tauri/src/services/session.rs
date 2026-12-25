@@ -1272,8 +1272,9 @@ pub(crate) fn backup_error(error: backup::BackupError) -> CommandError {
         backup::BackupError::Cancelled => CommandError::new(ErrorCode::BackupCancelled),
         backup::BackupError::Database(error) => {
             log::error!("backup database error: {error}");
-            CommandError::new(ErrorCode::LibraryBackupFailed)
+            CommandError::new(ErrorCode::BackupDatabaseFailed)
         }
+        backup::BackupError::TooLarge => CommandError::new(ErrorCode::BackupTooLarge),
         backup::BackupError::Path(error) => {
             log::error!("backup path error: {error}");
             CommandError::new(ErrorCode::FileSystem)
@@ -1523,6 +1524,18 @@ impl LibrarySession {
     fn restore_target(&self, parent: &Path) -> Result<PathBuf, CommandError> {
         if !parent.is_dir() {
             return Err(CommandError::new(ErrorCode::FileSystem));
+        }
+        // Not into a library, the open one or another: its files are the
+        // app's alone, and a move or a removal would take the restored one
+        // along.
+        let real = parent
+            .canonicalize()
+            .map_err(|_| CommandError::new(ErrorCode::FileSystem))?;
+        if real
+            .ancestors()
+            .any(|folder| folder.join(MANIFEST_FILE).is_file() && folder.join("database").is_dir())
+        {
+            return Err(CommandError::new(ErrorCode::BackupTargetInsideLibrary));
         }
         let target = parent.join(format!(
             "ProjectWrite-Wiederherstellung-{}",
@@ -1809,5 +1822,20 @@ fn move_error(error: &MoveError) -> CommandError {
             log::error!("move file system error: {error}");
             CommandError::new(ErrorCode::FileSystem)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "Backup erstellen" on a full disk has nothing to do with an update of
+    /// the database, which `LibraryBackupFailed` speaks of.
+    #[test]
+    fn a_failed_copy_of_the_database_is_told_apart_from_an_update() {
+        let full = backup::BackupError::Database("database or disk is full".to_owned());
+        assert_eq!(backup_error(full).code, ErrorCode::BackupDatabaseFailed);
+        let update = LibraryError::BackupFailed("database or disk is full".to_owned());
+        assert_eq!(library_error(update).code, ErrorCode::LibraryBackupFailed);
     }
 }

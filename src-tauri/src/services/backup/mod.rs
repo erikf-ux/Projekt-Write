@@ -61,6 +61,8 @@ pub enum BackupError {
     /// Written by a newer version of the app.
     #[error("backup is newer: {0}")]
     Newer(String),
+    #[error("the backup would be far too large unpacked")]
+    TooLarge,
     #[error("the target is not empty")]
     TargetNotEmpty,
     #[error("the target lies inside the library")]
@@ -778,6 +780,7 @@ fn write_archive(
 /// its manifest.
 fn open_backup(path: &Path) -> Result<(Archive, BackupManifest), BackupError> {
     let file = open_read_no_follow(path)?;
+    let packed = file.metadata()?.len();
     let mut archive = Archive::open(file, allowed_entry)?;
     if !archive.names().iter().any(|name| name == MANIFEST_ENTRY) {
         return Err(refused("no manifest"));
@@ -799,6 +802,15 @@ fn open_backup(path: &Path) -> Result<(Archive, BackupManifest), BackupError> {
             "schema version {}",
             manifest.schema_version
         )));
+    }
+    // Reading counts every file against its size in the manifest, so this
+    // sum bounds what gets unpacked.
+    let unpacked = manifest
+        .files
+        .iter()
+        .fold(0u64, |sum, file| sum.saturating_add(file.size));
+    if !archive::plausible_size(packed, unpacked) {
+        return Err(BackupError::TooLarge);
     }
     // Every entry is in the manifest, every file of the manifest is in the
     // archive, each once, and the library and the database are there.

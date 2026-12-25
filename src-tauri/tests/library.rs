@@ -233,6 +233,8 @@ async fn moved_library_needs_confirmation() {
     .await
     .unwrap();
     library.close().await;
+    // The decision holds: the next start opens it without asking.
+    open(&path).await.unwrap().close().await;
 }
 
 #[tokio::test]
@@ -553,6 +555,78 @@ fn snapshot(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     }
     entries.sort();
     entries
+}
+
+/// A file or folder that cannot be removed, as one that another program has
+/// open on Windows.
+#[cfg_attr(windows, allow(dead_code))]
+struct InUse(PathBuf);
+
+impl InUse {
+    #[cfg(unix)]
+    fn new(path: PathBuf) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        // Enough for a normal user; root needs the attribute.
+        fs::set_permissions(path.parent().unwrap(), fs::Permissions::from_mode(0o500)).unwrap();
+        let _ = std::process::Command::new("chattr")
+            .arg("+i")
+            .arg(&path)
+            .status();
+        Self(path)
+    }
+
+    #[cfg(windows)]
+    fn new(path: PathBuf) -> (Self, fs::File) {
+        use std::os::windows::fs::OpenOptionsExt;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        (Self(path), file)
+    }
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::process::Command::new("chattr")
+                .arg("-i")
+                .arg(&self.0)
+                .status();
+            let parent = self.0.parent().unwrap();
+            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+        }
+    }
+}
+
+/// "Mit dem Standardprogramm öffnen" puts a copy into `tmp/`; the other
+/// program can still have it open when Project Write starts again.
+#[tokio::test]
+async fn a_temporary_file_in_use_does_not_keep_the_library_closed() {
+    let dir = common::temp_dir("pw-library-in-use-");
+    let path = dir.path().join("lib");
+    create(&path).await.close().await;
+    let copy = path.join("tmp/open/Bericht.pdf");
+    let leftover = path.join(format!(
+        "documents/markdown/.{}.md.{}.pwtmp",
+        Uuid::new_v4().hyphenated(),
+        Uuid::new_v4().simple()
+    ));
+    for file in [copy, leftover] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, b"x").unwrap();
+        let held = InUse::new(file.clone());
+        let result = open(&path).await;
+        assert!(file.exists(), "the test has to hold the file");
+        drop(held);
+        result.expect("the library opens").close().await;
+        // Free again, it goes the next time.
+        open(&path).await.unwrap().close().await;
+        assert!(!file.exists());
+    }
 }
 
 /// A lost file and an update of the app that brings a new schema: the backup

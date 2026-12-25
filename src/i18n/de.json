@@ -929,6 +929,8 @@
   "settings.searchIndex.hint": "Baut den Index der globalen Suche aus der Bibliothek neu auf. Nötig nur, wenn Treffer fehlen.",
   "error.backupRefused": "Das Backup ist beschädigt, verändert oder unvollständig und wurde nicht verwendet.",
   "error.backupNewer": "Dieses Backup stammt aus einer neueren Version von Project Write.",
+  "error.backupTooLarge": "Entpackt wäre dieses Backup ungewöhnlich groß. Es stammt so nicht von Project Write und wurde deshalb nicht verwendet.",
+  "error.backupDatabaseFailed": "Die Datenbank konnte nicht in das Backup kopiert werden. Bitte prüfen, ob auf dem Datenträger der Bibliothek noch genug Platz frei ist.",
   "error.backupRunning": "Es läuft bereits ein Backup.",
   "error.backupTargetInsideLibrary": "Das Ziel liegt in der Bibliothek. Bitte einen Ordner außerhalb wählen.",
   "error.backupCancelled": "Das Backup wurde abgebrochen. Es ist nichts davon geblieben.",

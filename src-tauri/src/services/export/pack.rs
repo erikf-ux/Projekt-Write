@@ -18,7 +18,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::filesystem::atomic::{create_new_private, open_read_no_follow, sync_dir};
-use crate::services::backup::archive::{Archive, ArchiveError};
+use crate::services::backup::archive::{Archive, ArchiveError, plausible_size};
 use crate::services::documents::{DocumentFormat, MAX_DOCUMENT_BYTES, MEDIA_PREFIX, media_in};
 use crate::services::media::{self, Decision, MediaKind, MediaLibrary, SubnetPlacement};
 use crate::services::pwrite;
@@ -224,7 +224,9 @@ pub async fn export_pack(
 type ReadPack = (PackManifest, Vec<u8>, BTreeMap<Uuid, Vec<u8>>);
 
 fn read_pack(file: &Path) -> Result<ReadPack, PackError> {
-    let mut archive = Archive::open(open_read_no_follow(file)?, allowed_entry)?;
+    let file = open_read_no_follow(file)?;
+    let packed = file.metadata()?.len();
+    let mut archive = Archive::open(file, allowed_entry)?;
     for required in [MANIFEST_ENTRY, DOCUMENT_ENTRY] {
         if !archive.names().iter().any(|name| name == required) {
             return Err(refused(format!("{required} is missing")));
@@ -241,6 +243,14 @@ fn read_pack(file: &Path) -> Result<ReadPack, PackError> {
             "format version {}",
             manifest.format_version
         )));
+    }
+    // The media are read into memory.
+    let unpacked = manifest
+        .media
+        .iter()
+        .fold(0u64, |sum, medium| sum.saturating_add(medium.size));
+    if !plausible_size(packed, unpacked) {
+        return Err(refused("unpacked it would be far too large"));
     }
     let document = archive.read(DOCUMENT_ENTRY, MAX_DOCUMENT_BYTES)?;
     if crate::services::documents::sha256_hex(&document) != manifest.document_sha256 {

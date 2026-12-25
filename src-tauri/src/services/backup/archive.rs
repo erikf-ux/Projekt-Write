@@ -56,6 +56,19 @@ pub fn safe_name(name: &[u8]) -> bool {
         .all(|part| !part.is_empty() && part != b"." && part != b".." && !part.starts_with(b"."))
 }
 
+/// Unpacked, all files together may take this much plus
+/// [`MAX_COMPRESSION`] times the size of the archive (compression bombs).
+const UNPACKED_ALLOWANCE: u64 = 256 * 1024 * 1024;
+/// Text and databases compress to about a tenth; media are stored as they
+/// are.
+const MAX_COMPRESSION: u64 = 200;
+
+/// Whether an archive of `packed` bytes may hold `unpacked` bytes. Everything
+/// beyond is no text, database or picture but made to fill the disk.
+pub fn plausible_size(packed: u64, unpacked: u64) -> bool {
+    unpacked <= UNPACKED_ALLOWANCE.saturating_add(packed.saturating_mul(MAX_COMPRESSION))
+}
+
 /// An archive opened for checking.
 pub struct Archive {
     zip: zip::ZipArchive<File>,

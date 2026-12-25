@@ -353,3 +353,89 @@ async fn drafts_are_written_while_a_save_waits_for_the_snapshot() {
     let closed = session.with_drafts(|_| async { Ok(()) }).await;
     assert_eq!(closed.unwrap_err().code, ErrorCode::LibraryNotOpen);
 }
+
+/// The restored library gets a place of its own: not in the open library,
+/// not in another one.
+#[tokio::test]
+async fn a_backup_is_not_restored_into_a_library() {
+    let dir = common::temp_dir("pw-backup-inside-");
+    let (session, path) = session_with_library(dir.path(), Generators::system()).await;
+    let summary = session.create_backup(|_| {}).await.unwrap();
+    let made = backup::own_backups(
+        &path.join("backups"),
+        Uuid::parse_str(&summary.library_id).unwrap(),
+    )
+    .unwrap()
+    .remove(0);
+    for parent in [path.clone(), path.join("backups"), path.join("documents")] {
+        let error = session
+            .restore_backup(&made, &parent, |_| {})
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::BackupTargetInsideLibrary);
+    }
+    session.close().await;
+}
+
+/// The archive of a backup whose "pictures" are 512 MiB of zeros.
+fn bomb(good: &Path, bomb: &Path) {
+    use std::io::{Read as _, Write as _};
+    const SIZE: usize = 256 * 1024 * 1024;
+    let mut zip = zip::ZipArchive::new(fs::File::open(good).unwrap()).unwrap();
+    let mut read = |name: &str| {
+        let mut data = Vec::new();
+        zip.by_name(name).unwrap().read_to_end(&mut data).unwrap();
+        data
+    };
+    let mut manifest: serde_json::Value = serde_json::from_slice(&read("manifest.json")).unwrap();
+    let zeros = vec![0u8; SIZE];
+    let sha = project_write_lib::services::documents::sha256_hex(&zeros);
+    let names: Vec<String> = (0..2)
+        .map(|_| format!("media/images/{}.png", Uuid::new_v4().hyphenated()))
+        .collect();
+    for name in &names {
+        manifest["files"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "path": name, "size": SIZE, "sha256": sha }));
+    }
+    let mut out = zip::ZipWriter::new(fs::File::create(bomb).unwrap());
+    let options = zip::write::SimpleFileOptions::default();
+    let mut add = |name: &str, data: &[u8]| {
+        out.start_file(name, options).unwrap();
+        out.write_all(data).unwrap();
+    };
+    add("manifest.json", &serde_json::to_vec(&manifest).unwrap());
+    for name in ["library.json", "database/projectwrite.db"] {
+        add(name, &read(name));
+    }
+    for name in &names {
+        add(name, &zeros);
+    }
+    out.finish().unwrap();
+}
+
+/// Section 20: the unpacked size is limited in total, not only per file.
+#[tokio::test]
+async fn a_compression_bomb_is_neither_checked_nor_restored() {
+    let dir = common::temp_dir("pw-backup-bomb-");
+    let (session, path) = session_with_library(dir.path(), Generators::system()).await;
+    session.create_backup(|_| {}).await.unwrap();
+    let backups = path.join("backups");
+    let good = backups.join(&names(&backups)[0]);
+    let file = dir.path().join("bombe.pwbackup");
+    bomb(&good, &file);
+    let parent = dir.path().join("Ziel");
+    fs::create_dir_all(&parent).unwrap();
+    let error = session
+        .restore_backup(&file, &parent, |_| {})
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::BackupTooLarge);
+    assert!(names(&parent).is_empty());
+    let scratch = dir.path().join("Prüfung");
+    fs::create_dir_all(&scratch).unwrap();
+    let checked = backup::check_summary(&file, &scratch, None, Arc::new(|_| {})).await;
+    assert!(matches!(checked, Err(backup::BackupError::TooLarge)));
+    session.close().await;
+}

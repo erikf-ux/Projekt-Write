@@ -269,7 +269,7 @@ impl Library {
             other => other.into(),
         })?;
         check_guarded_paths(&root)?;
-        let manifest = LibraryManifest::read(&root)?;
+        let mut manifest = LibraryManifest::read(&root)?;
         if let Some(moved) = &manifest.moved_to
             && !options.accept_moved
         {
@@ -353,6 +353,14 @@ impl Library {
                     cleared_tmp_entries,
                     documents,
                 };
+                // The user decided to use this copy: it is not the old one any
+                // more, or the next start would refuse it.
+                if let Some(moved) = manifest.moved_to.take()
+                    && let Err(error) = manifest.write(&root)
+                {
+                    log::warn!("note about the move not removed: {error}");
+                    manifest.moved_to = Some(moved);
+                }
                 let library = Self::assemble(root, manifest, location, database, generators, lock);
                 // Bodies missing from the search index (after migration 0009
                 // or a rebuild) are filled in now; a failure only leaves them

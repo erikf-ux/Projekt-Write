@@ -154,6 +154,10 @@ pub enum ErrorCode {
     BackupNewer,
     /// A backup is already running.
     BackupRunning,
+    /// Unpacked, a backup would be far larger than its file explains.
+    BackupTooLarge,
+    /// The database could not be copied into the backup.
+    BackupDatabaseFailed,
     /// The backup target lies inside the library (other than `backups/`).
     BackupTargetInsideLibrary,
     /// The backup was cancelled; nothing of it stays.
@@ -243,7 +247,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 107] = [
+    pub const ALL: [ErrorCode; 109] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -309,6 +313,8 @@ impl ErrorCode {
         ErrorCode::MediaOpenFailed,
         ErrorCode::BackupRefused,
         ErrorCode::BackupNewer,
+        ErrorCode::BackupTooLarge,
+        ErrorCode::BackupDatabaseFailed,
         ErrorCode::BackupRunning,
         ErrorCode::BackupTargetInsideLibrary,
         ErrorCode::BackupCancelled,
@@ -421,6 +427,8 @@ impl ErrorCode {
             ErrorCode::MediaOpenFailed => "error.mediaOpenFailed",
             ErrorCode::BackupRefused => "error.backupRefused",
             ErrorCode::BackupNewer => "error.backupNewer",
+            ErrorCode::BackupTooLarge => "error.backupTooLarge",
+            ErrorCode::BackupDatabaseFailed => "error.backupDatabaseFailed",
             ErrorCode::BackupRunning => "error.backupRunning",
             ErrorCode::BackupTargetInsideLibrary => "error.backupTargetInsideLibrary",
             ErrorCode::BackupCancelled => "error.backupCancelled",
