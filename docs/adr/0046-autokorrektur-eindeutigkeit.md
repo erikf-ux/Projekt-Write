@@ -40,21 +40,24 @@ Der Auftraggeber wünscht, dass die Autokorrektur mehr Fälle korrigiert, vor al
 
 ## Prüfung
 
-Alle Listen sind selbst geschrieben und liegen in `src-tauri/tests/data/language`. `tests/language.rs` prüft sie.
+Alle Listen sind selbst geschrieben und liegen in `src-tauri/tests/data/language`. `tests/language.rs` prüft sie. „Vorher“ ist die alte Regel ohne die eigene Wortliste, gemessen mit denselben Dateien.
 
 | Probe                                                | vorher                 | nachher               |
 | ---------------------------------------------------- | ---------------------- | --------------------- |
-| Richtige Wörter, die geändert wurden                 | 157 von 2.288          | 0 von 4.669           |
-| 252 richtige Sätze: geänderte Wörter                 | 22                     | 0                     |
-| 252 richtige Sätze: Sätze mit falscher Markierung    | 51                     | 3                     |
-| Alltagssubstantive klein getippt, richtig korrigiert | 638 von 642            | 637 von 639           |
-| 440 Tippfehler aus dem Alltag                        | 125 richtig, 34 falsch | 252 richtig, 0 falsch |
+| 4.669 richtige Wörter: geändert                      | 166                    | 0                     |
+| 252 richtige Sätze: geänderte Wörter                 | 16                     | 0                     |
+| 252 richtige Sätze: mit falscher Markierung          | 50                     | 3                     |
+| Alltagssubstantive klein getippt: richtig korrigiert | 638 von 641            | 637 von 639           |
+| 440 Tippfehler aus dem Alltag                        | 125 richtig, 32 falsch | 252 richtig, 0 falsch |
 | 212 Fehler aus Phase 12                              | 106 richtig, 0 falsch  | 143 richtig, 0 falsch |
-| 180 englische Fehler                                 | nicht gemessen         | 86 richtig, 0 falsch  |
+| 180 englische Fehler                                 | 98 richtig, 2 falsch   | 86 richtig, 0 falsch  |
+| Gegenprobe, 210 richtige Wörter: geändert            | 12                     | 0                     |
+| Gegenprobe, 99 deutsche Fehler                       | 48 richtig, 2 falsch   | 68 richtig, 0 falsch  |
+| Gegenprobe, 30 englische Fehler                      | 18 richtig, 0 falsch   | 19 richtig, 0 falsch  |
 
-Substantive, die auch klein geschrieben richtig sind (`essen`, `weg`), zählen in der vierten Zeile nicht mit; sie bleiben stehen.
-
-**Gegenprobe:** Damit die Regel nicht nur zu ihren eigenen Listen passt, entstand nach ihrem Abschluss eine zweite Probe aus dem Kopf (`zweitprobe-*.txt`). Sie lief einmal, und die Regel blieb danach unverändert. Von 170 deutschen und 40 englischen richtigen Wörtern wurde keines geändert. Von 99 deutschen Fehlern wurden 68 richtig korrigiert, von 30 englischen 19, keiner falsch.
+- Substantive, die auch klein geschrieben richtig sind (`essen`, `weg`), zählen in der vierten Zeile nicht mit; sie bleiben stehen.
+- Im Englischen sind es bei den 180 Fehlern weniger, weil ein anderer Buchstabe nur noch zählt, wenn seine Taste daneben liegt. `seperate` wird jetzt markiert, nicht geändert.
+- **Gegenprobe:** Damit die Regel nicht nur zu ihren eigenen Listen passt, entstand sie nach dem Abschluss der Regel aus dem Kopf (`zweitprobe-*.txt`). Sie lief einmal, und die Regel blieb danach unverändert.
 
 ## Verworfen
 
@@ -64,5 +67,6 @@ Substantive, die auch klein geschrieben richtig sind (`essen`, `weg`), zählen i
 
 ## Grenzen
 
+- Ein Substantiv, das klein geschrieben auch ein anderes Wort ist, bleibt klein: `zimmer` (von „zimmern“), `essen`, `stunden`. Es wird auch nicht markiert.
 - Die ersten Wörter eines Dokuments sind zu kurz, um ihre Sprache zu erkennen. Sie werden in der Sprache des Dokuments korrigiert.
 - Ein seltener Name, den keine Liste kennt, kann einem Wort so ähnlich sein, dass er geändert wird. `Ctrl + Z` stellt ihn wieder her, und er bleibt danach stehen.
