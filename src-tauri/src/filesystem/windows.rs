@@ -1,6 +1,7 @@
 //! The few Win32 calls the standard library does not offer.
 //!
-//! This is the only module of the crate that uses `unsafe` (Win32 FFI). Every
+//! Together with `crate::process` the only module of the crate that uses
+//! `unsafe` (Win32 FFI). Every
 //! call passes NUL-terminated UTF-16 buffers that live until the call returns
 //! and plain-data output buffers of the documented size.
 

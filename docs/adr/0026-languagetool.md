@@ -42,7 +42,8 @@ Abschnitt 2 erlaubt Netzverbindungen nur für Updates und optionale Zusatzpakete
    - Anzeige: Die Einstellungen nennen den Grund, die Statusleiste zeigt „LanguageTool nicht verfügbar“.
    - Neuer Versuch: Aus- und Einschalten startet neu.
 5. **Ende:** Der Server wird beendet:
-   - beim Beenden der App;
+   - beim Beenden der App, auch wenn er gerade erst startet;
+   - wenn die App abstürzt oder gewaltsam beendet wird (Phase 24): Unter Windows gehört er zu einem Job-Objekt, unter Linux beendet ihn das System zusammen mit dem Thread, der ihn gestartet hat (`PR_SET_PDEATHSIG`);
    - beim Ausschalten;
    - beim Vergessen der Installation;
    - beim Wechsel der Installation.

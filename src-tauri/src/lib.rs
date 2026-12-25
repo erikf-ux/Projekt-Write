@@ -12,6 +12,7 @@ pub mod database;
 pub mod error;
 pub mod filesystem;
 pub mod logging;
+pub mod process;
 pub mod security;
 pub mod services;
 pub mod state;
