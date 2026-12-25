@@ -284,7 +284,8 @@ mod tests {
 
     #[test]
     fn many_umlauts_stay_below_the_limit() {
-        assert_eq!(spellings("äöüßaeoeuess").len(), MAX_SPELLINGS);
+        let many = spellings("äöüßaeoeuessaeoeuessaeoeuess");
+        assert_eq!(many.len(), MAX_SPELLINGS);
     }
 
     #[test]

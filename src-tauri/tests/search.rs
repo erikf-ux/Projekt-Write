@@ -816,6 +816,8 @@ async fn first_hits_in_the_reference_library() {
         "Zürich",
         "zuerich",
         "rechtschreib",
+        "Wasserstrassenmaeuse",
+        "Schueler (Musse)",
         "xyzzy",
         "Literatur Quelle Zitat",
     ];

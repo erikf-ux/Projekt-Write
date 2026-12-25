@@ -107,7 +107,17 @@ async function pause(): Promise<void> {
   }
 }
 
-/** The text of a page: the pieces in order, a line break where PDF.js marks one. */
+/**
+ * A word divided at the end of a line: "Kran-", "kenhaus". A capital, a digit
+ * or "und" after the hyphen means a real one ("Baden-Württemberg",
+ * "Nord- und Ostsee").
+ */
+const DIVIDED = /(?<=\p{Ll})(?:[-\u2010]\n(?!(?:und|oder|bzw|bis|sowie|and|or|to)\b)|\u00ad\n)(?=\p{Ll})/gu;
+
+/**
+ * The text of a page: the pieces in order, a line break where PDF.js marks
+ * one. Divided words are joined, so the search finds them.
+ */
 export function pageText(items: readonly object[]): string {
   let text = '';
   for (const item of items) {
@@ -118,7 +128,7 @@ export function pageText(items: readonly object[]): string {
       }
     }
   }
-  return text;
+  return text.replace(DIVIDED, '');
 }
 
 /** Whether the medium was not served (as opposed to a PDF PDF.js cannot read). */

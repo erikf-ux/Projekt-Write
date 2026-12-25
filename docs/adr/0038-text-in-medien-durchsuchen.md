@@ -38,7 +38,7 @@ Rahmen:
    - `media_texts`: Stand je Medium (Text, leer oder nicht lesbar), Version des Lesers, Zeitpunkt;
    - `media_text_pages`: Text je Seite.
 
-   Weil sich Medien nie ändern, wird jedes Medium einmal je Version des Lesers gelesen. Eine neue Version liest nur die Medien der älteren Version noch einmal. Ein Medium, das sich nicht lesen ließ (verschlüsselt, beschädigt), wird nicht erneut versucht, bis die Version des Lesers steigt.
+   Weil sich Medien nie ändern, wird jedes Medium einmal je Version des Lesers gelesen. Eine neue Version liest nur die Medien der älteren Version noch einmal. Ein Medium, das sich nicht lesen ließ (verschlüsselt, beschädigt), wird nicht erneut versucht, bis die Version des Lesers steigt. Version 2 beider Leser (Phase 24): Am Zeilenende getrennte Wörter einer PDF werden verbunden (`Kran-` + `kenhaus`; nicht vor Großbuchstaben, Ziffern und Wörtern wie „und“), geschützte Trennstriche aus Word bleiben als `-`, Zeichen ohne Breite entfallen.
 
 4. **Index:** Der Text eines Mediums steht nach seiner Beschreibung im Feld `body`, in den Tabellen für Wörter und für Wortteile, wie der Text eines Dokuments. Höchstens 1.000.000 Zeichen je Medium kommen in den Index; was darüber liegt, wird abgeschnitten. „Suchindex neu aufbauen“ nimmt den Text mit, ohne die Medien neu zu lesen.
 5. **Ablauf im Hintergrund:**
