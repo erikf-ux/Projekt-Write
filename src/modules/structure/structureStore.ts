@@ -157,6 +157,32 @@ export function setDocumentSaver(save: () => Promise<boolean>): void {
   saveDocuments = save;
 }
 
+/** Subnets or tags as Rust answers them: flat rows, always in the same order. */
+function sameRows(a: readonly object[], b: readonly object[]): boolean {
+  return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+function samePlacements(a: Record<string, Placement>, b: Record<string, Placement>): boolean {
+  const ids = Object.keys(b);
+  return (
+    ids.length === Object.keys(a).length &&
+    ids.every((id) => {
+      const before = a[id];
+      const now = b[id];
+      return (
+        before !== undefined &&
+        now !== undefined &&
+        sameIds(before.subnetIds, now.subnetIds) &&
+        sameIds(before.tagIds, now.tagIds)
+      );
+    })
+  );
+}
+
 export const useStructure = create<StructureStore>((set, get) => {
   /** Runs a changing command and takes over its answer. */
   const step = async (result: Promise<CommandResult<StructureUpdate>>, notify = true) => {
@@ -218,13 +244,15 @@ export const useStructure = create<StructureStore>((set, get) => {
       for (const placements of [result.value.documents, result.value.media]) {
         addPlacements(byElement, placements, subnets, tags);
       }
-      set({
+      // What did not change stays the same object: the Mesh reads its whole
+      // network again for a new one, and drops the answer on its way.
+      set((state) => ({
         loaded: true,
-        subnets: result.value.subnets,
-        tags: result.value.tags,
-        byElement,
+        subnets: sameRows(state.subnets, subnets) ? state.subnets : subnets,
+        tags: sameRows(state.tags, tags) ? state.tags : tags,
+        byElement: samePlacements(state.byElement, byElement) ? state.byElement : byElement,
         history: result.value.history,
-      });
+      }));
     },
 
     reset: () => {

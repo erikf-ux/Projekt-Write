@@ -10,6 +10,7 @@ import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
+import type { StructureState } from '@/types/generated/StructureState';
 import type { StructureUpdate } from '@/types/generated/StructureUpdate';
 import type { SubnetSummary } from '@/types/generated/SubnetSummary';
 import { Breadcrumbs } from './Breadcrumbs';
@@ -75,25 +76,33 @@ function update(extra: Partial<StructureUpdate> = {}): StructureUpdate {
   };
 }
 
+function answered(): StructureState {
+  return {
+    subnets: SUBNETS,
+    tags: [{ id: 't1', name: 'Entwurf', createdAt: '', updatedAt: '' }],
+    // By position in SUBNETS and tags: W, R and 'Entwurf' (Phase 22).
+    documents: { ids: [DOC], subnets: [[2, 1]], tags: [[0]] },
+    media: { ids: [], subnets: [], tags: [] },
+    history: { undo: null, redo: null },
+  };
+}
+
+/** What `structure_state` answers; each answer is a copy, as from Rust. */
+let structureState = answered;
+
 const calls: { command: string; request: Record<string, unknown> }[] = [];
 const initialWorkspace = useWorkspace.getState();
 
 beforeEach(() => {
   calls.length = 0;
+  structureState = answered;
   useLocale.setState({ locale: 'de' });
   mockIPC((command, args) => {
     const request = (args as { request?: Record<string, unknown> } | undefined)?.request ?? {};
     calls.push({ command, request });
     switch (command) {
       case 'structure_state':
-        return {
-          subnets: SUBNETS,
-          tags: [{ id: 't1', name: 'Entwurf', createdAt: '', updatedAt: '' }],
-          // By position in SUBNETS and tags: W, R and 'Entwurf' (Phase 22).
-          documents: { ids: [DOC], subnets: [[2, 1]], tags: [[0]] },
-          media: { ids: [], subnets: [], tags: [] },
-          history: { undo: null, redo: null },
-        };
+        return structureState();
       case 'subnet_create':
         return update({
           step: { action: 'subnetCreate', subject: String(request['name']) },
@@ -479,5 +488,45 @@ describe('Explorer with subnets', () => {
     await waitFor(() => {
       expect(focusTextSession).toHaveBeenCalledWith('neu');
     });
+  });
+});
+
+describe('loading the structure again (REV-21)', () => {
+  const values = () => {
+    const { subnets, tags, byElement } = useStructure.getState();
+    return { subnets, tags, byElement };
+  };
+
+  it('keeps the values when nothing changed, so that the Mesh does not load twice', async () => {
+    structureState = () => structuredClone(answered());
+    await useStructure.getState().load();
+    const before = values();
+    await useStructure.getState().load();
+    const after = values();
+    expect(after.subnets).toBe(before.subnets);
+    expect(after.tags).toBe(before.tags);
+    expect(after.byElement).toBe(before.byElement);
+  });
+
+  it.each<[string, Partial<StructureState>, 'subnets' | 'tags' | 'byElement']>([
+    ['a renamed subnet', { subnets: [subnet(P, 'Werke'), ...SUBNETS.slice(1)] }, 'subnets'],
+    [
+      'a new tag',
+      { tags: [...answered().tags, { id: 't2', name: 'Neu', createdAt: '', updatedAt: '' }] },
+      'tags',
+    ],
+    ['another primary subnet', { documents: { ids: [DOC], subnets: [[1, 2]], tags: [[0]] } }, 'byElement'],
+    ['one subnet less', { documents: { ids: [DOC], subnets: [[2]], tags: [[0]] } }, 'byElement'],
+    ['a removed tag', { documents: { ids: [DOC], subnets: [[2, 1]], tags: [[]] } }, 'byElement'],
+    ['another document', { documents: { ids: ['x'], subnets: [[2, 1]], tags: [[0]] } }, 'byElement'],
+    ['a document less', { documents: { ids: [], subnets: [], tags: [] } }, 'byElement'],
+    ['a medium more', { media: { ids: ['m'], subnets: [[0]], tags: [[]] } }, 'byElement'],
+  ])('takes over %s', async (_, change, key) => {
+    await useStructure.getState().load();
+    const before = values();
+    structureState = () => ({ ...answered(), ...change });
+    await useStructure.getState().load();
+    expect(values()[key]).not.toBe(before[key]);
+    expect(values()[key]).not.toEqual(before[key]);
   });
 });
