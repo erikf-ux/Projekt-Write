@@ -49,6 +49,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - „Speichern unter“ fragt auch dann vor dem Ersetzen, wenn Project Write die Endung ergänzt. Auf eine Verknüpfung erhält es die Verknüpfung. Dateien mit sehr langen oder alten Namen lassen sich speichern.
 - Ein Tab bleibt benutzbar, wenn seine Datei aus einem anderen Tab überschrieben wird. Eine große Datei, die zweimal geöffnet wird, fragt einmal und bekommt einen Tab.
 - Eine Datei der Bibliothek öffnet über „Datei öffnen …“ als ihr Dokument, nicht als zweite Kopie.
+- Auch eine gleich große Datei mit gleicher Zeitangabe, die ein anderes Programm geschrieben hat, wird vor dem Speichern erkannt.
 - „Neu laden“ behält den Cursor. In Code holt `Strg + Z` die eigene Fassung zurück.
 - Ist eine verschwundene Datei wieder da, endet die Frage von selbst. „Weiter bearbeiten“ fragt nicht mehr alle zwei Sekunden. Alte Mac-Zeilenenden werden vor dem Speichern gemeldet.
 - Code: `Tab` übernimmt Vorschläge und springt zum Tabstopp; in Kommentaren und Zeichenketten stören keine Vorschläge mehr. Rückgängig und Wiederholen im Menü wirken auch in Code.
@@ -76,7 +77,26 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - `Strg + Z` merkt sich jede zurückgenommene Korrektur, nicht nur die letzte.
 - Die Prüfung kennt viele Namen, Orte und neue Wörter und schlägt gebräuchliche Wörter zuerst vor.
 - „Kennen Sie sie?“ gilt nicht mehr als doppeltes Wort. Nach der Briefanrede, in Listen und Tabellen wird kein fehlender Großbuchstabe mehr gemeldet.
+- Ein kurzer Titel wird in der Sprache des Textes darunter geprüft.
 - Bei Texten mit mehr als 40.000 verschiedenen Zeilen kommt die Prüfung zum Ende, statt dauerhaft weiterzulaufen.
+
+#### KI-Assistent
+
+- Bricht ein Modell ohne Text ab, bleibt die Frage stehen, und die Unterhaltung geht weiter.
+- „In das Dokument einfügen“ übernimmt in Codedateien nur den Code der Antwort.
+- Fehlendes Guthaben, ein erreichtes Ausgabenlimit, ein ungeeigneter Schlüssel und zu lange Anfragen haben eigene, verständliche Meldungen.
+- Die Modellliste ist länger, zeigt nur Modelle, die antworten können, und bei Claude und ChatGPT die neuesten zuerst.
+- Eine zu lange Frage wird nicht mehr still gekürzt; ein Hinweis nennt, wie viele Zeichen zu viel sind.
+- Nach dem Senden, nach der Antwort und nach „Abbrechen“ steht der Cursor wieder im Fragefeld.
+- Formatierte Dokumente gehen mit Überschriften, Listen, Tabellen und Codeblöcken mit.
+- Eine abgebrochene Anfrage wird auch dann nicht gesendet, wenn das System noch nach dem Schlüssel fragt.
+
+#### Sicherheit
+
+- Ein Link, der aus einem anderen Programm ins Fenster gezogen wird, ersetzt die App nicht mehr durch eine Webseite.
+- Große Pakete brauchen beim Import viel weniger Arbeitsspeicher.
+- LanguageTool endet immer mit der App, auch wenn es gerade startet oder die App abstürzt.
+- Word-, Excel- und PowerPoint-Dateien mit sehr vielen „&“ halten das Lesen der Medien nicht mehr auf.
 
 #### Oberfläche
 

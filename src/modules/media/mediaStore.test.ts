@@ -2,7 +2,7 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isDocumentFile } from '@/modules/documents/importFiles';
 import type { ImportPreview } from '@/types/generated/ImportPreview';
-import { useMedia } from './mediaStore';
+import { MAX_MEDIA_BYTES, useMedia } from './mediaStore';
 import { mediaColumns } from './mediaColumns';
 
 function preview(batchId: string, name: string, duplicate = false): ImportPreview {
@@ -88,6 +88,17 @@ describe('dropped media', () => {
       expect(commits).toEqual(['a', 'c']);
     });
     expect(useMedia.getState().importing).toBeNull();
+  });
+
+  it('goes on after a file that is too large or cannot be read', async () => {
+    const huge = new File(['x'], 'Film.mp4');
+    Object.defineProperty(huge, 'size', { value: MAX_MEDIA_BYTES + 1 });
+    const read = vi.spyOn(huge, 'arrayBuffer');
+    const gone = new File(['x'], 'Weg.png');
+    vi.spyOn(gone, 'arrayBuffer').mockRejectedValue(new DOMException('gone', 'NotFoundError'));
+    const outcome = await useMedia.getState().importFiles([huge, gone, new File(['x'], 'A.png')]);
+    expect(read).not.toHaveBeenCalled();
+    expect(outcome?.items.map((item) => item.id)).toEqual(['m-a']);
   });
 
   it('tells text documents from media by their ending', () => {

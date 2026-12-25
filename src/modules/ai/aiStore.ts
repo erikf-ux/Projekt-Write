@@ -208,7 +208,15 @@ export const useAi = create<AiStore>((set, get) => ({
       return false;
     }
     const history = get().conversation.map((turn) => ({ question: turn.question, answer: turn.answer }));
+    const started = epoch;
     const result = await call('ai_prepare', { history, question });
+    if (started !== epoch) {
+      // The conversation ended meanwhile: its preview must not open.
+      if (result.ok) {
+        void call('ai_discard', { token: result.value.token });
+      }
+      return false;
+    }
     if (!result.ok) {
       set({ error: result.error, cancelled: false });
       return false;
@@ -294,9 +302,11 @@ export const useAi = create<AiStore>((set, get) => ({
 
   newConversation: () => {
     const { running, pending } = get();
-    if (running === 'answer') {
-      // A late answer belongs to the old conversation.
+    if (running !== 'models') {
+      // A late preview or answer belongs to the old conversation.
       epoch += 1;
+    }
+    if (running === 'answer') {
       void call('ai_cancel', {});
     }
     if (pending?.purpose === 'answer') {

@@ -62,22 +62,24 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## KI-Assistent und Sicherheit
 
-| Nr.    | Stufe | Befund                                                                                                      | Stand     |
-| ------ | ----- | ----------------------------------------------------------------------------------------------------------- | --------- |
-| SEC-1  | 2     | Eine Antwort, die nur aus Überlegungen besteht, gilt als leere Antwort; jede Folgefrage wird dann abgelehnt | in Arbeit |
-| SEC-2  | 2     | Häufige Ablehnungen (etwa ein Konto ohne Guthaben) zeigen nur „HTTP 400“                                    | in Arbeit |
-| SEC-3  | 2     | Markierte Zeilen mit einfachem Umbruch gehen zusammengeklebt an die KI                                      | in Arbeit |
-| SEC-4  | 3     | Nach „Senden“ und nach jeder Antwort ist der Tastaturfokus weg                                              | in Arbeit |
-| SEC-5  | 2     | Die Modellliste von ChatGPT bietet überwiegend Modelle an, die nicht antworten können                       | in Arbeit |
-| SEC-6  | 3     | Die Modelllisten von Claude und Gemini enden nach der ersten Seite                                          | in Arbeit |
-| SEC-7  | 3     | Eine eingefügte Frage über 20.000 Zeichen wird ohne Hinweis abgeschnitten                                   | in Arbeit |
-| SEC-8  | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen (siehe ED-20)                         | behoben   |
-| SEC-9  | 2     | „Am Cursor einfügen“ schreibt die ganze Antwort samt Erklärtext in eine Code-Datei                          | in Arbeit |
-| SEC-10 | 3     | „Aktives Dokument“ geht bei formatiertem Text ohne seine Gliederung an die KI                               | in Arbeit |
-| SEC-11 | 1     | Ein auf das Fenster gezogener Weblink ersetzt die ganze App durch diese Webseite                            | in Arbeit |
-| SEC-12 | 2     | Ein kleines, präpariertes Paket füllt den Arbeitsspeicher                                                   | in Arbeit |
-| SEC-13 | 3     | Eine präparierte Office-Datei beschäftigt einen Prozessorkern über Stunden                                  | in Arbeit |
-| SEC-14 | 3     | LanguageTool läuft weiter, wenn die App beim Starten des Dienstes geschlossen wird oder abstürzt            | in Arbeit |
+| Nr.    | Stufe | Befund                                                                                                      | Stand   |
+| ------ | ----- | ----------------------------------------------------------------------------------------------------------- | ------- |
+| SEC-1  | 2     | Eine Antwort, die nur aus Überlegungen besteht, gilt als leere Antwort; jede Folgefrage wird dann abgelehnt | behoben |
+| SEC-2  | 2     | Häufige Ablehnungen (etwa ein Konto ohne Guthaben) zeigen nur „HTTP 400“                                    | behoben |
+| SEC-3  | 2     | Markierte Zeilen mit einfachem Umbruch gehen zusammengeklebt an die KI                                      | behoben |
+| SEC-4  | 3     | Nach „Senden“ und nach jeder Antwort ist der Tastaturfokus weg                                              | behoben |
+| SEC-5  | 2     | Die Modellliste von ChatGPT bietet überwiegend Modelle an, die nicht antworten können                       | behoben |
+| SEC-6  | 3     | Die Modelllisten von Claude und Gemini enden nach der ersten Seite                                          | behoben |
+| SEC-7  | 3     | Eine eingefügte Frage über 20.000 Zeichen wird ohne Hinweis abgeschnitten                                   | behoben |
+| SEC-8  | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen (siehe ED-20)                         | behoben |
+| SEC-9  | 2     | „Am Cursor einfügen“ schreibt die ganze Antwort samt Erklärtext in eine Code-Datei                          | behoben |
+| SEC-10 | 3     | „Aktives Dokument“ geht bei formatiertem Text ohne seine Gliederung an die KI                               | behoben |
+| SEC-11 | 1     | Ein auf das Fenster gezogener Weblink ersetzt die ganze App durch diese Webseite                            | behoben |
+| SEC-12 | 2     | Ein kleines, präpariertes Paket füllt den Arbeitsspeicher                                                   | behoben |
+| SEC-13 | 3     | Eine präparierte Office-Datei beschäftigt einen Prozessorkern über Stunden                                  | behoben |
+| SEC-14 | 3     | LanguageTool läuft weiter, wenn die App beim Starten des Dienstes geschlossen wird oder abstürzt            | behoben |
+| SEC-15 | 3     | „Abbrechen“ hält eine Anfrage nicht sicher auf, solange der Schlüssel gelesen wird                          | behoben |
+| SEC-16 | 3     | Nach „Neue Unterhaltung“ kann die Vorschau der alten noch aufgehen                                          | behoben |
 
 ## Sprachprüfung und Autokorrektur
 
@@ -96,34 +98,36 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | LANG-11 | 1     | Ein englischer Absatz in einem deutschen Dokument wird nach deutschen Regeln korrigiert                                  | behoben |
 | LANG-12 | 3     | Erfundene Zusammensetzungen stehen in den Vorschlägen vor gebräuchlichen Wörtern                                         | behoben |
 | LANG-13 | 3     | Bei mehr als 40.000 verschiedenen Zeilen prüft die Sprachprüfung ohne Ende weiter                                        | behoben |
+| LANG-14 | 3     | Ein kurzer Titel wird in der Standardsprache geprüft, obwohl der Text darunter eine andere hat                           | behoben |
 
 ## Code-Editor und externe Dateien
 
-| Nr.     | Stufe | Befund                                                                                                                                 | Stand   |
-| ------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| CODE-1  | 1     | Wie DOC-1                                                                                                                              | behoben |
-| CODE-2  | 1     | Die Frage nach einer Änderung von außen nimmt beim Tippen die Tastatur; die nächste Leertaste drückt „Neu laden“ und verwirft den Text | behoben |
-| CODE-3  | 1     | Wie DOC-8                                                                                                                              | behoben |
-| CODE-4  | 2     | Mit Autosave für externe Dateien lässt sich ein Tab, dessen Datei nicht schreibbar ist, nicht mehr schließen                           | behoben |
-| CODE-5  | 2     | Die Suche beginnt nicht am Cursor und überspringt den ersten Treffer                                                                   | behoben |
-| CODE-6  | 2     | `^` und `$` gelten in Code nur für Anfang und Ende der ganzen Datei                                                                    | behoben |
-| CODE-7  | 2     | „Ersetzen“ ändert dieselbe Stelle immer wieder, wenn der neue Text den alten enthält                                                   | behoben |
-| CODE-8  | 2     | Beim Tippen des Ersatztexts springt die Suche zurück; „Ersetzen“ trifft dann eine andere Stelle                                        | behoben |
-| CODE-9  | 2     | Wie DOC-9                                                                                                                              | behoben |
-| CODE-10 | 3     | „Abbrechen“ beendet „Alle schließen“ nicht                                                                                             | behoben |
-| CODE-11 | 3     | „Verwerfen“ beim Beenden lässt den Entwurf liegen                                                                                      | behoben |
-| CODE-12 | 3     | Eine große Datei, die zweimal geöffnet wird, bekommt zwei Tabs mit derselben Kennung                                                   | behoben |
-| CODE-13 | 3     | „Speichern unter“ auf eine symbolische Verknüpfung ersetzt die Verknüpfung                                                             | behoben |
-| CODE-14 | 3     | Alte Mac-Zeilenenden werden ohne den versprochenen Hinweis geändert                                                                    | behoben |
-| CODE-15 | 3     | Wie DOC-11, dazu Dateinamen, die nicht UTF-8 sind                                                                                      | behoben |
-| CODE-16 | 3     | Eine kurz verschwundene Datei gilt dauerhaft als „nicht mehr vorhanden“                                                                | behoben |
-| CODE-17 | 3     | Beim Ersetzen mit regulären Ausdrücken stehen `$1`, `\n` und `\t` wörtlich im Text                                                     | behoben |
-| CODE-18 | 3     | „Neu laden“ verliert Cursor, Bildlauf, Faltung und Rückgängig-Schritte                                                                 | behoben |
-| CODE-19 | 3     | Der Entwurf der alten Datei überlebt „Speichern unter“                                                                                 | behoben |
-| CODE-20 | 3     | „Rückgängig“ und „Wiederholen“ im Menü sind bei Code-Dateien gesperrt                                                                  | behoben |
-| CODE-21 | 4     | Die Prüfung auf Änderungen öffnet externe Dateien alle zwei Sekunden zum Schreiben                                                     | behoben |
-| CODE-22 | 4     | Nach „Speichern unter“ nennt der Code-Editor Screenreadern den alten Namen; bei schreibgeschützter Bibliothek bleibt er beschreibbar   | behoben |
-| CODE-23 | 4     | „Statistik“ tut in einem Code-Tab nichts und öffnet sich später von selbst                                                             | behoben |
+| Nr.     | Stufe | Befund                                                                                                                                    | Stand   |
+| ------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| CODE-1  | 1     | Wie DOC-1                                                                                                                                 | behoben |
+| CODE-2  | 1     | Die Frage nach einer Änderung von außen nimmt beim Tippen die Tastatur; die nächste Leertaste drückt „Neu laden“ und verwirft den Text    | behoben |
+| CODE-3  | 1     | Wie DOC-8                                                                                                                                 | behoben |
+| CODE-4  | 2     | Mit Autosave für externe Dateien lässt sich ein Tab, dessen Datei nicht schreibbar ist, nicht mehr schließen                              | behoben |
+| CODE-5  | 2     | Die Suche beginnt nicht am Cursor und überspringt den ersten Treffer                                                                      | behoben |
+| CODE-6  | 2     | `^` und `$` gelten in Code nur für Anfang und Ende der ganzen Datei                                                                       | behoben |
+| CODE-7  | 2     | „Ersetzen“ ändert dieselbe Stelle immer wieder, wenn der neue Text den alten enthält                                                      | behoben |
+| CODE-8  | 2     | Beim Tippen des Ersatztexts springt die Suche zurück; „Ersetzen“ trifft dann eine andere Stelle                                           | behoben |
+| CODE-9  | 2     | Wie DOC-9                                                                                                                                 | behoben |
+| CODE-10 | 3     | „Abbrechen“ beendet „Alle schließen“ nicht                                                                                                | behoben |
+| CODE-11 | 3     | „Verwerfen“ beim Beenden lässt den Entwurf liegen                                                                                         | behoben |
+| CODE-12 | 3     | Eine große Datei, die zweimal geöffnet wird, bekommt zwei Tabs mit derselben Kennung                                                      | behoben |
+| CODE-13 | 3     | „Speichern unter“ auf eine symbolische Verknüpfung ersetzt die Verknüpfung                                                                | behoben |
+| CODE-14 | 3     | Alte Mac-Zeilenenden werden ohne den versprochenen Hinweis geändert                                                                       | behoben |
+| CODE-15 | 3     | Wie DOC-11, dazu Dateinamen, die nicht UTF-8 sind                                                                                         | behoben |
+| CODE-16 | 3     | Eine kurz verschwundene Datei gilt dauerhaft als „nicht mehr vorhanden“                                                                   | behoben |
+| CODE-17 | 3     | Beim Ersetzen mit regulären Ausdrücken stehen `$1`, `\n` und `\t` wörtlich im Text                                                        | behoben |
+| CODE-18 | 3     | „Neu laden“ verliert Cursor, Bildlauf, Faltung und Rückgängig-Schritte                                                                    | behoben |
+| CODE-19 | 3     | Der Entwurf der alten Datei überlebt „Speichern unter“                                                                                    | behoben |
+| CODE-20 | 3     | „Rückgängig“ und „Wiederholen“ im Menü sind bei Code-Dateien gesperrt                                                                     | behoben |
+| CODE-21 | 4     | Die Prüfung auf Änderungen öffnet externe Dateien alle zwei Sekunden zum Schreiben                                                        | behoben |
+| CODE-22 | 4     | Nach „Speichern unter“ nennt der Code-Editor Screenreadern den alten Namen; bei schreibgeschützter Bibliothek bleibt er beschreibbar      | behoben |
+| CODE-23 | 4     | „Statistik“ tut in einem Code-Tab nichts und öffnet sich später von selbst                                                                | behoben |
+| CODE-24 | 1     | Ersetzt ein anderes Programm eine offene Datei durch eine gleich große mit gleicher Zeitangabe, überschreibt sie das Speichern ohne Frage | behoben |
 
 ## Schreibfläche
 
@@ -157,15 +161,15 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Aussehen
 
-| Nr.   | Schwere | Befund                                                                   | Stand   |
-| ----- | ------- | ------------------------------------------------------------------------ | ------- |
-| VIS-1 | 3       | Mengenangaben mit 1 stehen in der Mehrzahl („1 Seiten“)                  | behoben |
-| VIS-2 | 3       | PDFs ohne Vorschau zeigen im Auswahldialog ein defektes Bild             | behoben |
-| VIS-3 | 4       | Linien streichen die Beschriftungen im Mesh durch                        | behoben |
-| VIS-4 | 4       | Lange Zeilen im Versionsvergleich laufen unter der Zeilennummer weiter   | behoben |
-| VIS-5 | 4       | „Automatisch anordnen“ rutscht im Mesh allein in eine zweite Zeile       | behoben |
-| VIS-6 | 4       | Zwischen „Nicht zugeordnet“ und dem Titel fehlt das Trennzeichen im Pfad | behoben |
-| VIS-7 | 4       | „nächste Cluster-Farbe“ im Subnetz-Dialog ist unverständlich             | behoben |
+| Nr.   | Stufe | Befund                                                                   | Stand   |
+| ----- | ----- | ------------------------------------------------------------------------ | ------- |
+| VIS-1 | 3     | Mengenangaben mit 1 stehen in der Mehrzahl („1 Seiten“)                  | behoben |
+| VIS-2 | 3     | PDFs ohne Vorschau zeigen im Auswahldialog ein defektes Bild             | behoben |
+| VIS-3 | 4     | Linien streichen die Beschriftungen im Mesh durch                        | behoben |
+| VIS-4 | 4     | Lange Zeilen im Versionsvergleich laufen unter der Zeilennummer weiter   | behoben |
+| VIS-5 | 4     | „Automatisch anordnen“ rutscht im Mesh allein in eine zweite Zeile       | behoben |
+| VIS-6 | 4     | Zwischen „Nicht zugeordnet“ und dem Titel fehlt das Trennzeichen im Pfad | behoben |
+| VIS-7 | 4     | „nächste Cluster-Farbe“ im Subnetz-Dialog ist unverständlich             | behoben |
 
 ## Noch nicht geprüft
 

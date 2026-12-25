@@ -131,9 +131,39 @@ export function pastedName(file: File, fallback: string): string {
   return ending ? `${base}.${ending}` : base;
 }
 
-/** Bytes of a file for the import (Rust checks type and size). */
-async function bytesOf(file: File): Promise<Uint8Array> {
-  return new Uint8Array(await file.arrayBuffer());
+/** Same limit as Rust (`MAX_FILE_BYTES`), checked before reading: a video
+ * dropped by mistake must not fill the memory. */
+export const MAX_MEDIA_BYTES = 1024 * 1024 * 1024;
+
+/**
+ * Prepares the import of a dropped or pasted file (Rust checks type and
+ * size). `null`: it was too large or could not be read, and a notice said so.
+ */
+async function prepareImport(name: string, file: File): Promise<ImportPreview | null> {
+  const refuse = (reason: 'tooLarge' | 'unreadable') => {
+    useUi.getState().showNotice({
+      tone: 'error',
+      key: 'editor.mediaRefused',
+      params: { name, reason: translate(useLocale.getState().locale, `media.skip.${reason}`) },
+    });
+    return null;
+  };
+  if (file.size > MAX_MEDIA_BYTES) {
+    return refuse('tooLarge');
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    // Moved, deleted or locked since it was dropped.
+    return refuse('unreadable');
+  }
+  const prepared = await importMediaBytes(name, bytes);
+  if (!prepared.ok) {
+    showError(prepared.error);
+    return null;
+  }
+  return prepared.value;
 }
 
 export const useMedia = create<MediaStore>((set, get) => ({
@@ -333,11 +363,12 @@ export const useMedia = create<MediaStore>((set, get) => ({
   },
 
   setPageCount: async (id, pages) => {
-    const medium = get().media.find((entry) => entry.id === id);
-    if (medium?.pageCount === pages) {
+    if (get().media.find((entry) => entry.id === id)?.pageCount === pages) {
       return;
     }
     const result = await call('media_set_page_count', { id, pages });
+    // As it is now: it may have been renamed or archived meanwhile.
+    const medium = get().media.find((entry) => entry.id === id);
     if (result.ok && medium) {
       get().upsert({ ...medium, pageCount: pages });
     }
@@ -382,12 +413,10 @@ export const useMedia = create<MediaStore>((set, get) => ({
     const items: ImportOutcome['items'] = [];
     let asking = false;
     for (const file of files) {
-      const prepared = await importMediaBytes(file.name, await bytesOf(file));
-      if (!prepared.ok) {
-        showError(prepared.error);
+      const preview = await prepareImport(file.name, file);
+      if (!preview) {
         continue;
       }
-      const preview = prepared.value;
       if (preview.items.length === 0 || preview.items.some((item) => item.duplicate !== null)) {
         // Refused (the dialog names the reason) or a duplicate, which is
         // asked about (section 9). The files after it wait until the
@@ -424,12 +453,10 @@ export const useMedia = create<MediaStore>((set, get) => ({
     const ids: string[] = [];
     for (const file of files) {
       const name = pastedName(file, translate(locale, 'editor.pastedImage'));
-      const prepared = await importMediaBytes(name, await bytesOf(file));
-      if (!prepared.ok) {
-        showError(prepared.error);
+      const preview = await prepareImport(name, file);
+      if (!preview) {
         continue;
       }
-      const preview = prepared.value;
       if (preview.items.length === 0) {
         await call('media_import_cancel', { batchId: preview.batchId });
         const reason = preview.skipped[0]?.reason ?? 'type';
@@ -498,6 +525,10 @@ export const useMedia = create<MediaStore>((set, get) => ({
 
   cancelImport: async () => {
     const state = get().importing;
+    if (state?.phase === 'review' && state.committing) {
+      // Too late: the files are being taken over; the result closes the dialog.
+      return;
+    }
     set({ importing: null });
     if (state?.phase === 'preparing') {
       await call('media_import_cancel', { batchId: state.batchId });

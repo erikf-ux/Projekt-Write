@@ -18,7 +18,7 @@ use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -188,6 +188,9 @@ pub struct SaveRequest {
 struct Stamp {
     len: u64,
     modified: Option<SystemTime>,
+    /// The time was already past when it was read: any later write gets
+    /// another one ([`is_settled`]).
+    settled: bool,
     hash: [u8; 32],
 }
 
@@ -405,7 +408,7 @@ impl ExternalFiles {
     /// only touched (same content) counts as unchanged.
     pub fn check(&self, id: &str) -> Result<FileCheck, ExternalError> {
         let (path, stamp) = self.loaded_stamp(id)?;
-        let status = match disk_status(&path, &stamp)? {
+        let status = match disk_status(&path, &stamp, Compare::Stamp)? {
             DiskStatus::Same => FileStatus::Unchanged,
             DiskStatus::Touched(current) => {
                 self.update_stamp(id, &stamp, current);
@@ -425,7 +428,7 @@ impl ExternalFiles {
     /// the next save writes the user's text over it.
     pub fn keep_mine(&self, id: &str) -> Result<(), ExternalError> {
         let (path, stamp) = self.loaded_stamp(id)?;
-        let current = match disk_status(&path, &stamp)? {
+        let current = match disk_status(&path, &stamp, Compare::Content)? {
             DiskStatus::Same => stamp.clone(),
             DiskStatus::Touched(current) | DiskStatus::Changed(current) => current,
             DiskStatus::Missing => return Err(ExternalError::Missing),
@@ -461,7 +464,7 @@ impl ExternalFiles {
             return Ok(SaveOutcome::Unchanged);
         }
         let (data, envelope) = self.encode(format, &text, encoding, line_ending, &loaded)?;
-        match disk_status(&path, &loaded.stamp)? {
+        match disk_status(&path, &loaded.stamp, Compare::Content)? {
             DiskStatus::Missing => return Err(ExternalError::Missing),
             DiskStatus::Changed(_) if !request.overwrite => return Err(ExternalError::Changed),
             DiskStatus::Same | DiskStatus::Touched(_) | DiskStatus::Changed(_) => {}
@@ -915,12 +918,25 @@ fn access_key(_path: &Path) -> Option<AccessKey> {
     None
 }
 
+/// The coarsest modification times (FAT, as on USB sticks) count in steps of
+/// two seconds.
+const COARSEST_TIME: Duration = Duration::from_secs(3);
+
+/// Whether a file with this modification time cannot be written again
+/// without getting another one.
+fn is_settled(modified: Option<SystemTime>) -> bool {
+    modified
+        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+        .is_some_and(|age| age >= COARSEST_TIME)
+}
+
 fn read_with_stamp(path: &Path) -> Result<(Vec<u8>, Stamp), ExternalError> {
     let modified = fs::metadata(path)?.modified().ok();
     let data = atomic::read_limited(path, MAX_FILE_BYTES)?;
     let stamp = Stamp {
         len: data.len() as u64,
         modified,
+        settled: is_settled(modified),
         hash: sha256(&data),
     };
     Ok((data, stamp))
@@ -928,11 +944,24 @@ fn read_with_stamp(path: &Path) -> Result<(Vec<u8>, Stamp), ExternalError> {
 
 fn stamp_after_write(path: &Path, data: &[u8]) -> Result<Stamp, ExternalError> {
     let metadata = fs::metadata(path)?;
+    let modified = metadata.modified().ok();
     Ok(Stamp {
         len: metadata.len(),
-        modified: metadata.modified().ok(),
+        modified,
+        settled: is_settled(modified),
         hash: sha256(data),
     })
+}
+
+/// How a file is compared with what is known of it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Compare {
+    /// Size and time are enough while they cannot deceive: for the check
+    /// whenever the window gets the focus.
+    Stamp,
+    /// Always the content: before a save replaces the file. Some programs
+    /// keep the time of a file they replace (`cp -p`, `rsync`, archives).
+    Content,
 }
 
 enum DiskStatus {
@@ -944,14 +973,18 @@ enum DiskStatus {
     Missing,
 }
 
-fn disk_status(path: &Path, known: &Stamp) -> Result<DiskStatus, ExternalError> {
+fn disk_status(path: &Path, known: &Stamp, compare: Compare) -> Result<DiskStatus, ExternalError> {
     let metadata = match fs::metadata(path) {
         Ok(metadata) if metadata.is_file() => metadata,
         Ok(_) => return Ok(DiskStatus::Missing),
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(DiskStatus::Missing),
         Err(error) => return Err(error.into()),
     };
-    if metadata.len() == known.len && metadata.modified().ok() == known.modified {
+    if compare == Compare::Stamp
+        && known.settled
+        && metadata.len() == known.len
+        && metadata.modified().ok() == known.modified
+    {
         return Ok(DiskStatus::Same);
     }
     let (_, current) = match read_with_stamp(path) {
@@ -1055,6 +1088,42 @@ mod tests {
             f.files.check(&info.id).unwrap().status,
             FileStatus::Unchanged
         );
+    }
+
+    /// Same size and same time, other content: a save must not replace it.
+    #[test]
+    fn a_replaced_file_with_the_same_size_and_time_is_not_overwritten() {
+        let f = fixture();
+        let path = f.write("stand.txt", b"Stand 1\n");
+        set_old_mtime(&path);
+        let info = f.files.register(&path).unwrap();
+        f.files.read(&info.id).unwrap();
+        fs::write(&path, b"Stand 2\n").unwrap();
+        set_old_mtime(&path);
+        let mine = request("Meine Fassung\n", TextEncoding::Utf8, LineEnding::Lf);
+        assert!(matches!(
+            f.files.save(&info.id, &mine),
+            Err(ExternalError::Changed)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), b"Stand 2\n");
+    }
+
+    /// Two writes in one step of the clock of the file system.
+    #[test]
+    fn a_change_right_after_reading_is_noticed() {
+        let f = fixture();
+        let path = f.write("stand.txt", b"Stand 1\n");
+        let info = f.files.register(&path).unwrap();
+        f.files.read(&info.id).unwrap();
+        let read_at = fs::metadata(&path).unwrap().modified().unwrap();
+        fs::write(&path, b"Stand 2\n").unwrap();
+        OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(read_at)
+            .unwrap();
+        assert_eq!(f.files.check(&info.id).unwrap().status, FileStatus::Changed);
     }
 
     #[test]

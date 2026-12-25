@@ -305,7 +305,7 @@ export function Gallery({ hidden }: { hidden: boolean }) {
             </button>
           ))}
         </div>
-        <label className="text-ui flex items-center gap-1 rounded-pw border border-muted/60 bg-surface px-1">
+        <label className="text-ui flex items-center gap-1 rounded-pw border border-muted/60 bg-surface px-1 focus-within:outline-2 focus-within:outline-accent">
           <Search aria-hidden="true" className="size-3.5 text-muted" />
           <span className="sr-only">{t('media.gallery.search')}</span>
           <input
