@@ -206,21 +206,22 @@ export const useBackup = create<BackupStore>((set, get) => {
         return false;
       }
       set({ busy: true, progress: null });
-      const unsaved = await saveDocuments();
-      if (unsaved) {
-        set({ busy: false });
-        useWorkspace.getState().activate(unsaved.id);
-        useUi.getState().showNotice({
-          tone: 'error',
-          key: 'backup.restoreUnsaved',
-          params: { title: unsaved.title },
-        });
-        return false;
-      }
-      // What is typed from here on would be missing in the restored library.
+      // Held before saving: with somebody typing all the time, saving would
+      // never be done. What is typed now would be missing in the restored
+      // library anyway.
       const release = holdInput(useWorkspace.getState().tabs);
       let told = false;
       try {
+        const unsaved = await saveDocuments();
+        if (unsaved) {
+          useWorkspace.getState().activate(unsaved.id);
+          useUi.getState().showNotice({
+            tone: 'error',
+            key: 'backup.restoreUnsaved',
+            params: { title: unsaved.title },
+          });
+          return false;
+        }
         const result = await callWithProgress(
           'backup_restore',
           { fileTitle: t('backup.restoreFile'), folderTitle: t('backup.restoreFolder') },

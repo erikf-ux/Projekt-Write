@@ -10,6 +10,7 @@ import { NoticeBar } from '@/components/NoticeBar';
 import { useLocale } from '@/i18n';
 import { documentColumns } from '@/modules/documents/documentColumns';
 import { setDocumentSource, useWorkspace } from '@/modules/documents/workspaceStore';
+import { addTextSession } from '@/modules/editor/session';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useUi } from '@/modules/settings/uiStore';
 import type { BackupOverview } from '@/types/generated/BackupOverview';
@@ -69,6 +70,7 @@ function mockBackend() {
     texts: { alt: 'Stand von heute', wiederhergestellt: 'Stand von gestern' },
     order: [] as string[],
     saveFails: false,
+    onCommand: null as null | ((command: string) => void),
     missingNames: [] as string[],
     missingTarget: null as string | null,
     finishRestore: null as null | (() => void),
@@ -78,6 +80,7 @@ function mockBackend() {
   mockIPC((command, args) => {
     const request = (args as { request: Record<string, string> }).request;
     state.order.push(command);
+    state.onCommand?.(command);
     switch (command) {
       case 'documents_list':
         return documentColumns([summary]);
@@ -232,6 +235,37 @@ describe('backup', () => {
 
     expect(backend.texts.wiederhergestellt).toBe('Stand von gestern');
     expect(backend.texts.alt).toBe('Stand von heute, weitergeschrieben');
+  });
+
+  it('takes no input from before saving until the restore is over', async () => {
+    const backend = mockBackend();
+    await useWorkspace.getState().reset();
+    await useWorkspace.getState().refresh();
+    await useWorkspace.getState().openDocument(ID);
+    const states: string[] = [];
+    let editable = true;
+    addTextSession({
+      id: ID,
+      destroy: () => undefined,
+      isEditable: () => editable,
+      setEditable: (value: boolean) => {
+        editable = value;
+      },
+    } as never);
+    type('Stand von heute, eben getippt');
+    backend.onCommand = (command) => {
+      states.push(`${command} ${editable ? 'editable' : 'held'}`);
+    };
+    const restoring = useBackup.getState().restore();
+    await waitFor(() => {
+      expect(backend.finishRestore).not.toBeNull();
+    });
+    backend.cancelRestore?.();
+    await restoring;
+    // Somebody typing all the time would otherwise keep the saving busy.
+    expect(states).toContain('document_save held');
+    expect(states).toContain('backup_restore held');
+    expect(editable).toBe(true);
   });
 
   it('does not restore while a document cannot be saved, and says which one', async () => {
