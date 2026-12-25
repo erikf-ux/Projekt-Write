@@ -221,6 +221,8 @@ fn the_autocorrect_changes_no_right_word() {
         ("de-namen.txt", &["de-DE"]),
         ("de-neu.txt", &["de-DE"]),
         ("en-richtig.txt", &["en-US", "en-GB"]),
+        ("zweitprobe-en-richtig.txt", &["en-US", "en-GB"]),
+        ("zweitprobe-de-richtig.txt", &["de-DE", "de-AT", "de-CH"]),
     ] {
         for language in languages {
             let changed = each(&lines(file), |word| {
@@ -298,10 +300,12 @@ fn everyday_nouns_written_small_get_their_capital() {
 fn typing_errors_become_the_word_that_was_meant_or_stay() {
     let service = service();
     for (file, language, at_least) in [
-        ("de-fehler.txt", "de-DE", 140),
-        ("de-tippfehler.txt", "de-DE", 245),
-        ("en-fehler.txt", "en-US", 78),
-        ("en-fehler.txt", "en-GB", 80),
+        ("de-fehler.txt", "de-DE", 142),
+        ("de-tippfehler.txt", "de-DE", 250),
+        ("en-fehler.txt", "en-US", 85),
+        ("en-fehler.txt", "en-GB", 85),
+        ("zweitprobe-en-fehler.txt", "en-GB", 19),
+        ("zweitprobe-de-fehler.txt", "de-DE", 67),
     ] {
         let errors: Vec<(String, String)> = lines(file)
             .iter()

@@ -1,6 +1,6 @@
 # ADR 0043 – Autokorrektur: klein geschriebene Substantive
 
-- Status: angenommen
+- Status: angenommen; ergänzt durch ADR 0046
 - Datum: 22. Dezember 2026
 - Ändert: ADR 0025, Entscheidung 4; Abschnitt 14 des Masterprompts, Bedingungen 3 und 4 der Eindeutigkeitsregel
 

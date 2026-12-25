@@ -19,6 +19,9 @@
 //!      typed once, the letter of a neighbouring key instead of the right
 //!      one or beside it, the dots of an umlaut missing, or in a long word
 //!      a letter left out. Never at the first letter, except for a swap.
+//!      Against swapped and doubled letters a second word does not count if
+//!      nobody gets to it by accident (`Fester` for `Fesnter`).
+//!
 //!    A proper name is never put in the place of another word. Two words
 //!    written together (`zuviel`, `inder`) and words that are right in another
 //!    language the app knows (`Shirts`, `theatre`) stay as they are.
@@ -192,12 +195,12 @@ fn meant(word: &str, lexicon: &dyn Lexicon) -> Result<String, Blocked> {
             None => {}
         }
     }
-    let one_step = one_step_away(word, lexicon);
+    let mut one_step = one_step_away(word, lexicon);
     if let Some(capital) = capital {
         // A name, or a compound that is not listed: right with a capital,
         // but `fahrrat` is closer to `Fahrrad` than to a `Fahrrat`.
         let certain = match listing {
-            Some(_) => !one_step.values().any(|(_, slip)| *slip),
+            Some(_) => one_step.values().all(|(_, step)| *step < Step::Slip),
             None => one_step.is_empty() && !word.contains('-'),
         };
         return if certain {
@@ -212,13 +215,41 @@ fn meant(word: &str, lexicon: &dyn Lexicon) -> Result<String, Blocked> {
     if written_together(word, lexicon, &[]) {
         return Err(Blocked::NotUnique);
     }
+    if one_step
+        .values()
+        .any(|(_, step)| *step == Step::SameLetters)
+    {
+        one_step.retain(|_, (_, step)| *step != Step::Unlikely);
+    }
     let mut found = one_step.into_values();
     match (found.next(), found.next()) {
-        (Some((Found::Word(correction), true)), None) if !lexicon.is_foreign(word) => {
+        (Some((Found::Word(correction), step)), None)
+            if step >= Step::Slip && !lexicon.is_foreign(word) =>
+        {
             Ok(correction)
         }
         _ => Err(Blocked::NotUnique),
     }
+}
+
+/// How one gets from the word that was meant to the typed one. When there
+/// are several ways, the last of these counts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    /// Nobody does it by accident: a letter out of nowhere, or a first letter
+    /// that is not beside the right key.
+    #[default]
+    Unlikely,
+    /// It happens, but which word was meant is a guess: another letter, a
+    /// letter left out, an ending.
+    Possible,
+    /// A slip of the fingers: the key beside the right one, the dots of an
+    /// umlaut, a letter left out in a long word.
+    Slip,
+    /// The typed word has the right letters: two are swapped, one is doubled
+    /// or a double one is typed once. An unlikely step to another word does
+    /// not count against it (`Fesnter`: `Fenster`, not `Fester`).
+    SameLetters,
 }
 
 /// What the letters of a word can mean.
@@ -294,42 +325,68 @@ fn doubles(letter: char, next: Option<&char>, german: bool) -> bool {
 }
 
 /// The listed words one step away from the typed one, by their small
-/// letters, and whether the step is a slip of the fingers. Every step counts,
-/// so that a second word one step away makes the case unclear.
-fn one_step_away(word: &str, lexicon: &dyn Lexicon) -> BTreeMap<String, (Found, bool)> {
+/// letters. Every step counts, so that a second word one step away makes the
+/// case unclear.
+fn one_step_away(word: &str, lexicon: &dyn Lexicon) -> BTreeMap<String, (Found, Step)> {
     let german = is_german(lexicon);
     let typed_capital = word.starts_with(char::is_uppercase);
     let typed: Vec<char> = word.chars().flat_map(char::to_lowercase).collect();
     let long = typed.len() >= MIN_LENGTH_LEFT_OUT;
-    let mut steps: BTreeMap<String, bool> = BTreeMap::new();
-    let mut step = |letters: Vec<char>, slip: bool| {
-        *steps.entry(letters.into_iter().collect()).or_default() |= slip;
+    let mut steps: BTreeMap<String, Step> = BTreeMap::new();
+    let mut add = |letters: Vec<char>, step: Step| {
+        let known = steps.entry(letters.into_iter().collect()).or_default();
+        *known = step.max(*known);
     };
     for (at, &letter) in typed.iter().enumerate() {
         let before = at.checked_sub(1).map(|at| &typed[at]);
         let after = typed.get(at + 1);
         let mut shorter = typed.clone();
         shorter.remove(at);
-        // An `s` or `n` too many at the end is an ending the dictionary does
-        // not know (`Upgrades`), no slip.
-        let ending = after.is_none() && matches!(letter, 'e' | 'n' | 'r' | 's' | 't');
-        let beside = before.is_some()
-            && !ending
-            && [before, after]
-                .into_iter()
-                .flatten()
-                .any(|&key| neighbours(letter, key));
-        let doubled = before == Some(&letter) || before.is_some() && doubles(letter, after, german);
-        step(shorter, doubled || beside);
+        let beside = [before, after]
+            .into_iter()
+            .flatten()
+            .any(|&key| neighbours(letter, key));
+        add(
+            shorter,
+            if before == Some(&letter) || before.is_some() && doubles(letter, after, german) {
+                Step::SameLetters
+            } else if before.is_none()
+                // An `s` or `n` too many at the end is an ending the
+                // dictionary does not know (`Upgrades`), no slip.
+                || after.is_none() && matches!(letter, 'e' | 'n' | 'r' | 's' | 't')
+            {
+                Step::Possible
+            } else if beside {
+                Step::Slip
+            } else {
+                Step::Unlikely
+            },
+        );
         if after.is_some_and(|after| *after != letter) {
             let mut swapped = typed.clone();
             swapped.swap(at, at + 1);
-            step(swapped, true);
+            // `parents'` is right for several, no swapped `parent's`.
+            let quoted = after == Some(&'\'') && at + 2 == typed.len();
+            add(
+                swapped,
+                if quoted {
+                    Step::Possible
+                } else {
+                    Step::SameLetters
+                },
+            );
         }
         for &meant in lexicon.letters().iter().filter(|meant| **meant != letter) {
             let mut replaced = typed.clone();
             replaced[at] = meant;
-            step(replaced, before.is_some() && mistyped(letter, meant));
+            add(
+                replaced,
+                match (before, mistyped(letter, meant)) {
+                    (Some(_), true) => Step::Slip,
+                    (None, false) => Step::Unlikely,
+                    _ => Step::Possible,
+                },
+            );
         }
     }
     for at in 0..=typed.len() {
@@ -340,11 +397,15 @@ fn one_step_away(word: &str, lexicon: &dyn Lexicon) -> BTreeMap<String, (Found, 
             let mut longer = typed.clone();
             longer.insert(at, meant);
             let inside = before.is_some() && after.is_some();
-            step(
+            add(
                 longer,
-                before == Some(&meant)
-                    || before.is_some() && doubles(meant, after, german)
-                    || inside && long,
+                if before == Some(&meant) || before.is_some() && doubles(meant, after, german) {
+                    Step::SameLetters
+                } else if inside && long {
+                    Step::Slip
+                } else {
+                    Step::Possible
+                },
             );
         }
     }
@@ -352,8 +413,8 @@ fn one_step_away(word: &str, lexicon: &dyn Lexicon) -> BTreeMap<String, (Found, 
     steps
         .into_iter()
         .filter(|(letters, _)| *letters != typed)
-        .filter_map(|(letters, slip)| {
-            look_up(&letters, typed_capital, lexicon).map(|found| (letters, (found, slip)))
+        .filter_map(|(letters, step)| {
+            look_up(&letters, typed_capital, lexicon).map(|found| (letters, (found, step)))
         })
         .collect()
 }
@@ -614,6 +675,9 @@ mod tests {
                     "Ritter",
                     "Mütter",
                     "Fenster",
+                    "Fester",
+                    "Sonntag",
+                    "Montag",
                     "Baum",
                     "Raum",
                     "laufen",
@@ -636,6 +700,7 @@ mod tests {
                     "Geburtstag",
                     "Garage",
                     "schreiben",
+                    "schreibe",
                     "wagen",
                     "Wagen",
                     "Zucker",
@@ -694,6 +759,18 @@ mod tests {
         // The dots of an umlaut, a letter left out in a long word.
         becomes("Mutzer", "Mutter");
         becomes("Geburstag", "Geburtstag");
+    }
+
+    #[test]
+    fn a_step_nobody_makes_by_accident_does_not_count_against_swapped_or_doubled_letters() {
+        // `Fester` would need an `n` out of nowhere, `Montag` an `S` for `M`.
+        becomes("Fesnter", "Fenster");
+        becomes("fesnter", "Fenster");
+        becomes("Sontag", "Sonntag");
+        // A neighbouring key is less certain: `Mutter`, but `Ritter` too.
+        unclear("Mitter");
+        // `schreibe` with an `n` typed beside the `b` is as likely.
+        unclear("schreibne");
     }
 
     #[test]
@@ -818,11 +895,17 @@ mod tests {
 
     #[test]
     fn an_apostrophe_left_out_counts_like_a_letter() {
-        let english = words("en-GB", &["inst", "isn't", "wouldn't"]);
+        let english = words(
+            "en-GB",
+            &["inst", "isn't", "wouldn't", "parents", "parent's"],
+        );
         let check = |word| correction(text(word), &english, &never);
         // Not `inst`.
         assert_eq!(check("isnt"), Err(Blocked::NotUnique));
         assert_eq!(check("wouldnt").as_deref(), Ok("wouldn't"));
+        assert_eq!(check("would'nt").as_deref(), Ok("wouldn't"));
+        // The right form for several parents, not swapped letters.
+        assert_eq!(check("parents'"), Err(Blocked::NotUnique));
     }
 
     #[test]

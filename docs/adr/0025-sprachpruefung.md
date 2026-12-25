@@ -1,6 +1,6 @@
 # ADR 0025 – Sprachprüfung: Ablauf, eigene Wörterbücher, Autokorrektur, Sprachen
 
-- Status: angenommen
+- Status: angenommen; Entscheidung 4 geändert durch ADR 0043 und ADR 0046
 - Datum: 17. November 2026
 - Phase: 12
 
