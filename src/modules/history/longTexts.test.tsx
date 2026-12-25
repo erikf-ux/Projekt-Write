@@ -95,21 +95,25 @@ describe('versions of a book', () => {
     expect(within(table).getByText('Absatz 2900').closest('td')?.dataset.line).toBe('removed');
   });
 
-  it('opens a stretch of equal lines where it is, a very long one in steps', async () => {
-    const table = await compare(change(2900));
-    const [first, last] = within(table).getAllByRole('button');
-    fireEvent.click(last as HTMLElement);
-    expect(shown(table)).toHaveLength(8 + 197);
-    expect(shown(table).slice(-2)).toEqual(['', 'Absatz 3000']);
-    // The button is gone; the keyboard goes on in the comparison.
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Vergleich' }));
+  it(
+    'opens a stretch of equal lines where it is, a very long one in steps',
+    async () => {
+      const table = await compare(change(2900));
+      const [first, last] = within(table).getAllByRole('button');
+      fireEvent.click(last as HTMLElement);
+      expect(shown(table)).toHaveLength(8 + 197);
+      expect(shown(table).slice(-2)).toEqual(['', 'Absatz 3000']);
+      // The button is gone; the keyboard goes on in the comparison.
+      expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Vergleich' }));
 
-    first?.focus();
-    fireEvent.click(first as HTMLElement);
-    expect(shown(table).slice(0, 3)).toEqual(['Absatz 1', '', 'Absatz 2']);
-    expect(shown(table)[1000]).toBe('[4.795 gleiche Zeilen]');
-    expect(document.activeElement?.textContent).toBe('4.795 gleiche Zeilen');
-  }, MANY_ROWS_MS);
+      first?.focus();
+      fireEvent.click(first as HTMLElement);
+      expect(shown(table).slice(0, 3)).toEqual(['Absatz 1', '', 'Absatz 2']);
+      expect(shown(table)[1000]).toBe('[4.795 gleiche Zeilen]');
+      expect(document.activeElement?.textContent).toBe('4.795 gleiche Zeilen');
+    },
+    MANY_ROWS_MS,
+  );
 
   it('goes to the next and the previous change', async () => {
     const table = await compare(change(10, 1500, 2900));
@@ -135,19 +139,23 @@ describe('versions of a book', () => {
     expect(current()).toEqual([expect.stringContaining('Absatz 2900, neu geschrieben')]);
   });
 
-  it('shows the beginning of a text without a change and opens the rest in steps', async () => {
-    const table = await compare(before);
-    expect(shown(table)).toHaveLength(1001);
-    expect(shown(table).slice(0, 3)).toEqual(['Absatz 1', '', 'Absatz 2']);
-    expect(shown(table).at(-1)).toBe('[4.999 gleiche Zeilen]');
-    expect(screen.queryByTestId('history-position')).toBeNull();
-    // By text: looking for a role takes seconds in thousands of rows.
-    expect(screen.queryByText('Nächste Änderung')).toBeNull();
+  it(
+    'shows the beginning of a text without a change and opens the rest in steps',
+    async () => {
+      const table = await compare(before);
+      expect(shown(table)).toHaveLength(1001);
+      expect(shown(table).slice(0, 3)).toEqual(['Absatz 1', '', 'Absatz 2']);
+      expect(shown(table).at(-1)).toBe('[4.999 gleiche Zeilen]');
+      expect(screen.queryByTestId('history-position')).toBeNull();
+      // By text: looking for a role takes seconds in thousands of rows.
+      expect(screen.queryByText('Nächste Änderung')).toBeNull();
 
-    const buttons = table.querySelectorAll('button');
-    expect(buttons).toHaveLength(1);
-    fireEvent.click(buttons[0] as HTMLButtonElement);
-    expect(shown(table)).toHaveLength(2001);
-    expect(shown(table).at(-1)).toBe('[3.999 gleiche Zeilen]');
-  }, MANY_ROWS_MS);
+      const buttons = table.querySelectorAll('button');
+      expect(buttons).toHaveLength(1);
+      fireEvent.click(buttons[0] as HTMLButtonElement);
+      expect(shown(table)).toHaveLength(2001);
+      expect(shown(table).at(-1)).toBe('[3.999 gleiche Zeilen]');
+    },
+    MANY_ROWS_MS,
+  );
 });
