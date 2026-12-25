@@ -420,6 +420,26 @@ describe('scene', () => {
     scene.dispose();
   });
 
+  it('draws nothing while its tab is hidden, and once when it comes back', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    const current = { value: props() };
+    const { scene } = make(current);
+    vi.runAllTimers();
+    drawn.calls.clear();
+    scene.resize(0, 0, 1);
+    // Another text is written: the physics and the lists go on.
+    scene.update();
+    scene.invalidate();
+    vi.runAllTimers();
+    expect([...drawn.calls.keys()]).toEqual([]);
+    // The same size as before: what changed meanwhile has to be drawn.
+    scene.resize(800, 600, 1);
+    vi.runAllTimers();
+    expect(drawn.calls.get('clearRect')).toBeGreaterThan(0);
+    scene.dispose();
+    vi.useRealTimers();
+  });
+
   it('goes on dragging the same node when the network is read again meanwhile', () => {
     const current = { value: props() };
     const { scene } = make(current);

@@ -134,6 +134,11 @@ export class MeshScene {
   private connectTo: { sx: number; sy: number } | null = null;
   private readonly labelWidths = new Map<number, number>();
   private frame: number | null = null;
+  /**
+   * Whether the canvas has a size on the screen. A hidden tab draws
+   * nothing: with 10,000 nodes each frame would hold up the typing.
+   */
+  private shown = false;
   private lastFit = 0;
   /** The last step of a zoom or pan by the user. */
   private lastGesture = -Infinity;
@@ -575,11 +580,16 @@ export class MeshScene {
   // --- View ------------------------------------------------------------
 
   resize(width: number, height: number, dpr: number): void {
-    if (width === this.width && height === this.height && dpr === this.dpr) {
+    const wasShown = this.shown;
+    this.shown = width > 0 && height > 0;
+    if (!this.shown) {
+      // The tab is hidden: it comes back as it was left.
       return;
     }
-    if (width <= 0 || height <= 0) {
-      // The tab is hidden: it comes back as it was left.
+    if (width === this.width && height === this.height && dpr === this.dpr) {
+      if (!wasShown) {
+        this.invalidate();
+      }
       return;
     }
     const hadSize = this.width > 0 && this.height > 0;
@@ -753,7 +763,7 @@ export class MeshScene {
         this.invalidate();
       }
     }
-    if (!this.ctx || !network || this.width <= 0) {
+    if (!this.ctx || !network || !this.shown) {
       return;
     }
     const props = this.props();
