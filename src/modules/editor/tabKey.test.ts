@@ -3,7 +3,7 @@
  * code blocks), and the way out of the text with the keyboard (ADR 0044,
  * no. 11).
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeAllSessions, openSession, type EditorSession } from './session';
 
 function open(format: 'md' | 'txt', text: string, editable = true): EditorSession {
@@ -70,6 +70,23 @@ describe('Tab', () => {
     session.editor.commands.setTextSelection({ from, to: from + 2 });
     press(session, 'Tab');
     expect(session.text()).toBe('Name\tAnna\n');
+  });
+
+  it('indents a line that is selected as a whole instead of replacing it', () => {
+    for (const [format, text, expected] of [
+      ['txt', 'eins\nzwei\ndrei\n', 'eins\n\tzwei\ndrei\n'],
+      ['md', '```\neins\nzwei\ndrei\n```\n', '```\neins\n  zwei\ndrei\n```\n'],
+    ] as const) {
+      // Three clicks select the line, Shift+Down also its line break.
+      for (const end of ['zwei', 'drei']) {
+        const session = open(format, text);
+        const from = before(session, 'zwei');
+        const to = end === 'zwei' ? from + end.length : before(session, end);
+        session.editor.commands.setTextSelection({ from, to });
+        press(session, 'Tab');
+        expect(session.text()).toBe(expected);
+      }
+    }
   });
 
   it('indents every selected line of the Markdown source, and back', () => {
@@ -161,11 +178,28 @@ describe('Escape, then Tab', () => {
     }
   });
 
-  it('counts only for the key right after it', () => {
+  it.each([
+    [
+      'another key',
+      (session: EditorSession) => {
+        press(session, 'ArrowLeft');
+      },
+    ],
+    [
+      'a click into the text',
+      (session: EditorSession) => {
+        // jsdom has no layout to find the place of the click.
+        vi.spyOn(session.editor.view, 'posAtCoords').mockReturnValue(null);
+        session.editor.view.dom.dispatchEvent(
+          new MouseEvent('mousedown', { bubbles: true, cancelable: true }),
+        );
+      },
+    ],
+  ])('counts only until %s', (_what, act) => {
     const session = open('txt', 'Text\n');
     session.editor.commands.setTextSelection(1);
     press(session, 'Escape');
-    press(session, 'ArrowLeft');
+    act(session);
     expect(press(session, 'Tab')).toBe(true);
     expect(session.text()).toBe('\tText\n');
   });

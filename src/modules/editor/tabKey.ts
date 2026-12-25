@@ -2,7 +2,8 @@
  * The Tab key where an indentation is text (section 12: "Leerzeichen und
  * Tabulatoren bleiben exakt erhalten"): it writes a tab character in plain
  * text and in the Markdown source, two spaces in a code block. `Shift+Tab`
- * takes it back. With several lines selected both work on every line.
+ * takes it back. With whole or several lines selected both work on every
+ * line.
  * Elsewhere in rich text the key keeps its meaning (lists, tables, the next
  * control).
  *
@@ -52,10 +53,14 @@ function selectedLines({ doc, selection }: EditorState): TextLine[] {
 }
 
 function indent(state: EditorState, tab: string): Transaction {
-  const { tr, selection } = state;
+  const { tr } = state;
+  const { from, to, empty } = state.selection;
   const lines = selectedLines(state);
-  if (lines.length < 2) {
-    return tr.insertText(tab, selection.from, selection.to);
+  const [line] = lines;
+  // Like any typed character it replaces a part of a line, but not a whole one.
+  const end = line ? line.start + line.text.length : 0;
+  if (line && (empty || (to <= end && (from > line.start || to < end)))) {
+    return tr.insertText(tab, from, to);
   }
   // An empty line needs no indentation; it would only be space at its end.
   for (const { start } of lines.filter(({ text }) => text !== '').reverse()) {
@@ -95,6 +100,10 @@ export const TabKey = Extension.create({
               }
               // `true` keeps the event from the editor without cancelling it.
               return leave;
+            },
+            mousedown: () => {
+              released = false;
+              return false;
             },
             blur: () => {
               released = false;
