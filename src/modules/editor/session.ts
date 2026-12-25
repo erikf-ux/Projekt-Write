@@ -28,6 +28,7 @@ import { plainClipboardText, plainDocument, plainPastedLines, plainText } from '
 import { isDocumentFile } from '@/modules/documents/importFiles';
 import { mediaReference } from '@/modules/media/mediaUrl';
 import { handleRichPaste, isPictureOnly } from './paste';
+import * as find from './find/documentSearch';
 import { linkOf } from './schema/linkEditing';
 import { PDF_REFERENCE } from './schema/pdfReference';
 import { editorExtensions, type EditorSchema } from './features';
@@ -472,12 +473,7 @@ export class EditorSession implements TextSession {
 
   /** Runs a search in the current view (highlights all results). */
   search(request: SearchRequest): void {
-    const commands = this.editor.commands;
-    commands.setCaseSensitive(request.caseSensitive);
-    commands.setWholeWord(request.wholeWord);
-    commands.setUseRegex(request.regex);
-    commands.setReplaceTerm(request.replacement);
-    commands.setSearchTerm(request.term);
+    find.search(this.editor, request);
   }
 
   clearSearch(): void {
@@ -492,29 +488,24 @@ export class EditorSession implements TextSession {
   }
 
   findNext(): void {
-    this.editor.commands.goToNextResult();
+    find.findNext(this.editor);
   }
 
   /** Selects the first result and scrolls it into view (global search, Phase 9). */
   revealFirstResult(): void {
-    if (this.searchResults().count === 0) {
-      return;
-    }
-    // From result 0, "next" and back is result 0, selected and scrolled to.
-    this.editor.commands.goToNextResult();
-    this.editor.commands.goToPreviousResult();
+    find.selectFirst(this.editor);
   }
 
   findPrevious(): void {
-    this.editor.commands.goToPreviousResult();
+    find.findPrevious(this.editor);
   }
 
   replaceCurrent(): void {
-    this.editor.commands.replace();
+    find.replaceCurrent(this.editor);
   }
 
   replaceAll(): void {
-    this.editor.commands.replaceAll();
+    find.replaceAll(this.editor);
   }
 
   isEditable(): boolean {
@@ -732,6 +723,7 @@ export class EditorSession implements TextSession {
         if (transaction.docChanged || transaction.selectionSet) {
           this.scheduleStatistics();
           noteTableCursor(editor);
+          find.followSelection(editor);
         }
       },
       onBlur: () => {
@@ -780,6 +772,25 @@ export function checkBlock(block: JSONContent): Loss[] {
 
 /** The writing surfaces of the open tabs: editor sessions and code sessions. */
 const sessions = new Map<string, TextSession>();
+const sessionListeners = new Set<() => void>();
+
+function register(id: string, session: TextSession): void {
+  sessions.set(id, session);
+  for (const listener of sessionListeners) {
+    listener();
+  }
+}
+
+/**
+ * Calls `listener` when a tab gets a writing surface: when it is first
+ * shown, and again after "Neu laden", a restored version or a conversion.
+ */
+export function onSessionOpened(listener: () => void): () => void {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
 
 /** The Tiptap session of a tab; `undefined` for code files and tabs without one. */
 export function getSession(id: string): EditorSession | undefined {
@@ -800,7 +811,7 @@ export function openSession(options: SessionOptions): EditorSession {
   }
   existing?.destroy();
   const session = new EditorSession(options);
-  sessions.set(options.id, session);
+  register(options.id, session);
   return session;
 }
 
@@ -832,7 +843,7 @@ export function addTextSession(session: TextSession): void {
   if (existing && existing !== session) {
     existing.destroy();
   }
-  sessions.set(session.id, session);
+  register(session.id, session);
 }
 
 export function closeSession(id: string): void {

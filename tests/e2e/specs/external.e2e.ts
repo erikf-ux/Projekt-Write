@@ -459,6 +459,8 @@ describe('External files (Phase 5)', () => {
     await browser.keys(['Alt', 'z']);
     await wrapping().waitForExist({ reverse: true, timeoutMsg: 'Alt+Z did not stop wrapping' });
 
+    // The search starts at the cursor.
+    await browser.keys(['Control', 'Home']);
     await browser.keys(['Control', 'h']);
     const term = $('[role="tabpanel"]:not([hidden]) [data-testid="find-term"]');
     await term.waitForDisplayed({ timeoutMsg: 'Ctrl+H opened no find bar' });

@@ -74,6 +74,9 @@ describe('CodeSession', () => {
     const session = open('total = 0\nfor x in xs:\n    total += x\nprint(total)\n');
     session.search(search('total'));
     expect(session.searchResults()).toEqual({ count: 3, current: 0 });
+    // The first "next" shows the hit the search started at.
+    session.findNext();
+    expect(session.searchResults().current).toBe(0);
     session.findNext();
     expect(session.searchResults().current).toBe(1);
     expect(session.selectedText()).toBe('total');
@@ -82,7 +85,7 @@ describe('CodeSession', () => {
     expect(session.searchResults().current).toBe(2);
     session.replaceCurrent();
     expect(session.text()).toBe('total = 0\nfor x in xs:\n    total += x\nprint(summe)\n');
-    expect(session.searchResults()).toEqual({ count: 2, current: 1 });
+    expect(session.searchResults()).toEqual({ count: 2, current: 0 });
     session.replaceAll();
     expect(session.text()).toBe('summe = 0\nfor x in xs:\n    summe += x\nprint(summe)\n');
     expect(session.searchResults().count).toBe(0);

@@ -9,10 +9,10 @@
  */
 import { createSearchRegex } from '@tiptap/extension-find-and-replace';
 import { ArrowDown, ArrowUp, CaseSensitive, Regex, WholeWord, X } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { useT } from '@/i18n';
 import type { DocumentView } from '@/modules/documents/workspaceStore';
-import { getTextSession, type SearchResults } from '../session';
+import { getTextSession, onSessionOpened, type SearchResults } from '../session';
 import { useFind, type FindState } from './findStore';
 
 interface FindBarProps {
@@ -32,6 +32,8 @@ const TEXT_BUTTON =
 
 export function FindBar({ id, state, view, readOnly }: FindBarProps) {
   const t = useT();
+  // The surface may still be loading, and a reloaded text gets a new one.
+  const session = useSyncExternalStore(onSessionOpened, () => getTextSession(id));
   const field = useRef<HTMLInputElement>(null);
   const [results, setResults] = useState<SearchResults>({ count: 0, current: null });
   const { term, replacement, caseSensitive, wholeWord, regex } = state;
@@ -42,7 +44,6 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
 
   // Run the search in the editor and follow its results while the text changes.
   useEffect(() => {
-    const session = getTextSession(id);
     if (!session) {
       return;
     }
@@ -52,7 +53,7 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
     };
     update();
     return session.subscribe(update);
-  }, [id, view, term, replacement, caseSensitive, wholeWord, regex]);
+  }, [session, view, term, replacement, caseSensitive, wholeWord, regex]);
 
   // Focus the search field when the bar opens or is asked for again (Ctrl+F).
   useEffect(() => {
@@ -204,12 +205,17 @@ export function FindBar({ id, state, view, readOnly }: FindBarProps) {
             value={replacement}
             placeholder={t('find.replacement')}
             aria-label={t('find.replacement')}
+            title={regex ? t('find.groups') : undefined}
             data-testid="find-replacement"
             onChange={(event) => {
               change({ replacement: event.target.value });
             }}
             onKeyDown={(event) => {
-              onKeyDown(event, () => getTextSession(id)?.replaceCurrent());
+              onKeyDown(event, () => {
+                if (!readOnly) {
+                  getTextSession(id)?.replaceCurrent();
+                }
+              });
             }}
           />
           <button

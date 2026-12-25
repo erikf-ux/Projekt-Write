@@ -98,6 +98,9 @@ describe('find and replace', () => {
     const field = screen.getByTestId('find-term');
     // The first result after the cursor is the current one.
     expect(screen.getByTestId('find-count')).toHaveTextContent('1 von 4');
+    // Enter goes there first.
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(screen.getByTestId('find-count')).toHaveTextContent('1 von 4');
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(screen.getByTestId('find-count')).toHaveTextContent('2 von 4');
     fireEvent.keyDown(field, { key: 'Enter', shiftKey: true });
