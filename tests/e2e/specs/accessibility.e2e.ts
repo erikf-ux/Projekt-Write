@@ -566,6 +566,7 @@ describe('Accessibility (Phase 14)', () => {
   });
 
   it('draws the focus of the gallery inside its panel, not cut off at the window (REV-20)', async () => {
+    const tab = (await $('[data-testid="tabs"] [role="tab"][aria-selected="true"]').getAttribute('id')) ?? '';
     await runByKeyboard('media.gallery');
     await $('[data-testid="gallery"]').waitForDisplayed();
     const frame = () =>
@@ -586,8 +587,9 @@ describe('Accessibility (Phase 14)', () => {
     expect(shown).toBe('solid');
     // Outside it also has the whole panel painted again with every scroll.
     expect(outside).toBeLessThanOrEqual(0);
-    await runByKeyboard('tab.close');
-    await expect($('[data-testid="gallery"]')).not.toBeExisting();
+    // The text again, for the tests after this one.
+    await $(`#${tab}`).click();
+    await $('[role="tabpanel"]:not([hidden]) [data-testid="editor"]').waitForDisplayed();
   });
 
   it('opens the context menu of a tab with Shift+F10, moves in it and gives the focus back', async () => {
