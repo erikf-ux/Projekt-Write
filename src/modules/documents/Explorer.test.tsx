@@ -294,9 +294,17 @@ describe('Explorer', () => {
     key('a');
     key('r');
     expect(selectedKey()).toBe('pw-explorer-unassigned-d');
+    // Another key in between starts over.
+    key('Home');
+    key('ü');
+    expect(selectedKey()).toBe('pw-explorer-unassigned-a');
+    key('Home');
+    key('k');
+    key('k');
+    expect(selectedKey()).toBe('pw-explorer-unassigned-c');
     // A shortcut is no typing.
     key('n', { ctrlKey: true });
-    expect(selectedKey()).toBe('pw-explorer-unassigned-d');
+    expect(selectedKey()).toBe('pw-explorer-unassigned-c');
   });
 
   it('shows a requested row although the filter hides it', () => {
