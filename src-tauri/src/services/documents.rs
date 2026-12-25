@@ -34,7 +34,7 @@ use crate::services::extensions;
 use crate::services::formats::FormatEntry;
 use crate::services::history::{History, HistoryError, VersionKind, VersionSummary};
 use crate::services::pwrite;
-use crate::services::recovery::{self, Drafts};
+use crate::services::recovery::{self, Drafts, OwnDrafts};
 
 /// Largest document content accepted (64 MiB). A 50,000-word text is about
 /// 400 KB; the limit only protects memory.
@@ -222,6 +222,7 @@ pub struct DocumentRepository {
     database: Database,
     generators: Generators,
     write_lock: Arc<tokio::sync::Mutex<()>>,
+    own_drafts: OwnDrafts,
 }
 
 impl DocumentRepository {
@@ -230,12 +231,14 @@ impl DocumentRepository {
         database: Database,
         generators: Generators,
         write_lock: Arc<tokio::sync::Mutex<()>>,
+        own_drafts: OwnDrafts,
     ) -> Self {
         Self {
             root,
             database,
             generators,
             write_lock,
+            own_drafts,
         }
     }
 
@@ -726,7 +729,7 @@ impl DocumentRepository {
             .root
             .resolve(recovery::RECOVERY_DIR)
             .unwrap_or_else(|_| self.root.path().join(recovery::RECOVERY_DIR));
-        Drafts::new(dir)
+        Drafts::new(dir, self.own_drafts.clone())
     }
 
     /// Whether `text` (as the editor holds it) is what the document stores.
@@ -979,9 +982,9 @@ impl DocumentRepository {
         {
             log::warn!("file of removed document {} not deleted: {error}", meta.id);
         }
-        if let Err(error) = self.drafts().remove(&recovery::library_key(meta.id)) {
+        if let Err(error) = self.drafts().forget(&recovery::library_key(meta.id)) {
             log::warn!(
-                "recovery draft of removed document {} not deleted: {error}",
+                "recovery drafts of removed document {} not deleted: {error}",
                 meta.id
             );
         }

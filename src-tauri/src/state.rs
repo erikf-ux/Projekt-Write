@@ -14,6 +14,7 @@ use crate::services::language::languagetool::LanguageTool;
 use crate::services::links::LinkOpener;
 use crate::services::locale;
 use crate::services::opening::OpenQueue;
+use crate::services::recovery::{Drafts, OwnDrafts, RECOVERY_DIR};
 use crate::services::session::{AppDirs, LibrarySession};
 use crate::services::settings::app::AppSettingsStore;
 use crate::services::settings::transfer::SettingsTransfer;
@@ -35,6 +36,8 @@ pub struct AppState {
     pub export_folders: Arc<dyn FolderPicker>,
     /// External files open in this session.
     pub external: Arc<ExternalFiles>,
+    /// Recovery drafts of external files: they belong to no library.
+    pub external_drafts: Drafts,
     /// Files from start arguments and second starts, until the interface
     /// takes them.
     pub opening: OpenQueue,
@@ -102,6 +105,7 @@ impl AppState {
             dirs.dictionaries.clone(),
             dirs.config.join("dictionaries"),
         ))));
+        let external_drafts = Drafts::new(dirs.config.join(RECOVERY_DIR), OwnDrafts::default());
         let language_tool = Arc::new(LanguageTool::new(Arc::clone(&settings)));
         let ai = Arc::new(AiService::for_app(Arc::clone(&settings)));
         let session = LibrarySession::new(dirs, generators, settings, &outcome);
@@ -122,6 +126,7 @@ impl AppState {
             picker,
             files,
             external,
+            external_drafts,
             opening: OpenQueue::default(),
             links,
             extensions,

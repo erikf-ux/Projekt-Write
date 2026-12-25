@@ -3,14 +3,15 @@
  * changes that were never saved are offered. Restoring a library document
  * keeps its current state as a version first (Rust); an external file opens
  * with the draft as an unsaved change; a draft of a vanished file becomes a
- * library document. "Später" keeps the drafts for the next start.
+ * library document. "Später" keeps the drafts for the next start, also when
+ * the user goes on writing in the same document (Rust puts them aside).
  */
 import { useState } from 'react';
 import { create } from 'zustand';
 import { Dialog } from '@/components/Dialog';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT } from '@/i18n';
-import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { externalTabId, useWorkspace } from '@/modules/documents/workspaceStore';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { DraftEntry } from '@/types/generated/DraftEntry';
@@ -32,28 +33,82 @@ function done(key: string): void {
   useRecovery.setState((state) => ({ entries: state.entries.filter((entry) => entry.key !== key) }));
 }
 
-/** Restores one draft and shows it in a tab. */
-export async function restoreDraft(entry: DraftEntry): Promise<boolean> {
+/** What several drafts have in common: the id of the document, or its file. */
+function sourceOf(entry: DraftEntry): string {
+  return entry.key.split('.', 1)[0] ?? entry.key;
+}
+
+async function restoreDocument(entry: DraftEntry): Promise<boolean> {
+  const workspace = useWorkspace.getState();
+  const source = sourceOf(entry);
+  let restoredId = source;
+  // What was typed in its tab since the start is saved first (a version).
+  const restored = await workspace.changeDocument(source, async () => {
+    const result = await call('recovery_restore', { key: entry.key });
+    if (!result.ok) {
+      useRecovery.setState({ error: result.error });
+      return false;
+    }
+    if (result.value.kind !== 'external') {
+      workspace.addDocument(result.value.document);
+      restoredId = result.value.document.id;
+    }
+    return true;
+  });
+  return restored && workspace.openDocument(restoredId);
+}
+
+async function restoreFile(entry: DraftEntry): Promise<boolean> {
+  const workspace = useWorkspace.getState();
   const result = await call('recovery_restore', { key: entry.key });
   if (!result.ok) {
     useRecovery.setState({ error: result.error });
     return false;
   }
-  const workspace = useWorkspace.getState();
   const restored = result.value;
-  if (restored.kind === 'external') {
-    await workspace.openExternal(restored.file, restored.text);
-  } else {
+  if (restored.kind !== 'external') {
     workspace.addDocument(restored.document);
-    if (workspace.open[restored.document.id]) {
-      await workspace.reloadLibraryDocument(restored.document.id);
-      workspace.activate(restored.document.id);
-    } else {
-      await workspace.openDocument(restored.document.id);
-    }
+    return workspace.openDocument(restored.document.id);
   }
-  done(entry.key);
+  if (!(await workspace.openExternal(restored.file, restored.text))) {
+    return false;
+  }
+  // The text is not in the file yet: the draft of the crash goes only when
+  // the tab has one of its own.
+  if (await workspace.saveDraft(externalTabId(restored.file.id))) {
+    await call('recovery_drop', { key: entry.key });
+  }
   return true;
+}
+
+/** Restores one draft and shows it in a tab. */
+export async function restoreDraft(entry: DraftEntry): Promise<boolean> {
+  const restored = await (entry.external ? restoreFile(entry) : restoreDocument(entry));
+  if (restored) {
+    done(entry.key);
+  }
+  return restored;
+}
+
+/**
+ * Restores all drafts. Of several texts of a document the newest comes last,
+ * the others are versions then. A file has no versions: only its newest text
+ * goes into the tab, the others stay in the list.
+ */
+export async function restoreAllDrafts(): Promise<void> {
+  const files = new Set<string>();
+  // The list has the newest draft first.
+  const chosen = useRecovery.getState().entries.filter((entry) => {
+    if (!entry.external || entry.missing) {
+      return true;
+    }
+    const first = !files.has(sourceOf(entry));
+    files.add(sourceOf(entry));
+    return first;
+  });
+  for (const entry of chosen.reverse()) {
+    await restoreDraft(entry);
+  }
 }
 
 export async function dropDraft(entry: DraftEntry): Promise<void> {
@@ -80,12 +135,15 @@ export function RecoveryDialog() {
   const later = () => {
     useRecovery.setState({ entries: [], error: null });
   };
-  const all = async (action: (entry: DraftEntry) => Promise<unknown>) => {
+  const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
-    for (const entry of [...useRecovery.getState().entries]) {
-      await action(entry);
-    }
+    await action();
     setBusy(false);
+  };
+  const dropAll = async () => {
+    for (const entry of [...useRecovery.getState().entries]) {
+      await dropDraft(entry);
+    }
   };
   return (
     <Dialog title={t('recovery.title')} onClose={later} testId="recovery-dialog" width="w-[min(620px,94vw)]">
@@ -111,7 +169,7 @@ export function RecoveryDialog() {
               className={`${BUTTON} bg-accent font-medium text-surface`}
               data-choice="restore"
               disabled={busy}
-              onClick={() => void restoreDraft(entry)}
+              onClick={() => void run(() => restoreDraft(entry))}
             >
               {t('recovery.restore')}
             </button>
@@ -120,7 +178,7 @@ export function RecoveryDialog() {
               className={`${BUTTON} border border-muted`}
               data-choice="drop"
               disabled={busy}
-              onClick={() => void dropDraft(entry)}
+              onClick={() => void run(() => dropDraft(entry))}
             >
               {t('recovery.drop')}
             </button>
@@ -142,7 +200,7 @@ export function RecoveryDialog() {
               type="button"
               className={`${BUTTON} border border-danger text-danger`}
               disabled={busy}
-              onClick={() => void all(dropDraft)}
+              onClick={() => void run(dropAll)}
             >
               {t('recovery.dropAll')}
             </button>
@@ -151,7 +209,7 @@ export function RecoveryDialog() {
               className={`${BUTTON} bg-accent font-medium text-surface`}
               disabled={busy}
               data-choice="restoreAll"
-              onClick={() => void all(restoreDraft)}
+              onClick={() => void run(restoreAllDrafts)}
             >
               {t('recovery.restoreAll')}
             </button>

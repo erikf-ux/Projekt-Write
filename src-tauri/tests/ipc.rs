@@ -2306,6 +2306,37 @@ fn versions_are_listed_compared_named_and_restored() {
     app.shut_down();
 }
 
+/// The app dies without saving anything and is started again.
+fn after_a_crash(mut app: TestApp) -> TestApp {
+    let dir = app._dir.take();
+    let base = app.base.clone();
+    app.shut_down();
+    app_at(&base, dir)
+}
+
+fn offered_drafts(app: &TestApp) -> Vec<Value> {
+    call(app, "recovery_list", json!({}))
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+/// An external file, open in a tab with text that is not saved.
+fn external_file_with_a_draft(app: &TestApp, saved: &str, text: &str) -> (PathBuf, Value) {
+    let path = user_file(app, "Brief.txt", saved.as_bytes());
+    let id = open_external(app, &path)["id"].clone();
+    call(app, "external_read", json!({ "id": id })).unwrap();
+    let target = json!({ "kind": "external", "id": id });
+    call(
+        app,
+        "recovery_write",
+        json!({ "target": target, "text": text, "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    (path, id)
+}
+
 #[test]
 fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
     let app = app_with_library();
@@ -2333,7 +2364,11 @@ fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
         json!({ "target": target, "text": "Gespeichert\n" }),
     )
     .unwrap();
+    let draft_file = app.path(&format!("Dokumente/ProjectWrite/recovery/{id}.json"));
+    assert!(draft_file.exists());
+    let app = after_a_crash(app);
     assert_eq!(call(&app, "recovery_list", json!({})).unwrap(), json!([]));
+    assert!(!draft_file.exists());
 
     call(
         &app,
@@ -2341,8 +2376,9 @@ fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
         json!({ "target": target, "text": "Gespeichert\nUngesichert getippt\n" }),
     )
     .unwrap();
-    let draft_file = app.path(&format!("Dokumente/ProjectWrite/recovery/{id}.json"));
-    assert!(draft_file.exists());
+    // The draft of an open tab is not offered.
+    assert_eq!(call(&app, "recovery_list", json!({})).unwrap(), json!([]));
+    let app = after_a_crash(app);
     let list = call(&app, "recovery_list", json!({})).unwrap();
     assert_eq!(list[0]["key"], id.as_str());
     assert_eq!(list[0]["title"], "Absturz");
@@ -2374,7 +2410,7 @@ fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
     call(&app, "recovery_discard", json!({ "target": target })).unwrap();
     assert!(!draft_file.exists());
 
-    // External files: not offered while open, opened again with the draft.
+    // External files: opened again with the draft.
     let path = user_file(&app, "Notiz.txt", b"Gr\xF6\xDFe\r\n");
     let info = open_external(&app, &path);
     call(&app, "external_read", json!({ "id": info["id"] })).unwrap();
@@ -2386,7 +2422,7 @@ fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
     )
     .unwrap();
     assert_eq!(call(&app, "recovery_list", json!({})).unwrap(), json!([]));
-    call(&app, "external_close", json!({ "id": info["id"] })).unwrap();
+    let app = after_a_crash(app);
     let list = call(&app, "recovery_list", json!({})).unwrap();
     assert_eq!(list[0]["title"], "Notiz.txt");
     assert_eq!(list[0]["external"], true);
@@ -2445,6 +2481,194 @@ fn recovery_drafts_are_offered_and_restored_after_saving_the_current_state() {
         let error = call(&app, command, request.clone()).unwrap_err();
         assert_uniform_error(&error, field);
     }
+    app.shut_down();
+}
+
+#[test]
+fn drafts_of_files_that_open_again_with_the_session_are_offered() {
+    let app = app_with_library();
+    let (_, id) = external_file_with_a_draft(&app, "Eins\n", "Eins\nZwei\n");
+    call(
+        &app,
+        "session_save",
+        json!({
+            "tabs": [{ "target": { "kind": "external", "id": id }, "anchor": 1, "head": 1, "view": "plain" }],
+            "active": 0
+        }),
+    )
+    .unwrap();
+
+    let app = after_a_crash(app);
+    // The workbench opens the tabs first, then it asks for the drafts.
+    let session = call(&app, "session_restore", json!({})).unwrap();
+    let file = &session["tabs"][0]["target"]["file"];
+    let offered = offered_drafts(&app);
+    assert_eq!(offered.len(), 1);
+    // The tab writes a draft of its own before the user has decided.
+    let target = json!({ "kind": "external", "id": file["id"] });
+    call(
+        &app,
+        "recovery_write",
+        json!({ "target": target, "text": "Eins!\n", "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    let key = &offered[0]["key"];
+    let restored = call(&app, "recovery_restore", json!({ "key": key })).unwrap();
+    assert_eq!(restored["text"], "Eins\nZwei\n");
+    assert_eq!(restored["file"]["id"], file["id"]);
+    call(&app, "recovery_drop", json!({ "key": key })).unwrap();
+    // The draft of the open tab is still there.
+    let app = after_a_crash(app);
+    let offered = offered_drafts(&app);
+    let restored = call(
+        &app,
+        "recovery_restore",
+        json!({ "key": offered[0]["key"] }),
+    )
+    .unwrap();
+    assert_eq!(restored["text"], "Eins!\n");
+    app.shut_down();
+}
+
+#[test]
+fn a_draft_put_off_with_later_survives_further_writing() {
+    let app = app_with_library();
+    let created = call(
+        &app,
+        "document_create",
+        json!({ "title": "Roman", "format": "md" }),
+    )
+    .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let target = json!({ "kind": "library", "id": id });
+    // Two runs end with unsaved text; each time the user goes on writing.
+    let mut app = app;
+    for text in ["Kapitel 1\n", "Kapitel 2\n"] {
+        call(
+            &app,
+            "recovery_write",
+            json!({ "target": target, "text": text }),
+        )
+        .unwrap();
+        app = after_a_crash(app);
+        call(
+            &app,
+            "recovery_write",
+            json!({ "target": target, "text": "ein Wort\n" }),
+        )
+        .unwrap();
+        call(
+            &app,
+            "document_save",
+            json!({ "id": id, "text": "ein Wort\n" }),
+        )
+        .unwrap();
+        call(&app, "recovery_discard", json!({ "target": target })).unwrap();
+    }
+    let app = after_a_crash(app);
+    let offered = offered_drafts(&app);
+    assert_eq!(offered.len(), 2, "{offered:?}");
+    for (draft, text) in offered.iter().zip(["Kapitel 2\n", "Kapitel 1\n"]) {
+        assert_eq!(draft["title"], "Roman");
+        call(&app, "recovery_restore", json!({ "key": draft["key"] })).unwrap();
+        let read = call(&app, "document_read", json!({ "id": id })).unwrap();
+        assert_eq!(read["text"], text);
+    }
+    assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+    app.shut_down();
+}
+
+fn open_library(app: &TestApp, folder: &str, new: bool) {
+    let folder = app.path(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    app.picker.push(Some(folder));
+    let purpose = if new { "create" } else { "open" };
+    let choice = call(
+        app,
+        "library_choose_location",
+        json!({ "purpose": purpose, "title": "Bibliothek" }),
+    )
+    .unwrap();
+    let status = if new {
+        call(
+            app,
+            "library_create",
+            json!({ "location": choice["token"], "acceptWarning": true }),
+        )
+    } else {
+        call(
+            app,
+            "library_open",
+            json!({ "location": choice["token"], "acceptMoved": false }),
+        )
+    }
+    .unwrap();
+    assert_eq!(status["state"], "open", "{status}");
+}
+
+/// The tab of an external file stays when another library is opened.
+#[test]
+fn drafts_of_external_files_do_not_depend_on_the_library() {
+    let app = app_with_library();
+    let (_, id) = external_file_with_a_draft(&app, "Eins\n", "Eins\nZwei\n");
+    open_library(&app, "Zweite Bibliothek", true);
+    assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+    // Saved there, the text is not offered in the first library either.
+    call(
+        &app,
+        "external_save",
+        json!({ "id": id, "text": "Eins\nDrei\n", "encoding": "utf8", "lineEnding": "lf", "overwrite": false }),
+    )
+    .unwrap();
+    let target = json!({ "kind": "external", "id": id });
+    call(&app, "recovery_discard", json!({ "target": target })).unwrap();
+    open_library(&app, "Dokumente/ProjectWrite", false);
+    assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+
+    // The app dies after the switch, before the next key stroke.
+    call(
+        &app,
+        "recovery_write",
+        json!({ "target": target, "text": "Eins\nVier\n", "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    open_library(&app, "Zweite Bibliothek", false);
+    let app = after_a_crash(app);
+    assert_eq!(offered_drafts(&app).len(), 1);
+    app.shut_down();
+}
+
+#[test]
+fn drafts_of_external_files_that_older_versions_left_in_the_library_are_offered() {
+    let app = app_with_library();
+    external_file_with_a_draft(&app, "Eins\n", "Eins\nZwei\n");
+    let drafts = |folder: &str| -> Vec<PathBuf> {
+        std::fs::read_dir(app.path(folder))
+            .map(|entries| entries.map(|entry| entry.unwrap().path()).collect())
+            .unwrap_or_default()
+    };
+    let new = drafts("config/recovery").pop().unwrap();
+    let old = app
+        .path("Dokumente/ProjectWrite/recovery")
+        .join(new.file_name().unwrap());
+    std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+    std::fs::rename(&new, &old).unwrap();
+
+    let app = after_a_crash(app);
+    for _ in 0..2 {
+        let offered = offered_drafts(&app);
+        assert_eq!(offered.len(), 1, "{offered:?}");
+        assert_eq!(offered[0]["title"], "Brief.txt");
+        let restored = call(
+            &app,
+            "recovery_restore",
+            json!({ "key": offered[0]["key"] }),
+        )
+        .unwrap();
+        assert_eq!(restored["text"], "Eins\nZwei\n");
+    }
+    // It lies with the others now.
+    assert!(!old.exists() && new.exists());
     app.shut_down();
 }
 

@@ -24,7 +24,8 @@
  * Recovery drafts (stage 2, ADR 0016): at most `DRAFT_DELAY_MS` after the
  * first unsaved input of a tab its text goes to Rust (`recovery_write`),
  * also while the user keeps typing; a saved or discarded tab drops its
- * draft.
+ * draft. Drafts of an earlier run are Rust's: these commands do not touch
+ * them.
  */
 import { create } from 'zustand';
 import { ask } from '@/components/prompt/promptStore';
@@ -211,7 +212,8 @@ interface WorkspaceStore {
   newCodeFile: (dialogTitle: string) => Promise<boolean>;
   /**
    * Opens a file Rust registered (dialog, recent list, start argument). With
-   * `draftText` the tab shows that text as an unsaved change (stage 2).
+   * `draftText` the tab shows that text as an unsaved change (stage 2);
+   * false: it does not. Changes in an open tab are asked about first.
    */
   openExternal: (info: ExternalFileInfo, draftText?: string, options?: OpenOptions) => Promise<boolean>;
   openRecentFile: (recentId: string, name: string) => Promise<boolean>;
@@ -256,6 +258,13 @@ interface WorkspaceStore {
   purgeDocument: (id: string) => Promise<boolean>;
   /** "Papierkorb leeren", after a question. */
   emptyTrash: () => Promise<boolean>;
+  /** Writes the recovery draft of a tab now. False when that failed. */
+  saveDraft: (id: string) => Promise<boolean>;
+  /**
+   * Runs `change`, which gives a library document another text in Rust. What
+   * its tab holds is saved first; then the tab shows the new text.
+   */
+  changeDocument: (id: string, change: () => Promise<boolean>) => Promise<boolean>;
   /** Restores a version (stage 4) after saving the tab; the tab reloads. */
   restoreVersion: (id: string, versionId: string) => Promise<boolean>;
   /** Reads a library document again and starts its editor anew. */
@@ -274,6 +283,8 @@ const saveEpochs = new Map<string, number>();
 const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Tabs that may have a draft in Rust (written, or restored from one). */
 const drafted = new Set<string>();
+/** The commands about the draft of a tab that are still running. */
+const draftCalls = new Map<string, Promise<boolean>>();
 /** Tabs being closed; opening the document again meanwhile keeps its tab. */
 const closing = new Set<string>();
 
@@ -533,7 +544,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       const unchangedSince = now.revision === revision;
       patch(id, { savedText: text, state: unchangedSince ? 'saved' : 'pending', error: null });
       if (unchangedSince) {
-        discardDraft(id);
+        void discardDraft(id);
       } else {
         schedule(id);
       }
@@ -600,7 +611,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         mixedLineEndings: false,
       });
       if (unchangedSince) {
-        discardDraft(id);
+        void discardDraft(id);
       } else if (autosaveExternal()) {
         schedule(id);
       }
@@ -682,24 +693,45 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     }
   };
 
-  /** Writes the draft of a tab now, if it still has unsaved changes. */
-  const writeDraft = (id: string) => {
-    draftTimers.delete(id);
-    const document = get().open[id];
-    if (!document?.loaded || document.readOnly) {
-      return;
+  /**
+   * Sends a command about the draft of a tab after the earlier ones: of two
+   * calls Rust may run the second first.
+   */
+  const sendDraft = (id: string, send: () => Promise<CommandResult<null>>): Promise<boolean> => {
+    const previous = draftCalls.get(id);
+    const next = (previous ? previous.then(send) : send()).then((result) => result.ok);
+    draftCalls.set(id, next);
+    void next.then(() => {
+      if (draftCalls.get(id) === next) {
+        draftCalls.delete(id);
+      }
+    });
+    return next;
+  };
+
+  const clearDraftTimer = (id: string) => {
+    const timer = draftTimers.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      draftTimers.delete(id);
     }
-    const text = getTextSession(id)?.text();
-    if (text === undefined || !hasUnsavedChanges(document)) {
-      return;
+  };
+
+  /** Writes the draft of a tab now, if it still has unsaved changes. */
+  const writeDraft = async (id: string): Promise<boolean> => {
+    clearDraftTimer(id);
+    const document = get().open[id];
+    if (!document?.loaded || document.readOnly || !hasUnsavedChanges(document)) {
+      return true;
     }
     drafted.add(id);
     const external = document.external;
-    void call('recovery_write', {
+    const request = {
       target: draftTarget(document),
-      text,
+      text: getTextSession(id)?.text() ?? document.loadedText,
       ...(external ? { encoding: external.encoding, lineEnding: external.lineEnding } : {}),
-    });
+    };
+    return sendDraft(id, () => call('recovery_write', request));
   };
 
   /** Throttled, not debounced: continuous typing still writes every second. */
@@ -708,23 +740,21 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       draftTimers.set(
         id,
         setTimeout(() => {
-          writeDraft(id);
+          void writeDraft(id);
         }, DRAFT_DELAY_MS),
       );
     }
   };
 
   /** The tab is saved or its changes are gone: so is its draft. */
-  const discardDraft = (id: string, document: OpenDocument | undefined = get().open[id]) => {
-    const timer = draftTimers.get(id);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      draftTimers.delete(id);
-    }
+  const discardDraft = async (id: string): Promise<void> => {
+    clearDraftTimer(id);
+    const document = get().open[id];
     if (!document || !drafted.delete(id)) {
       return;
     }
-    void call('recovery_discard', { target: draftTarget(document) });
+    const target = draftTarget(document);
+    await sendDraft(id, () => call('recovery_discard', { target }));
   };
 
   const closeExternalFile = (fileId: string) => {
@@ -748,7 +778,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
   const removeTab = (id: string) => {
     clearTimer(id);
     // Closing follows saving or discarding: the draft is not needed.
-    discardDraft(id);
+    void discardDraft(id);
     sources.delete(id);
     saveEpochs.delete(id);
     closeSession(id);
@@ -1085,11 +1115,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       for (const id of tabs) {
         if (!kept.includes(id)) {
           clearTimer(id);
-          const timer = draftTimers.get(id);
-          if (timer !== undefined) {
-            clearTimeout(timer);
-            draftTimers.delete(id);
-          }
+          clearDraftTimer(id);
           drafted.delete(id);
           sources.delete(id);
           closeSession(id);
@@ -1143,18 +1169,32 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         if (activate) {
           get().activate(tab);
         }
-        if (draftText !== undefined && existing.loaded) {
-          // The draft replaces what the tab shows; the file stays as it is.
-          sources.delete(tab);
-          closeSession(tab);
-          patch(tab, {
-            loadedText: draftText,
-            state: 'pending',
-            revision: existing.revision + 1,
-            generation: existing.generation + 1,
-          });
-          drafted.add(tab);
+        if (draftText === undefined) {
+          return true;
         }
+        // The draft replaces what the tab shows; the file stays as it is.
+        if (hasUnsavedChanges(existing)) {
+          const answer = await askUnsaved(existing);
+          if (answer === 'cancel' || (answer === 'save' && !(await settle(tab, true)))) {
+            return false;
+          }
+        }
+        const now = get().open[tab];
+        if (!now?.loaded || now.readOnly) {
+          return false;
+        }
+        clearTimer(tab);
+        sources.delete(tab);
+        closeSession(tab);
+        patch(tab, {
+          loadedText: draftText,
+          state: 'pending',
+          error: null,
+          losses: [],
+          viewIssues: [],
+          revision: now.revision + 1,
+          generation: now.generation + 1,
+        });
         return true;
       }
       if (info.large) {
@@ -1199,11 +1239,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         ...(restored ? { state: 'pending' as const } : {}),
       });
       patchExternal(tab, loadedExternal(text));
-      if (restored) {
-        drafted.add(tab);
-      }
       void get().refreshRecentFiles();
-      return true;
+      return restored || draftText === undefined;
     },
 
     openRecentFile: async (recentId, name) => {
@@ -1319,7 +1356,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         }
         const text = result.value;
         clearTimer(id);
-        discardDraft(id);
+        void discardDraft(id);
         sources.delete(id);
         closeSession(id);
         const current = get().open[id] ?? document;
@@ -1673,23 +1710,35 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return true;
     },
 
-    restoreVersion: async (id, versionId) => {
-      if (get().open[id] && !(await get().flush(id))) {
+    saveDraft: (id) => writeDraft(id),
+
+    changeDocument: async (id, change) => {
+      if (!(await get().flush(id))) {
         return false;
       }
       return replacing(id, async () => {
+        const changed = await change();
+        if (changed && get().open[id]) {
+          await reload(id);
+        }
+        return changed;
+      });
+    },
+
+    restoreVersion: async (id, versionId) => {
+      const restored = await get().changeDocument(id, async () => {
         const result = await call('document_version_restore', { id: versionId });
         if (!result.ok) {
           set({ lastError: result.error });
           return false;
         }
         set((state) => ({ documents: upsert(state.documents, result.value) }));
-        if (get().open[id]) {
-          await reload(id);
-        }
-        useUi.getState().showNotice({ tone: 'info', key: 'history.restored' });
         return true;
       });
+      if (restored) {
+        useUi.getState().showNotice({ tone: 'info', key: 'history.restored' });
+      }
+      return restored;
     },
 
     reloadLibraryDocument: (id) => replacing(id, () => reload(id)),

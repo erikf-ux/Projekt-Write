@@ -3,18 +3,26 @@
 //!
 //! While a tab holds changes that are not saved, the frontend sends its
 //! text here at least once per second; Rust writes it atomically to
-//! `recovery/<key>.json` in the library. A hard crash therefore loses at
-//! most about a second of typing. Saving or discarding the tab removes the
-//! draft. After the next start the drafts that still differ from the saved
-//! state are offered for restoring.
+//! `recovery/<key>.json`: in the library for its documents, beside
+//! `settings.json` for external files, which belong to no library. A hard
+//! crash therefore loses at most about a second of typing. Saving or
+//! discarding the tab removes the draft. After the next start the drafts
+//! that still differ from the saved state are offered for restoring.
+//!
+//! A draft an earlier run left behind is the only copy of its text until the
+//! user decides ("Wiederherstellen", "Verwerfen"). The run that follows
+//! writes drafts of the same tabs: the old one then gets a number
+//! (`<key>.1.json`), and saving a tab removes only the draft of this run.
 //!
 //! Drafts of external files keep the path of the file inside the draft (it
 //! never reaches the frontend). Like the documents, drafts are not
 //! encrypted (section 20).
 
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -23,8 +31,9 @@ use uuid::Uuid;
 use crate::filesystem::atomic;
 use crate::services::documents::{DocumentFormat, MAX_DOCUMENT_BYTES};
 use crate::services::encoding::{LineEnding, TextEncoding};
+use crate::services::session::lock;
 
-/// Folder of the drafts inside the library.
+/// Folder of the drafts inside the library and beside the app settings.
 pub const RECOVERY_DIR: &str = "recovery";
 const DRAFT_FORMAT_VERSION: u32 = 1;
 /// Largest draft file read back (text plus a little JSON).
@@ -99,12 +108,26 @@ pub fn external_key(path: &Path) -> String {
     format!("ext-{hex}")
 }
 
+/// The key without the number of a draft that was put aside.
+fn tab_key(key: &str) -> &str {
+    match key.split_once('.') {
+        Some((tab, number)) if number.parse::<u32>().is_ok_and(|n| n.to_string() == number) => tab,
+        _ => key,
+    }
+}
+
 /// Whether `key` is a key this module writes (no path parts).
 pub fn valid_key(key: &str) -> bool {
+    let key = tab_key(key);
     if let Some(hex) = key.strip_prefix("ext-") {
         return hex.len() == 32 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     }
     Uuid::try_parse(key).is_ok_and(|id| id.hyphenated().to_string() == key)
+}
+
+/// Whether a valid key belongs to an external file.
+pub fn is_external_key(key: &str) -> bool {
+    key.starts_with("ext-")
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -119,16 +142,22 @@ pub enum RecoveryError {
     Io(#[from] io::Error),
 }
 
-/// The drafts of one library.
+/// The keys this run has written drafts under, with the name an older draft
+/// got that lay there. Shared by all [`Drafts`] of one folder.
+#[derive(Debug, Clone, Default)]
+pub struct OwnDrafts(Arc<Mutex<HashMap<String, Option<String>>>>);
+
+/// The drafts in one folder.
 #[derive(Debug, Clone)]
 pub struct Drafts {
     dir: PathBuf,
+    own: OwnDrafts,
 }
 
 impl Drafts {
-    /// `dir` is the library's `recovery/` folder (created when needed).
-    pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+    /// `dir` is a `recovery/` folder (created when needed).
+    pub fn new(dir: PathBuf, own: OwnDrafts) -> Self {
+        Self { dir, own }
     }
 
     fn path(&self, key: &str) -> Result<PathBuf, RecoveryError> {
@@ -138,20 +167,74 @@ impl Drafts {
         Ok(self.dir.join(format!("{key}.json")))
     }
 
-    /// Writes a draft atomically, replacing the previous one.
-    pub fn write(&self, draft: &Draft) -> Result<(), RecoveryError> {
+    fn store(&self, key: &str, draft: &Draft) -> Result<(), RecoveryError> {
         if draft.text.len() as u64 > MAX_DOCUMENT_BYTES {
             return Err(RecoveryError::TooLarge);
         }
         fs::create_dir_all(&self.dir)?;
         let data =
             serde_json::to_vec(draft).map_err(|error| RecoveryError::Invalid(error.to_string()))?;
-        atomic::write_atomic(&self.path(&draft.key())?, &data)?;
+        atomic::write_atomic(&self.path(key)?, &data)?;
         Ok(())
     }
 
+    /// Writes the draft of a tab atomically, replacing the previous one of
+    /// this run. One of an earlier run is put aside.
+    pub fn write(&self, draft: &Draft) -> Result<(), RecoveryError> {
+        let key = draft.key();
+        let mut own = lock(&self.own.0);
+        if !own.contains_key(&key) {
+            let aside = if self.path(&key)?.try_exists()? {
+                let aside = self.free_number(&key)?;
+                fs::rename(self.path(&key)?, self.path(&aside)?)?;
+                Some(aside)
+            } else {
+                None
+            };
+            own.insert(key.clone(), aside);
+        }
+        self.store(&key, draft)
+    }
+
+    /// The tab was saved or its changes discarded: the draft this run wrote
+    /// for it goes. One of an earlier run stays until the user decides.
+    pub fn discard(&self, key: &str) -> Result<(), RecoveryError> {
+        // The key stays: a list may still name the older draft by it.
+        if lock(&self.own.0).contains_key(key) {
+            remove_file(&self.path(key)?)?;
+        }
+        Ok(())
+    }
+
+    /// The first name `<key>.<number>` nothing has.
+    fn free_number(&self, key: &str) -> Result<String, RecoveryError> {
+        let mut number = 1_u32;
+        loop {
+            let name = format!("{key}.{number}");
+            if !self.path(&name)?.try_exists()? {
+                return Ok(name);
+            }
+            number += 1;
+        }
+    }
+
+    /// Where a draft listed as `key` lies now: a tab may have needed its name
+    /// since.
+    fn current_name(&self, key: &str) -> Result<String, RecoveryError> {
+        match lock(&self.own.0).get(key) {
+            Some(Some(aside)) => Ok(aside.clone()),
+            Some(None) => Err(RecoveryError::NotFound),
+            None => Ok(key.to_owned()),
+        }
+    }
+
+    /// Reads a draft from the list of [`Drafts::left_behind`].
     pub fn read(&self, key: &str) -> Result<Draft, RecoveryError> {
-        let path = self.path(key)?;
+        self.load(&self.current_name(key)?)
+    }
+
+    fn load(&self, name: &str) -> Result<Draft, RecoveryError> {
+        let path = self.path(name)?;
         let data = match atomic::read_limited(&path, MAX_DRAFT_BYTES) {
             Ok(data) => data,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -161,46 +244,93 @@ impl Drafts {
         };
         let draft: Draft = serde_json::from_slice(&data)
             .map_err(|error| RecoveryError::Invalid(error.to_string()))?;
-        if draft.key() != key {
+        if draft.key() != tab_key(name) {
             return Err(RecoveryError::Invalid("key does not match".to_owned()));
         }
         Ok(draft)
     }
 
-    /// Removes a draft; a missing one is fine.
+    /// Removes a draft from the list of [`Drafts::left_behind`]; a missing
+    /// one is fine.
     pub fn remove(&self, key: &str) -> Result<(), RecoveryError> {
-        match fs::remove_file(self.path(key)?) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.into()),
+        match self.current_name(key) {
+            Ok(name) => remove_file(&self.path(&name)?),
+            Err(RecoveryError::NotFound) => Ok(()),
+            Err(error) => Err(error),
         }
     }
 
-    /// All readable drafts with their keys, oldest change first. Files that
-    /// are not drafts stay where they are; unreadable drafts are logged.
-    pub fn all(&self) -> Vec<Draft> {
+    /// Removes every draft of a document, whoever wrote it (it is gone for
+    /// good).
+    pub fn forget(&self, key: &str) -> Result<(), RecoveryError> {
+        self.discard(key)?;
+        for name in self.names().iter().filter(|name| tab_key(name) == key) {
+            remove_file(&self.path(name)?)?;
+        }
+        Ok(())
+    }
+
+    /// Takes in a draft that was left behind in another folder.
+    pub fn take_in(&self, draft: &Draft) -> Result<(), RecoveryError> {
+        if self.left_behind().iter().any(|(_, known)| known == draft) {
+            return Ok(());
+        }
+        let key = draft.key();
+        let own = lock(&self.own.0);
+        let name = if own.contains_key(&key) || self.path(&key)?.try_exists()? {
+            self.free_number(&key)?
+        } else {
+            key
+        };
+        self.store(&name, draft)
+    }
+
+    /// The names of all draft files. Files that are not drafts are left out.
+    fn names(&self) -> Vec<String> {
         let Ok(entries) = fs::read_dir(&self.dir) else {
             return Vec::new();
         };
-        let mut drafts: Vec<Draft> = entries
+        entries
             .filter_map(Result::ok)
             .filter_map(|entry| {
-                let name = entry.file_name().to_str()?.to_owned();
-                let key = name.strip_suffix(".json")?;
-                if !valid_key(key) {
-                    return None;
-                }
-                match self.read(key) {
-                    Ok(draft) => Some(draft),
-                    Err(error) => {
-                        log::warn!("recovery draft {key} not readable: {error}");
-                        None
-                    }
+                let name = entry
+                    .file_name()
+                    .to_str()?
+                    .strip_suffix(".json")?
+                    .to_owned();
+                valid_key(&name).then_some(name)
+            })
+            .collect()
+    }
+
+    /// The readable drafts earlier runs left behind with their keys, newest
+    /// change first. Unreadable ones are logged and stay.
+    pub fn left_behind(&self) -> Vec<(String, Draft)> {
+        let mut names = self.names();
+        {
+            let own = lock(&self.own.0);
+            names.retain(|name| !own.contains_key(name));
+        }
+        let mut drafts: Vec<(String, Draft)> = names
+            .into_iter()
+            .filter_map(|name| match self.load(&name) {
+                Ok(draft) => Some((name, draft)),
+                Err(error) => {
+                    log::warn!("recovery draft {name} not readable: {error}");
+                    None
                 }
             })
             .collect();
-        drafts.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
+        drafts.sort_by(|(_, a), (_, b)| b.updated_at.cmp(&a.updated_at));
         drafts
+    }
+}
+
+fn remove_file(path: &Path) -> Result<(), RecoveryError> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -208,62 +338,145 @@ impl Drafts {
 mod tests {
     use super::*;
 
-    fn drafts() -> (tempfile::TempDir, Drafts) {
+    fn dir() -> tempfile::TempDir {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
         fs::create_dir_all(&root).unwrap();
-        let dir = tempfile::Builder::new()
+        tempfile::Builder::new()
             .prefix("pw-recovery-")
             .tempdir_in(root)
-            .unwrap();
-        let drafts = Drafts::new(dir.path().join(RECOVERY_DIR));
-        (dir, drafts)
+            .unwrap()
     }
 
-    #[test]
-    fn drafts_are_written_read_listed_and_removed() {
-        let (_dir, drafts) = drafts();
-        assert!(drafts.all().is_empty());
-        let id = Uuid::new_v4();
-        let library = Draft::new(
+    /// The drafts as a new run of the app sees them.
+    fn next_run(dir: &tempfile::TempDir) -> Drafts {
+        Drafts::new(dir.path().join(RECOVERY_DIR), OwnDrafts::default())
+    }
+
+    fn library_draft(id: Uuid, minute: u32, text: &str) -> Draft {
+        Draft::new(
             DraftOwner::Library {
                 document_id: library_key(id),
             },
             DocumentFormat::Md,
-            "2026-11-05T10:00:01.000Z".to_owned(),
-            "Ungespeichert\n".to_owned(),
-        );
-        let mut external = Draft::new(
+            format!("2026-11-05T10:{minute:02}:00.000Z"),
+            text.to_owned(),
+        )
+    }
+
+    fn external_draft(minute: u32, text: &str) -> Draft {
+        let mut draft = Draft::new(
             DraftOwner::External {
                 path: "/home/a/Brief.txt".to_owned(),
             },
             DocumentFormat::Txt,
-            "2026-11-05T10:00:00.000Z".to_owned(),
-            "Größe\n".to_owned(),
+            format!("2026-11-05T10:{minute:02}:00.000Z"),
+            text.to_owned(),
         );
-        external.encoding = Some(TextEncoding::Windows1252);
-        drafts.write(&library).unwrap();
-        drafts.write(&external).unwrap();
-        assert_eq!(drafts.read(&library.key()).unwrap(), library);
-        assert_eq!(drafts.all(), [external.clone(), library.clone()]);
-        assert!(external.key().starts_with("ext-"));
-        drafts.remove(&library.key()).unwrap();
-        drafts.remove(&library.key()).unwrap();
-        assert_eq!(drafts.all(), [external]);
+        draft.encoding = Some(TextEncoding::Windows1252);
+        draft
+    }
+
+    fn texts(drafts: &Drafts) -> Vec<String> {
+        drafts
+            .left_behind()
+            .into_iter()
+            .map(|(_, draft)| draft.text)
+            .collect()
+    }
+
+    #[test]
+    fn drafts_are_written_and_listed_read_and_removed_in_the_next_run() {
+        let dir = dir();
+        let first = next_run(&dir);
+        assert!(first.left_behind().is_empty());
+        let library = library_draft(Uuid::new_v4(), 1, "Ungespeichert\n");
+        let external = external_draft(2, "Größe\n");
+        first.write(&library).unwrap();
+        first.write(&external).unwrap();
+        // The drafts of the open tabs are not left behind.
+        assert!(first.left_behind().is_empty());
+
+        let second = next_run(&dir);
+        assert_eq!(
+            second.left_behind(),
+            [
+                (external.key(), external.clone()),
+                (library.key(), library.clone())
+            ]
+        );
+        assert!(is_external_key(&external.key()) && !is_external_key(&library.key()));
+        assert_eq!(second.read(&library.key()).unwrap(), library);
+        second.remove(&library.key()).unwrap();
+        second.remove(&library.key()).unwrap();
+        assert_eq!(texts(&second), ["Größe\n"]);
+    }
+
+    #[test]
+    fn a_run_replaces_and_discards_only_its_own_drafts() {
+        let dir = dir();
+        let id = Uuid::new_v4();
+        let key = library_key(id);
+        for (minute, text) in [(1, "erster Absturz"), (2, "zweiter Absturz")] {
+            let run = next_run(&dir);
+            run.write(&library_draft(id, minute, "Anfang")).unwrap();
+            run.write(&library_draft(id, minute, text)).unwrap();
+        }
+
+        let run = next_run(&dir);
+        let listed: Vec<String> = run.left_behind().into_iter().map(|(key, _)| key).collect();
+        // Nothing of this run yet: saving leaves the others alone.
+        run.discard(&key).unwrap();
+        assert_eq!(texts(&run), ["zweiter Absturz", "erster Absturz"]);
+        // Writing takes the name of the newest one, which is still found.
+        run.write(&library_draft(id, 3, "neu getippt")).unwrap();
+        assert_eq!(texts(&run), ["zweiter Absturz", "erster Absturz"]);
+        assert_eq!(run.read(&listed[0]).unwrap().text, "zweiter Absturz");
+        run.discard(&key).unwrap();
+        assert_eq!(texts(&run), ["zweiter Absturz", "erster Absturz"]);
+        assert_eq!(run.read(&listed[0]).unwrap().text, "zweiter Absturz");
+
+        run.write(&library_draft(id, 4, "noch neuer")).unwrap();
+        run.remove(&listed[1]).unwrap();
+        assert_eq!(texts(&run), ["zweiter Absturz"]);
+        assert_eq!(texts(&next_run(&dir)), ["noch neuer", "zweiter Absturz"]);
+        // The document is gone for good, so are all its drafts.
+        run.forget(&key).unwrap();
+        assert!(next_run(&dir).left_behind().is_empty());
+    }
+
+    #[test]
+    fn drafts_of_another_folder_are_taken_in_beside_the_own_ones() {
+        let dir = dir();
+        let run = next_run(&dir);
+        run.write(&external_draft(5, "offener Tab")).unwrap();
+        let older = external_draft(1, "aus der Bibliothek");
+        run.take_in(&older).unwrap();
+        run.take_in(&older).unwrap();
+        assert_eq!(texts(&run), ["aus der Bibliothek"]);
+        run.discard(&older.key()).unwrap();
+        assert_eq!(texts(&next_run(&dir)), ["aus der Bibliothek"]);
     }
 
     #[test]
     fn keys_cannot_name_other_files() {
-        let (_dir, drafts) = drafts();
+        let drafts = next_run(&dir());
+        let id = "1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c";
         for key in [
             "../library",
             "ext-zz",
             "ext-",
             "a/b",
             "1F8A9A4E-6C39-4D6B-9B7E-6C0F5D2A1B3C",
+            &format!("{id}.x"),
+            &format!("{id}.+1"),
+            &format!("{id}.01"),
+            &format!("{id}.1.1"),
+            &format!("{id}./../library"),
         ] {
             assert!(!valid_key(key), "{key}");
             assert!(matches!(drafts.read(key), Err(RecoveryError::NotFound)));
         }
         assert!(valid_key(&external_key(Path::new("/x"))));
+        assert!(valid_key(&format!("{id}.1")) && valid_key(&format!("{id}.12")));
     }
 }

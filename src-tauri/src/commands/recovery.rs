@@ -18,7 +18,7 @@ use crate::services::encoding::{self, LineEnding, TextEncoding};
 use crate::services::external::{ExternalFileInfo, ExternalFiles, kind_of_path};
 use crate::services::pwrite;
 use crate::services::recovery::{
-    Draft, DraftOwner, RecoveryError, external_key, library_key, valid_key,
+    Draft, DraftOwner, Drafts, RecoveryError, external_key, is_external_key, library_key, valid_key,
 };
 use crate::state::AppState;
 
@@ -117,6 +117,8 @@ impl Validate for DraftRequest {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DraftEntry {
+    /// Drafts of the same tab share the part before the dot; for a library
+    /// document it is the id.
     pub key: String,
     /// `library` or `external`.
     pub external: bool,
@@ -196,7 +198,7 @@ pub async fn recovery_write(
                         text,
                     );
                     draft.base_sha256 = Some(meta.content_sha256);
-                    write_blocking(documents, draft).await
+                    write_blocking(documents.drafts(), draft).await
                 })
                 .await
         }
@@ -214,16 +216,12 @@ pub async fn recovery_write(
             );
             draft.encoding = request.encoding;
             draft.line_ending = request.line_ending;
-            state
-                .session
-                .with_documents(|documents| async move { write_blocking(documents, draft).await })
-                .await
+            write_blocking(state.external_drafts.clone(), draft).await
         }
     }
 }
 
-async fn write_blocking(documents: DocumentRepository, draft: Draft) -> Result<(), CommandError> {
-    let drafts = documents.drafts();
+async fn write_blocking(drafts: Drafts, draft: Draft) -> Result<(), CommandError> {
     tauri::async_runtime::spawn_blocking(move || drafts.write(&draft))
         .await
         .map_err(|_| CommandError::new(ErrorCode::Internal))?
@@ -236,55 +234,72 @@ pub async fn recovery_discard(
     state: State<'_, AppState>,
     request: Input<DiscardDraftRequest>,
 ) -> Result<(), CommandError> {
-    let key = match request.into_inner().target {
-        DraftTarget::Library { id } => library_key(parse_id(&id)?),
-        DraftTarget::External { id } => external_key(&external_path(&state.external, &id)?),
-    };
-    state
-        .session
-        .with_documents(|documents| async move {
-            documents.drafts().remove(&key).map_err(recovery_error)
-        })
-        .await
+    match request.into_inner().target {
+        DraftTarget::Library { id } => {
+            let key = library_key(parse_id(&id)?);
+            state
+                .session
+                .with_documents(|documents| async move {
+                    documents.drafts().discard(&key).map_err(recovery_error)
+                })
+                .await
+        }
+        DraftTarget::External { id } => {
+            let key = external_key(&external_path(&state.external, &id)?);
+            state.external_drafts.discard(&key).map_err(recovery_error)
+        }
+    }
 }
 
-/// The drafts that differ from the saved state (after a start). Drafts that
-/// match it, of documents that are gone, or of files open in a tab are not
-/// offered; the first two are removed.
+/// Until Phase 24 the drafts of external files lay in the library that was
+/// open: those left behind there move to the others.
+fn take_over_external(library: &Drafts, app: &Drafts) {
+    for (key, draft) in library.left_behind() {
+        if matches!(draft.owner, DraftOwner::External { .. })
+            && let Err(error) = app.take_in(&draft).and_then(|()| library.remove(&key))
+        {
+            log::warn!("recovery draft {key} not moved: {error}");
+        }
+    }
+}
+
+/// The drafts of earlier runs that differ from the saved state (after a
+/// start), newest first. Drafts that match it or of documents that are gone
+/// are removed. The drafts of this run belong to its open tabs.
 #[tauri::command]
 pub async fn recovery_list(
     state: State<'_, AppState>,
     request: Input<EmptyRequest>,
 ) -> Result<Vec<DraftEntry>, CommandError> {
     let _ = request.into_inner();
-    let external = state.external.clone();
+    let app = state.external_drafts.clone();
     state
         .session
         .with_documents(|documents| async move {
-            let drafts = documents.drafts();
+            let library = documents.drafts();
+            take_over_external(&library, &app);
             let mut entries = Vec::new();
-            for draft in drafts.all() {
-                let key = draft.key();
-                let entry = match &draft.owner {
-                    DraftOwner::Library { document_id } => {
-                        library_entry(&documents, &draft, document_id).await
-                    }
-                    DraftOwner::External { path } => {
-                        if external.is_open(Path::new(path)) {
-                            continue;
+            for drafts in [&library, &app] {
+                for (key, draft) in drafts.left_behind() {
+                    let entry = match &draft.owner {
+                        DraftOwner::Library { document_id } => {
+                            library_entry(&documents, &key, &draft, document_id).await
                         }
-                        external_entry(&draft, Path::new(path))
-                    }
-                };
-                match entry {
-                    Some(entry) => entries.push(entry),
-                    None => {
-                        if let Err(error) = drafts.remove(&key) {
-                            log::warn!("recovery draft {key} not removed: {error}");
+                        DraftOwner::External { path } => {
+                            external_entry(&key, &draft, Path::new(path))
+                        }
+                    };
+                    match entry {
+                        Some(entry) => entries.push(entry),
+                        None => {
+                            if let Err(error) = drafts.remove(&key) {
+                                log::warn!("recovery draft {key} not removed: {error}");
+                            }
                         }
                     }
                 }
             }
+            entries.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
             Ok(entries)
         })
         .await
@@ -292,6 +307,7 @@ pub async fn recovery_list(
 
 async fn library_entry(
     documents: &DocumentRepository,
+    key: &str,
     draft: &Draft,
     document_id: &str,
 ) -> Option<DraftEntry> {
@@ -306,7 +322,7 @@ async fn library_entry(
         return None;
     }
     Some(DraftEntry {
-        key: draft.key(),
+        key: key.to_owned(),
         external: false,
         title: meta.title,
         format: meta.format,
@@ -315,7 +331,7 @@ async fn library_entry(
     })
 }
 
-fn external_entry(draft: &Draft, path: &Path) -> Option<DraftEntry> {
+fn external_entry(key: &str, draft: &Draft, path: &Path) -> Option<DraftEntry> {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -325,7 +341,7 @@ fn external_entry(draft: &Draft, path: &Path) -> Option<DraftEntry> {
         return None;
     }
     Some(DraftEntry {
-        key: draft.key(),
+        key: key.to_owned(),
         external: true,
         title: name,
         format: draft.format,
@@ -349,8 +365,9 @@ fn external_matches(draft: &Draft, path: &Path) -> bool {
 }
 
 /// Restores a draft (stage 2): a library document saves it after keeping
-/// the current state as a version; an external file opens with it as an
-/// unsaved change; a vanished external file becomes a library document.
+/// the current state as a version; a vanished external file becomes a
+/// library document; both end the draft. An external file opens with it as an
+/// unsaved change: the draft stays until the tab has written its own.
 #[tauri::command]
 pub async fn recovery_restore(
     state: State<'_, AppState>,
@@ -358,11 +375,16 @@ pub async fn recovery_restore(
 ) -> Result<RestoredDraft, CommandError> {
     let key = request.into_inner().key;
     let external = state.external.clone();
+    let app = state.external_drafts.clone();
     let language = pwrite::language_tag(state.ui.locale());
     state
         .session
         .with_documents(|documents| async move {
-            let drafts = documents.drafts();
+            let drafts = if is_external_key(&key) {
+                app
+            } else {
+                documents.drafts()
+            };
             let draft = drafts.read(&key).map_err(recovery_error)?;
             match &draft.owner {
                 DraftOwner::Library { document_id } => {
@@ -380,7 +402,6 @@ pub async fn recovery_restore(
                     let path = PathBuf::from(path);
                     if path.is_file() {
                         let file = external.register(&path).map_err(external_error)?;
-                        // The draft stays until the tab is saved or discarded.
                         return Ok(RestoredDraft::External {
                             file,
                             text: draft.text.clone(),
@@ -419,6 +440,9 @@ pub async fn recovery_drop(
     request: Input<DraftRequest>,
 ) -> Result<(), CommandError> {
     let key = request.into_inner().key;
+    if is_external_key(&key) {
+        return state.external_drafts.remove(&key).map_err(recovery_error);
+    }
     state
         .session
         .with_documents(|documents| async move {

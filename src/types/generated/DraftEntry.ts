@@ -4,7 +4,12 @@ import type { DocumentFormat } from "./DocumentFormat";
 /**
  * A draft offered after a start.
  */
-export type DraftEntry = { key: string, 
+export type DraftEntry = { 
+/**
+ * Drafts of the same tab share the part before the dot; for a library
+ * document it is the id.
+ */
+key: string, 
 /**
  * `library` or `external`.
  */
