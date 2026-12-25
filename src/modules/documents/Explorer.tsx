@@ -54,10 +54,11 @@ import {
   type ContextMenuState,
 } from '@/components/ContextMenu';
 import { useLocale, useT } from '@/i18n';
+import { focusTextSession } from '@/modules/editor/session';
 import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
 import { useStructureDialogs } from '@/modules/structure/dialogStore';
-import { useStructure } from '@/modules/structure/structureStore';
+import { useStructure, type Placement } from '@/modules/structure/structureStore';
 import { TagCombobox } from '@/modules/structure/TagCombobox';
 import { colorValue, pathTo, type SubnetIndex } from '@/modules/structure/tree';
 import type { CommandError } from '@/types/generated/CommandError';
@@ -70,12 +71,16 @@ import {
   GROUPS_AFTER,
   GROUPS_BEFORE,
   homeRowKey,
+  parentRowKey,
   RECENT_LIMIT,
+  rowAfterLoss,
+  rowName,
   type ExplorerGroup,
+  type ExplorerModel,
   type Row,
 } from './explorerRows';
 import { useExplorer } from './explorerStore';
-import { mediaTabId, useWorkspace } from './workspaceStore';
+import { freeTitle, mediaTabId, useWorkspace } from './workspaceStore';
 
 export { RECENT_LIMIT };
 export const EXPLORER_LIST_ID = 'pw-explorer-list';
@@ -111,6 +116,10 @@ if (typeof window !== 'undefined') {
     drag.item = null;
   });
 }
+
+/** Letters typed within this time belong together. */
+const TYPE_AHEAD_MS = 800;
+
 type SubnetRow = Extract<Row, { kind: 'subnet' }>;
 
 function FormatIcon({ format }: { format: DocumentFormat }) {
@@ -144,7 +153,12 @@ export function ColorDot({ color }: { color: string }) {
 /** Title of a copy: "Titel (Kopie)", shortened to fit. */
 export function copyTitle(title: string, suffix: string): string {
   const room = MAX_TITLE - suffix.length;
-  return `${title.length > room ? title.slice(0, room).trimEnd() : title}${suffix}`;
+  if (title.length <= room) {
+    return `${title}${suffix}`;
+  }
+  // Not inside a character of two units (an emoji).
+  const cut = /[\uD800-\uDBFF]$/.test(title.slice(0, room)) ? room - 1 : room;
+  return `${title.slice(0, cut).trimEnd()}${suffix}`;
 }
 
 interface ExplorerProps {
@@ -159,9 +173,15 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   const documents = useWorkspace((state) => state.documents);
   const listLoaded = useWorkspace((state) => state.listLoaded);
   const active = useWorkspace((state) => state.active);
-  const activeIsLibrary = useWorkspace((state) =>
-    state.active ? !state.open[state.active]?.external : false,
-  );
+  // The library document or the medium of the active tab; an external file,
+  // the gallery and the mesh have no row to follow.
+  const activeElement = useWorkspace((state) => {
+    const view = state.active ? state.views[state.active] : undefined;
+    if (view) {
+      return view.kind === 'media' ? view.mediaId : null;
+    }
+    return state.active && !state.open[state.active]?.external ? state.active : null;
+  });
   const renaming = useWorkspace((state) => state.renaming);
   const openDocument = useWorkspace((state) => state.openDocument);
   const setRenaming = useWorkspace((state) => state.setRenaming);
@@ -225,33 +245,61 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  // Follow the active tab: its primary place opens and is selected.
-  const [followed, setFollowed] = useState<string | null>(null);
-  if (active !== followed && activeIsLibrary && active) {
-    setFollowed(active);
-    setSelected(homeRowKey(active, placements, model.index));
-  }
   const index = model.index;
-  useEffect(() => {
-    if (active && activeIsLibrary) {
-      openPlaceOf(active, index);
-    }
-    // Only when another document becomes active, not on every change of the tree.
+  /** Where an element is at home in the tree. */
+  const homeOf = (id: string): string => {
+    const medium = media.find((entry) => entry.id === id);
+    const element = medium ?? documents.find((entry) => entry.id === id);
+    return homeRowKey(
+      { id, media: medium !== undefined, archived: (element?.archivedAt ?? null) !== null },
+      placements,
+      index,
+    );
+  };
+  let nextSelected = selected;
+
+  // Follow the active tab: its primary place opens and is selected. It is
+  // followed again when it gets another place while it is selected (a new
+  // document in a subnet is placed after it opened).
+  const [followed, setFollowed] = useState<{ id: string; home: string } | null>(null);
+  const activeHome = useMemo(
+    () => (activeElement ? homeOf(activeElement) : null),
+    // `homeOf` reads exactly these.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, activeIsLibrary]);
+    [activeElement, documents, media, placements, index],
+  );
+  if (activeElement && activeHome && (followed?.id !== activeElement || followed.home !== activeHome)) {
+    setFollowed({ id: activeElement, home: activeHome });
+    if (
+      followed?.id !== activeElement ||
+      (selected === followed.home && !activeHome.startsWith('archive:') && !activeHome.startsWith('media:'))
+    ) {
+      nextSelected = activeHome;
+    }
+  }
+  useEffect(() => {
+    if (activeHome && selected === activeHome) {
+      openPlaceOf(activeHome, index);
+    }
+    // Only when another place is followed, not on every change of the tree.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeElement, activeHome]);
 
   // Shown from elsewhere (breadcrumbs, palette): select and focus the row.
   const [revealed, setRevealed] = useState(reveal);
   if (reveal !== revealed) {
     setRevealed(reveal);
     if (reveal) {
-      setSelected(reveal.key);
+      nextSelected = reveal.key;
     }
   }
   useEffect(() => {
     if (reveal) {
+      unhide(reveal.key, model, placements);
       list.current?.focus();
     }
+    // Only for a new request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reveal]);
 
   // Renaming (F2, menu, palette) happens in the selected row of the document.
@@ -260,15 +308,45 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
     setRenamed(renaming);
     const shown = rows.find((row) => row.key === selected);
     if (renaming && !(shown?.kind === 'document' && shown.document.id === renaming)) {
-      setSelected(homeRowKey(renaming, placements, model.index));
+      nextSelected = homeOf(renaming);
     }
   }
   useEffect(() => {
-    if (renaming) {
-      openPlaceOf(renaming, index);
+    if (renaming && selected) {
+      if (!rows.some((row) => row.key === selected)) {
+        openPlaceOf(selected, index);
+      }
+      unhide(selected, model, placements);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renaming]);
+
+  // The selected element was deleted, moved or closed in: the selection
+  // stays nearby instead of starting over at the top.
+  const [lastRows, setLastRows] = useState(rows);
+  if (rows !== lastRows) {
+    setLastRows(rows);
+    if (nextSelected === selected && selected !== null && !rows.some((row) => row.key === selected)) {
+      const lost = lastRows.findIndex((row) => row.key === selected);
+      if (lost >= 0) {
+        nextSelected = rowAfterLoss(lastRows, lost, rows);
+      }
+    }
+  }
+  if (nextSelected !== selected) {
+    setSelected(nextSelected);
+  }
+
+  // A deleted or merged tag cannot filter any more: nothing would match.
+  useEffect(() => {
+    if (structureLoaded) {
+      for (const id of filter.tagIds) {
+        if (!tags.some((tag) => tag.id === id)) {
+          explorer().toggleFilterTag(id);
+        }
+      }
+    }
+  }, [structureLoaded, filter.tagIds, tags, explorer]);
 
   // The tree of the library stands: documents and structure are there.
   useEffect(() => {
@@ -314,9 +392,12 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   const subnetName = (id: string | null) => (id ? (model.index.byId.get(id)?.name ?? '') : '');
 
   const newDocumentIn = async (subnetId: string) => {
-    const title = t('document.untitled');
-    const id = await createDocument(title);
+    const id = await createDocument(freeTitle(t('document.untitled'), documents));
     if (id) {
+      // The new document waits for its text, as after "Neues Dokument".
+      window.setTimeout(() => {
+        focusTextSession(id);
+      }, 0);
       report(structure().assign(id, subnetId));
     }
   };
@@ -608,36 +689,39 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
     setMenu({ ...position, label: medium.title, items });
   };
 
-  const parentKey = (index: number): string | null => {
-    const row = rows[index];
-    if (!row) {
-      return null;
-    }
-    if (row.kind === 'media') {
-      return row.subnetId ? `s:${row.subnetId}` : row.group;
-    }
-    if (row.kind === 'document' || row.kind === 'file') {
-      if (row.kind === 'document' && row.subnetId) {
-        return `s:${row.subnetId}`;
+  /** Letters typed in quick succession find the next row that starts with them. */
+  const typed = useRef({ text: '', at: 0 });
+  const typeAhead = (character: string) => {
+    const now = performance.now();
+    const text = (now - typed.current.at < TYPE_AHEAD_MS ? typed.current.text : '') + character;
+    typed.current = { text, at: now };
+    // The same letter again: the next row with it.
+    const repeated = /^(.)\1*$/u.exec(text)?.[1];
+    const wanted = (repeated ?? text).toLocaleLowerCase(locale);
+    const from = Math.max(0, selectedIndex) + (repeated === undefined ? 0 : 1);
+    for (let step = 0; step < rows.length; step += 1) {
+      const row = rows[(from + step) % rows.length];
+      if (row && rowName(row, groupLabel).toLocaleLowerCase(locale).startsWith(wanted)) {
+        setSelected(row.key);
+        return;
       }
-      return row.group;
     }
-    if (row.kind === 'subnet' && row.subnet.parentId) {
-      return `s:${row.subnet.parentId}`;
-    }
-    return null;
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (renaming) {
-      return;
+      if (current?.kind === 'document' && current.document.id === renaming) {
+        return;
+      }
+      // Its field is not there (any more).
+      setRenaming(null);
     }
     const page = Math.max(1, Math.floor((list.current?.clientHeight ?? 400) / ROW_HEIGHT) - 1);
     const index = selectedIndex < 0 ? -1 : selectedIndex;
     const control = event.ctrlKey || event.metaKey;
-    if (control && !event.altKey && (event.key === 'z' || event.key === 'Z' || event.key === 'y')) {
+    if (control && !event.altKey && ['z', 'y'].includes(event.key.toLowerCase())) {
       // Structural undo, apart from the editor's (section 8).
-      const redo = event.key === 'y' || event.shiftKey;
+      const redo = event.key.toLowerCase() === 'y' || event.shiftKey;
       void (redo ? structure().redo() : structure().undo());
       event.preventDefault();
       event.stopPropagation();
@@ -687,7 +771,7 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
         } else if (current?.kind === 'subnet' && current.expanded) {
           explorer().toggleSubnet(current.subnet.id, false);
         } else {
-          const parent = parentKey(index);
+          const parent = current ? parentRowKey(current) : null;
           if (parent) {
             setSelected(parent);
           }
@@ -746,7 +830,10 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
         }
         break;
       default:
-        return;
+        if (!/^\S$/u.test(event.key) || control || event.altKey) {
+          return;
+        }
+        typeAhead(event.key);
     }
     event.preventDefault();
     event.stopPropagation();
@@ -827,6 +914,8 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
       favorite: t('explorer.isFavorite'),
       deletedAt: (iso) => t('explorer.deletedAt', { date: dateTime.format(new Date(iso)) }),
       rename: t('explorer.renameLabel'),
+      format: (format) => t(`format.${format}`),
+      media: (kind) => t(`media.kind.${kind}`),
     }),
     // `t` follows the language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -869,7 +958,12 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
       if (title === null || title === row.document.title) {
         setRenaming(null);
       } else {
-        void rename(row.document.id, title);
+        void rename(row.document.id, title).then((done) => {
+          if (!done) {
+            // The message says why; an open field would keep the keys.
+            setRenaming(null);
+          }
+        });
       }
       list.current?.focus();
     },
@@ -1048,7 +1142,8 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-offset-[-2px]"
         onKeyDown={onKeyDown}
         onFocus={() => {
-          if (selectedIndex < 0) {
+          // A row asked for may still be hidden by the filter that is going.
+          if (selectedIndex < 0 && (selected === null || selected !== reveal?.key)) {
             select(0);
           }
         }}
@@ -1174,6 +1269,8 @@ interface RowLabels {
   favorite: string;
   deletedAt: (iso: string) => string;
   rename: string;
+  format: (format: DocumentFormat) => string;
+  media: (kind: MediaKind) => string;
 }
 
 /** The handlers of the rows; one stable object, so rows can skip rendering. */
@@ -1287,7 +1384,7 @@ const RowView = memo(function RowView({
         aria-expanded={row.hasContent ? row.expanded : undefined}
         aria-label={labels.subnet(subnet.name, subnet.description)}
         data-subnet={subnet.id}
-        title={subnet.description || undefined}
+        title={subnet.description ? `${subnet.name}\n${subnet.description}` : subnet.name}
         draggable
         className={`${base} pr-3`}
         style={{ ...style, paddingLeft: 6 + (row.level - 1) * 14 }}
@@ -1312,6 +1409,7 @@ const RowView = memo(function RowView({
         aria-level={2}
         aria-setsize={row.size}
         aria-posinset={row.position}
+        aria-description={labels.format(file.format)}
         data-recent-file={file.id}
         data-group-member={row.group}
         data-missing={file.missing ? true : undefined}
@@ -1339,13 +1437,14 @@ const RowView = memo(function RowView({
         aria-level={row.level}
         aria-setsize={row.size}
         aria-posinset={row.position}
+        aria-description={labels.media(medium.kind)}
         data-media={medium.id}
         data-media-kind={medium.kind}
         data-group-member={row.group}
         data-subnet-member={row.subnetId ?? undefined}
         data-secondary={row.secondary ? true : undefined}
-        draggable={!inTrash}
-        title={inTrash && medium.deletedAt ? labels.deletedAt(medium.deletedAt) : medium.originalName}
+        draggable={!inTrash && medium.archivedAt === null}
+        title={inTrash && medium.deletedAt ? labels.deletedAt(medium.deletedAt) : fullTitle(medium)}
         className={`${base} pr-3 ${active ? 'font-semibold' : ''} ${inTrash ? 'text-muted' : ''}`}
         style={{ ...style, paddingLeft: 6 + (row.level - 1) * 14 + 8 }}
         onDragStart={dragStart}
@@ -1373,16 +1472,13 @@ const RowView = memo(function RowView({
       aria-level={row.level}
       aria-setsize={row.size}
       aria-posinset={row.position}
+      aria-description={labels.format(document.format)}
       data-document={document.id}
       data-group-member={row.group}
       data-subnet-member={row.subnetId ?? undefined}
       data-secondary={row.secondary ? true : undefined}
-      draggable={!inTrash && !renaming}
-      title={
-        inTrash && document.deletedAt
-          ? labels.deletedAt(document.deletedAt)
-          : (document.originalName ?? undefined)
-      }
+      draggable={!inTrash && !renaming && document.archivedAt === null}
+      title={inTrash && document.deletedAt ? labels.deletedAt(document.deletedAt) : fullTitle(document)}
       className={`${base} pr-3 ${active ? 'font-semibold' : ''} ${inTrash ? 'text-muted' : ''}`}
       style={{ ...style, paddingLeft: 6 + (row.level - 1) * 14 + 8 }}
       onDragStart={dragStart}
@@ -1422,14 +1518,30 @@ function report(result: Promise<CommandError | null>): void {
   });
 }
 
-/** Opens the entries on the way to a document's primary place. */
-function openPlaceOf(id: string, index: SubnetIndex): void {
-  const primary = useStructure.getState().byElement[id]?.subnetIds.find((subnet) => index.byId.has(subnet));
-  if (primary) {
-    useExplorer.getState().expandPath(pathTo(index, primary).map((subnet) => subnet.id));
+/** Opens the entries on the way to the row `key`. */
+function openPlaceOf(key: string, index: SubnetIndex): void {
+  const [place = '', subnet = ''] = key.split(':');
+  if (place === 's') {
+    useExplorer.getState().expandPath(pathTo(index, subnet).map((entry) => entry.id));
   } else {
-    useExplorer.getState().toggleGroup('unassigned', true);
+    useExplorer.getState().toggleGroup(place as ExplorerGroup, true);
   }
+}
+
+/** Takes the filter away if it hides the row `key`, which the user asked for. */
+function unhide(key: string, model: ExplorerModel, placements: Readonly<Record<string, Placement>>): void {
+  const { collapsed, expanded, clearFilter } = useExplorer.getState();
+  if (
+    model.filtering &&
+    !explorerRows(model, collapsed, expanded, placements).some((row) => row.key === key)
+  ) {
+    clearFilter();
+  }
+}
+
+/** The tooltip of an element: its whole title (rows cut it) and the name of its file. */
+function fullTitle({ title, originalName }: { title: string; originalName: string | null }): string {
+  return originalName && originalName !== title ? `${title}\n${originalName}` : title;
 }
 
 function rowId(key: string): string {
@@ -1461,6 +1573,10 @@ function RenameInput({ initial, label, onDone }: RenameInputProps) {
       className="text-ui h-5 min-w-0 flex-1 rounded-pw border border-accent bg-surface px-1 text-fg outline-none"
       value={value}
       maxLength={300}
+      // A click in the field sets the cursor; the row would open the document.
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
       onFocus={(event) => {
         event.currentTarget.select();
       }}

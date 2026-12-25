@@ -403,12 +403,65 @@ export function explorerRows(
   return rows;
 }
 
-/** Key of the row an open document is shown in: its primary place. */
+/** Key of the row an element is followed to: its primary place, or the archive. */
 export function homeRowKey(
-  id: string,
+  element: { id: string; media: boolean; archived: boolean },
   placements: Readonly<Record<string, Placement>>,
   index: SubnetIndex,
 ): string {
-  const primary = (placements[id] ?? NO_PLACEMENT).subnetIds.find((subnet) => index.byId.has(subnet));
-  return primary ? `s:${primary}:${id}` : `unassigned:${id}`;
+  const row = element.media ? `m-${element.id}` : element.id;
+  if (element.archived) {
+    return `archive:${row}`;
+  }
+  const primary = (placements[element.id] ?? NO_PLACEMENT).subnetIds.find((subnet) => index.byId.has(subnet));
+  return primary ? `s:${primary}:${row}` : `${element.media ? 'media' : 'unassigned'}:${row}`;
+}
+
+/** The key of the row around a row: its subnet or its entry; `null` at the top. */
+export function parentRowKey(row: Row): string | null {
+  if (row.kind === 'group') {
+    return null;
+  }
+  if (row.kind === 'subnet') {
+    return row.subnet.parentId ? `s:${row.subnet.parentId}` : null;
+  }
+  return row.kind !== 'file' && row.subnetId ? `s:${row.subnetId}` : row.group;
+}
+
+/**
+ * The row to select when the selected one is gone: the entry that was
+ * closed around it, otherwise its next sibling, otherwise the row above it.
+ */
+export function rowAfterLoss(before: readonly Row[], lost: number, now: readonly Row[]): string | null {
+  const row = before[lost];
+  if (!row) {
+    return null;
+  }
+  const keys = new Map(now.map((entry) => [entry.key, entry]));
+  const parent = parentRowKey(row);
+  const around = parent === null ? undefined : keys.get(parent);
+  if (around && (around.kind === 'group' || around.kind === 'subnet') && !around.expanded) {
+    return around.key;
+  }
+  const next = before.slice(lost + 1).find((entry) => keys.has(entry.key));
+  if (next && parentRowKey(next) === parent) {
+    return next.key;
+  }
+  return before.slice(0, lost).findLast((entry) => keys.has(entry.key))?.key ?? now[0]?.key ?? null;
+}
+
+/** What a row is called, for finding it by its first letters. */
+export function rowName(row: Row, groupName: (group: ExplorerGroup) => string): string {
+  switch (row.kind) {
+    case 'group':
+      return groupName(row.group);
+    case 'subnet':
+      return row.subnet.name;
+    case 'document':
+      return row.document.title;
+    case 'media':
+      return row.media.title;
+    case 'file':
+      return row.file.name;
+  }
 }

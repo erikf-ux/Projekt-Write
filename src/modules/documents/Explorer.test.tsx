@@ -2,11 +2,13 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLocale } from '@/i18n';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
+import { useMedia } from '@/modules/media/mediaStore';
 import { useStructure } from '@/modules/structure/structureStore';
+import type { MediaSummary } from '@/types/generated/MediaSummary';
 import { copyTitle, Explorer, RECENT_LIMIT } from './Explorer';
 import { explorerModel, NO_FILTER } from './explorerRows';
 import { useExplorer } from './explorerStore';
-import { useWorkspace } from './workspaceStore';
+import { GALLERY_TAB, mediaTabId, useWorkspace } from './workspaceStore';
 
 function summary(id: string, title: string, extra: Partial<DocumentSummary> = {}): DocumentSummary {
   return {
@@ -23,6 +25,20 @@ function summary(id: string, title: string, extra: Partial<DocumentSummary> = {}
     deletedAt: null,
     ...extra,
   };
+}
+
+/** A PDF of the library. */
+function medium(id: string, title: string): MediaSummary {
+  return {
+    id,
+    title,
+    kind: 'pdf',
+    originalName: `${title}.pdf`,
+    archivedAt: null,
+    deletedAt: null,
+    favoritedAt: null,
+    lastOpenedAt: null,
+  } as MediaSummary;
 }
 
 const initial = useWorkspace.getState();
@@ -54,6 +70,7 @@ describe('Explorer', () => {
   afterEach(() => {
     useWorkspace.setState(initial, true);
     useStructure.getState().reset();
+    useMedia.setState({ media: [] });
     useExplorer.getState().reset();
   });
 
@@ -171,6 +188,155 @@ describe('Explorer', () => {
     expect(deleteDocument).toHaveBeenCalledWith('a');
   });
 
+  const row = (selector: string) => tree().querySelector<HTMLElement>(selector);
+  const selectedKey = () => tree().getAttribute('aria-activedescendant');
+  const key = (name: string, extra: Record<string, unknown> = {}) => {
+    fireEvent.keyDown(tree(), { key: name, ...extra });
+  };
+
+  it('keeps the place in the tree when a medium or a view opens', () => {
+    useMedia.setState({ media: [medium('p1', 'Plan'), medium('p2', 'Skizze')] });
+    useExplorer.getState().toggleGroup('unassigned', false);
+    const tab = mediaTabId('p1');
+    useExplorer.getState().toggleGroup('media', true);
+    render(<Explorer onNewDocument={() => undefined} />);
+    fireEvent.click(row('[data-media="p1"]') as HTMLElement);
+    act(() => {
+      useWorkspace.setState({ active: tab, views: { [tab]: { kind: 'media', mediaId: 'p1', page: null } } });
+    });
+    expect(selectedKey()).toBe('pw-explorer-media-m-p1');
+    expect(useExplorer.getState().collapsed.has('unassigned')).toBe(true);
+    key('ArrowDown');
+    expect(selectedKey()).toBe('pw-explorer-media-m-p2');
+    // The gallery and the mesh have no row: nothing moves.
+    act(() => {
+      useWorkspace.setState({ active: GALLERY_TAB, views: { [GALLERY_TAB]: { kind: 'gallery' } } });
+    });
+    expect(selectedKey()).toBe('pw-explorer-media-m-p2');
+    expect(useExplorer.getState().collapsed.has('unassigned')).toBe(true);
+  });
+
+  it('stays at the same place when the selected element goes away', () => {
+    render(<Explorer onNewDocument={() => undefined} />);
+    fireEvent.contextMenu(row('[data-group-member="unassigned"][data-document="a"]') as HTMLElement);
+    key('Escape');
+    act(() => {
+      useWorkspace.setState((state) => ({ documents: state.documents.filter((entry) => entry.id !== 'a') }));
+    });
+    // The next one, as in every file manager; not the top of the tree.
+    expect(selectedKey()).toBe('pw-explorer-unassigned-c');
+    // Closing the entry around the selection selects the entry.
+    act(() => {
+      useExplorer.getState().toggleGroup('unassigned', false);
+    });
+    expect(selectedKey()).toBe('pw-explorer-unassigned');
+  });
+
+  it('shows the field for renaming also for a filtered or archived document', () => {
+    const { rerender } = render(<Explorer onNewDocument={() => undefined} />);
+    act(() => {
+      useExplorer.getState().showFilter(true);
+      useExplorer.getState().setFilterText('Gamma');
+    });
+    act(() => {
+      useWorkspace.getState().setRenaming('a');
+    });
+    expect(screen.getByTestId<HTMLInputElement>('explorer-rename').value).toBe('Beta');
+    act(() => {
+      useWorkspace.setState({
+        renaming: null,
+        documents: [summary('x', 'Alt', { archivedAt: '2026-11-04T09:00:00.000Z' })],
+      });
+    });
+    rerender(<Explorer onNewDocument={() => undefined} />);
+    act(() => {
+      useWorkspace.getState().setRenaming('x');
+    });
+    expect(screen.getByTestId<HTMLInputElement>('explorer-rename').value).toBe('Alt');
+  });
+
+  it('opens nothing when the field for renaming is clicked, and closes it when renaming fails', async () => {
+    const openDocument = vi.fn(() => Promise.resolve(true));
+    const rename = vi.fn(() => Promise.resolve(false));
+    useWorkspace.setState({ openDocument, rename });
+    render(<Explorer onNewDocument={() => undefined} />);
+    act(() => {
+      useWorkspace.getState().setRenaming('a');
+    });
+    const input = screen.getByTestId('explorer-rename');
+    fireEvent.click(input);
+    expect(openDocument).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: 'Neu' } });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await Promise.resolve();
+    });
+    expect(rename).toHaveBeenCalledWith('a', 'Neu');
+    // Left open, it would take every key from the tree.
+    expect(screen.queryByTestId('explorer-rename')).toBeNull();
+  });
+
+  it('goes to the next entry that starts with the typed letters', () => {
+    useWorkspace.setState({
+      documents: [
+        summary('a', 'Übung'),
+        summary('b', 'Kapitel 1'),
+        summary('c', 'Kapitel 2'),
+        summary('d', 'Karte'),
+      ],
+    });
+    render(<Explorer onNewDocument={() => undefined} />);
+    act(() => {
+      tree().focus();
+    });
+    key('k');
+    expect(selectedKey()).toBe('pw-explorer-unassigned-b');
+    key('a');
+    key('r');
+    expect(selectedKey()).toBe('pw-explorer-unassigned-d');
+    // A shortcut is no typing.
+    key('n', { ctrlKey: true });
+    expect(selectedKey()).toBe('pw-explorer-unassigned-d');
+  });
+
+  it('shows a requested row although the filter hides it', () => {
+    render(<Explorer onNewDocument={() => undefined} />);
+    act(() => {
+      useExplorer.getState().showFilter(true);
+      useExplorer.getState().setFilterText('Gamma');
+    });
+    act(() => {
+      useExplorer.getState().revealRow('unassigned:a');
+    });
+    expect(selectedKey()).toBe('pw-explorer-unassigned-a');
+    expect(useExplorer.getState().filter).toEqual(NO_FILTER);
+  });
+
+  it('drops a deleted tag from the filter', () => {
+    const tag = { id: 't1', name: 'Entwurf', createdAt: '', updatedAt: '' };
+    useStructure.setState({ loaded: true, tags: [tag], byElement: { a: { subnetIds: [], tagIds: ['t1'] } } });
+    render(<Explorer onNewDocument={() => undefined} />);
+    act(() => {
+      useExplorer.getState().showFilter(true);
+      useExplorer.getState().toggleFilterTag('t1');
+    });
+    expect(rowsOf('unassigned')).toEqual(['Beta']);
+    act(() => {
+      useStructure.setState({ tags: [], byElement: {} });
+    });
+    expect(rowsOf('unassigned')).toEqual(['Alpha', 'Beta', 'Gamma']);
+  });
+
+  it('says the kind of an element and its full title', () => {
+    useMedia.setState({ media: [medium('p1', 'Plan')] });
+    useExplorer.getState().toggleGroup('media', true);
+    render(<Explorer onNewDocument={() => undefined} />);
+    expect(row('[data-media="p1"]')?.getAttribute('aria-description')).toBe('PDF');
+    expect(row('[data-document="a"]')?.getAttribute('aria-description')).toBe('Markdown (.md)');
+    // Long titles are cut: the tooltip has all of it.
+    expect(row('[data-document="a"]')?.getAttribute('title')).toBe('Beta');
+  });
+
   it('lists the most recently opened documents only', () => {
     const many = Array.from({ length: RECENT_LIMIT + 3 }, (_, index) =>
       summary(`d${String(index)}`, `D${String(index)}`, {
@@ -189,5 +355,7 @@ describe('Explorer', () => {
     expect(recent).toHaveLength(RECENT_LIMIT);
     expect(recent[0]?.kind === 'document' && recent[0].document.id).toBe(`d${String(RECENT_LIMIT + 2)}`);
     expect(copyTitle('x'.repeat(300), ' (Kopie)')).toHaveLength(300);
+    // An emoji at the cut stays whole or goes.
+    expect(copyTitle(`${'x'.repeat(291)}😀😀`, ' (Kopie)')).toBe(`${'x'.repeat(291)} (Kopie)`);
   });
 });

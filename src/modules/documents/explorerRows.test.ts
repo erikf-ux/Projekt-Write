@@ -103,7 +103,7 @@ describe('Explorer rows', () => {
     expect(new Set(quellen.map((row) => row.kind === 'document' && row.document))).toHaveProperty('size', 1);
     expect(
       homeRowKey(
-        'q',
+        { id: 'q', media: false, archived: false },
         placements,
         explorerModel({
           documents,
