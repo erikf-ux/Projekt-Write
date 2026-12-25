@@ -221,6 +221,8 @@ function DocumentPanel({
   const [codeFailed, setCodeFailed] = useState(false);
   // The library is not writable, or the file is of a newer format version.
   const readOnly = libraryReadOnly || document.readOnly;
+  // `.pwrite` has no source view: content that does not fit cannot be shown.
+  const unreadable = document.format === 'pwrite' && document.viewIssues.length > 0;
   const find = useFind((state) => state.bars[document.id]);
   const label = t('editor.label', { title: document.title });
 
@@ -384,7 +386,16 @@ function DocumentPanel({
         </p>
       ) : null}
       {document.external ? <ExternalNotes document={document} /> : null}
-      {document.viewIssues.length > 0 ? (
+      {unreadable && !document.readOnly ? (
+        <p
+          role="alert"
+          className="text-ui border-b border-muted/40 bg-sidebar px-4 py-2 text-fg"
+          data-testid="unreadable-note"
+        >
+          {t('editor.unreadable')}
+        </p>
+      ) : null}
+      {document.viewIssues.length > 0 && !unreadable ? (
         <ViewIssues
           issues={document.viewIssues}
           opened={document.view === 'source'}

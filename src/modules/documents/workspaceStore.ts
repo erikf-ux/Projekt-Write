@@ -1807,6 +1807,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         document.external ||
         document.readOnly ||
         !session ||
+        // Nothing to convert from; the note over the text says so.
+        session.unreadable !== null ||
         document.format === format
       ) {
         return false;

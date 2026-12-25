@@ -57,6 +57,36 @@ const MERGED_TABLE: JSONContent = {
 };
 
 describe('convertContent', () => {
+  it('keeps every text of a rich document in a text file, also that of pictures and references', () => {
+    const paragraph = (...content: JSONContent[]): JSONContent => ({ type: 'paragraph', content });
+    const text = (value: string): JSONContent => ({ type: 'text', text: value });
+    const content: JSONContent = {
+      type: 'doc',
+      content: [
+        paragraph(
+          text('Siehe '),
+          {
+            type: 'pdfReference',
+            attrs: {
+              href: 'pwmedia://0b0e5a3e-0c5f-4a43-9f39-3a3b9a9d2c11#page=2',
+              text: 'Vertrag, S. 2',
+              pages: null,
+              width: null,
+            },
+          },
+          text(' und '),
+          { type: 'image', attrs: { src: 'karte.png', alt: 'Karte des Hafens', title: null } },
+          text('.'),
+          { type: 'rawInline', attrs: { raw: '[^1]', kind: 'footnote' } },
+        ),
+        { type: 'rawBlock', attrs: { raw: '[^1]: Mit Anmerkung.', kind: 'footnote' } },
+      ],
+    };
+    expect(plainTextOf(content)).toBe(
+      'Siehe Vertrag, S. 2 und Karte des Hafens.[^1]\n\n[^1]: Mit Anmerkung.',
+    );
+  });
+
   it('makes paragraphs of plain text: blank lines separate them, line feeds stay', () => {
     expect(paragraphsFromText('Eins\nzwei\n\n\nDrei')).toEqual({
       type: 'doc',

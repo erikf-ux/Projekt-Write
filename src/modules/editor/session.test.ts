@@ -174,6 +174,32 @@ describe('editor session', () => {
     });
   });
 
+  it('never writes over a rich text it cannot show', () => {
+    // A node this version does not know, a paragraph in a paragraph, no JSON.
+    const unknown = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Wichtig' }] },
+        { type: 'zeichnung', attrs: { id: 'a' } },
+      ],
+    });
+    for (const text of [unknown, '{"type":"doc","content":[{"type":"text","text":"x"}]}', '{']) {
+      const changes = vi.fn();
+      const broken = session('pwrite', text, { onChange: changes });
+      expect(broken.openIssues).toEqual([{ kind: 'invalid' }]);
+      expect(broken.isEditable()).toBe(false);
+      expect(broken.editor.isEditable).toBe(false);
+      // Leaving a mode that holds all tabs does not open it for typing.
+      broken.setEditable(true);
+      expect(broken.isEditable()).toBe(false);
+      expect(broken.editor.isEditable).toBe(false);
+      expect(broken.text()).toBe(text);
+      expect(broken.saveRequest()).toEqual({ kind: 'text', text });
+      expect(broken.conversionSource()).toEqual({ kind: 'text', text });
+      expect(changes).not.toHaveBeenCalled();
+    }
+  });
+
   it('does not warn about blocks the file had and the probe checked', () => {
     // Raw HTML at the start of a paragraph reads back the same here.
     const text = '<span>Hinweis</span> im Text.\n';

@@ -183,6 +183,11 @@ export class EditorSession implements TextSession {
   /** Why the document opened in the source view instead of rich text. */
   readonly openIssues: ProbeIssue[];
   private readonly options: SessionOptions;
+  /**
+   * The text of a `.pwrite` document the editor cannot show. The surface is
+   * empty and takes no input, and saving would write this text back.
+   */
+  readonly unreadable: string | null;
   private rich: Editor | null = null;
   private plain: Editor | null = null;
   private frontMatter = '';
@@ -196,7 +201,7 @@ export class EditorSession implements TextSession {
   private statisticsTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: SessionOptions) {
-    this.options = options;
+    this.options = { ...options };
     this.id = options.id;
     this.format = options.format;
     this.root = document.createElement('div');
@@ -204,6 +209,10 @@ export class EditorSession implements TextSession {
     this.adapter = formatAdapter(options.format);
     const opened: OpenedText = this.adapter.open(options.text);
     this.openIssues = opened.issues;
+    this.unreadable = opened.view === 'rich' && opened.issues.length > 0 ? options.text : null;
+    if (this.unreadable !== null) {
+      this.options.editable = false;
+    }
     if (opened.view === 'rich') {
       this.frontMatter = opened.frontMatter;
       this.view = 'rich';
@@ -319,6 +328,9 @@ export class EditorSession implements TextSession {
 
   /** The text of the current view, as it would be saved (`.pwrite`: the content as JSON). */
   text(): string {
+    if (this.unreadable !== null) {
+      return this.unreadable;
+    }
     if (this.view === 'rich' && this.rich) {
       return this.adapter.serialize(this.rich.getJSON(), this.frontMatter);
     }
@@ -394,7 +406,7 @@ export class EditorSession implements TextSession {
 
   /** What a conversion starts from: the rich text if it is shown, else the text. */
   conversionSource(): ConversionSource {
-    if (this.rich && this.view === 'rich') {
+    if (this.rich && this.view === 'rich' && this.unreadable === null) {
       return { kind: 'rich', content: this.rich.getJSON(), frontMatter: this.frontMatter };
     }
     return { kind: 'text', text: this.text() };
@@ -523,7 +535,8 @@ export class EditorSession implements TextSession {
     return this.options.editable;
   }
 
-  setEditable(editable: boolean): void {
+  setEditable(value: boolean): void {
+    const editable = value && this.unreadable === null;
     this.options.editable = editable;
     this.rich?.setEditable(editable, false);
     this.plain?.setEditable(editable, false);
