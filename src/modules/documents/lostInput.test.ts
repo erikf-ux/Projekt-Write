@@ -466,4 +466,110 @@ describe('input while a command is running', () => {
     expect(written).toEqual([]);
     expect(calls.at(-1)).toBe('ui_close_response');
   });
+
+  const FILE_TWO = 'f123456789abcdef0123456789abcdef';
+
+  async function openSecond(): Promise<string> {
+    await useWorkspace.getState().openExternal({
+      id: FILE_TWO,
+      name: 'Zwei.txt',
+      folder: '/home/a',
+      format: 'txt',
+      language: null,
+      size: 5,
+      large: false,
+    });
+    const tab = externalTabId(FILE_TWO);
+    attach(tab, 'txt', 'Datei');
+    return tab;
+  }
+
+  it('quitting asks about a file typed into while another file is saved', async () => {
+    const one = await openFile();
+    const two = await openSecond();
+    type(two, 'aenderung ');
+    const release = hold('external_save');
+    const quitting = requestQuit();
+    await answerPrompt('save');
+    await called('external_save');
+    expect(type(one, 'spaet getippt ')).toBe(true);
+    release();
+    await vi.advanceTimersByTimeAsync(5000);
+    const closedUnasked = calls.includes('ui_close_response') && usePrompt.getState().queue.length === 0;
+    if (!closedUnasked) {
+      usePrompt.getState().answer('cancel');
+    }
+    await quitting;
+    expect(closedUnasked).toBe(false);
+  });
+
+  it('quitting saves a document typed into while a file is saved', async () => {
+    const tab = await openFile();
+    type(tab, 'aenderung ');
+    const release = hold('external_save');
+    const quitting = requestQuit();
+    await answerPrompt('save');
+    await called('external_save');
+    type(ID, 'spaet getippt ');
+    release();
+    await quitting;
+    expect({ claimed: useUi.getState().closePrompt, saved: stored.get(ID) }).toEqual({
+      claimed: false,
+      saved: 'spaet getippt Anfang',
+    });
+  });
+
+  it('quitting asked for twice does not offer discarded text at the next start', async () => {
+    const tab = await openFile();
+    type(tab, 'weg damit ');
+    await vi.advanceTimersByTimeAsync(1500);
+    const first = requestQuit();
+    await vi.waitFor(() => {
+      expect(usePrompt.getState().queue).toHaveLength(1);
+    });
+    const second = requestQuit();
+    await vi.advanceTimersByTimeAsync(10);
+    const questions = usePrompt.getState().queue.length;
+    usePrompt.getState().answer('discard');
+    await first;
+    const state = { questions, drafts: [...drafts.values()], closed: calls.includes('ui_close_response') };
+    usePrompt.getState().answer('cancel');
+    await second;
+    expect(state).toEqual({ questions: 1, drafts: [], closed: true });
+  });
+
+  it('a second "Neu laden" keeps the surface shut until the new text is there', async () => {
+    const tab = await openFile();
+    const releaseFirst = hold('external_read');
+    const first = useWorkspace.getState().reloadExternal(tab);
+    const second = useWorkspace.getState().reloadExternal(tab);
+    await vi.advanceTimersByTimeAsync(1);
+    releaseFirst();
+    const releaseSecond = hold('external_read');
+    await first;
+    // The editor of the tab starts anew (React does this in the app).
+    attach(tab, 'txt', useWorkspace.getState().open[tab]?.loadedText ?? '');
+    await vi.advanceTimersByTimeAsync(1);
+    const taken = type(tab, 'dazwischen ');
+    releaseSecond();
+    await second;
+    attach(tab, 'txt', useWorkspace.getState().open[tab]?.loadedText ?? '');
+    expect(taken && !survives('dazwischen ')).toBe(false);
+  });
+
+  it('a restored version is not overwritten after its text could not be read back', async () => {
+    failing.add('document_read');
+    await useWorkspace.getState().restoreVersion(ID, VERSION);
+    failing.clear();
+    // The old text is not shown any more, so nothing can be typed into it.
+    expect(useWorkspace.getState().tabs).toEqual([]);
+    expect(useWorkspace.getState().lastError).not.toBeNull();
+    expect(stored.get(ID)).toBe('Alte Fassung');
+    // Opened again, the tab has the restored text and takes input.
+    await useWorkspace.getState().openDocument(ID);
+    attach(ID, 'txt', useWorkspace.getState().open[ID]?.loadedText ?? '');
+    expect(type(ID, 'x ')).toBe(true);
+    await useWorkspace.getState().flush(ID);
+    expect(stored.get(ID)).toBe('x Alte Fassung');
+  });
 });

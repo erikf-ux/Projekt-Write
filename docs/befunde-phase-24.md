@@ -8,31 +8,35 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Dokumente, Speichern, Wiederherstellung
 
-| Nr.    | Stufe | Befund                                                                                                                                                                         | Stand   |
-| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
-| DOC-1  | 1     | Nach einem Absturz wird ungespeicherter Text einer externen Datei nicht angeboten; die nächste Eingabe überschreibt ihn                                                        | behoben |
-| DOC-2  | 1     | Ein Entwurf wird gelöscht, wenn sein Dokument gerade nicht lesbar ist                                                                                                          | behoben |
-| DOC-3  | 2     | In der Historie eines importierten oder kopierten Dokuments fehlt der ursprüngliche Stand                                                                                      | behoben |
-| DOC-4  | 1     | Text, der beim Schließen eines Tabs, beim Beenden oder beim Umwandeln getippt wird, geht verloren                                                                              | behoben |
-| DOC-5  | 1     | „Später“ bewahrt den Text eines Absturzes nicht: Ein weiteres Wort im Dokument löscht ihn                                                                                      | behoben |
-| DOC-6  | 3     | Entwürfe bleiben nach einem normalen Ende liegen und werden beim nächsten Start als „Absturz“ angeboten                                                                        | behoben |
-| DOC-7  | 2     | Ein Entwurf, der vor dem Umwandeln entstand, schreibt rohen Dateiinhalt ins Dokument oder lässt sich nicht wiederherstellen                                                    | behoben |
-| DOC-8  | 1     | „Speichern unter“ ersetzt eine Datei ohne Rückfrage, wenn die Endung erst danach ergänzt wird                                                                                  | behoben |
-| DOC-9  | 2     | „Speichern unter“ über eine in einem anderen Tab offene Datei macht diesen Tab unspeicherbar                                                                                   | behoben |
-| DOC-10 | 3     | Eine Datei der Bibliothek, die über „Datei öffnen“ geöffnet wird, ist eine zweite, unabhängige Kopie des Dokuments                                                             | behoben |
-| DOC-11 | 3     | Externe Dateien mit langen Namen lassen sich bearbeiten, aber nie speichern                                                                                                    | behoben |
-| DOC-12 | 2     | „Rückgängig“ und „Wiederholen“ der Struktur legen ein offenes Dokument in den Papierkorb; sein Tab lässt sich weder speichern noch schließen                                   | behoben |
-| DOC-13 | 3     | Nach dem Zurückstellen der Uhr entstehen keine Versionen mehr oder immer dieselben                                                                                             | behoben |
-| DOC-14 | 2     | Solange die Verlustwarnung offen ist, meldet „Version speichern“ fälschlich Erfolg; Schließen, Löschen und Kopieren tun ohne Hinweis nichts                                    | behoben |
-| DOC-15 | 3     | Der Versionsvergleich zeigt Änderungen in langen Texten nicht                                                                                                                  | behoben |
-| DOC-16 | 3     | Beim Beenden heißt es, eine Datei sei nicht gespeichert, obwohl sie gerade gespeichert oder verworfen wurde                                                                    | behoben |
-| DOC-17 | 3     | Mit mehr als 100 Tabs wird die Sitzung gar nicht gespeichert                                                                                                                   | behoben |
-| DOC-18 | 2     | Ein Dokument mit fehlender oder beschädigter Datei lässt sich nicht aus seiner eigenen Historie wiederherstellen                                                               | behoben |
-| DOC-19 | 3     | Das Wiederherstellen eines Entwurfs ersetzt einen neueren Text einer externen Datei ohne Hinweis                                                                               | behoben |
-| DOC-20 | 3     | Entwürfe externer Dateien hängen an der Bibliothek und schützen nach einem Wechsel nichts mehr                                                                                 | behoben |
-| DOC-22 | 2     | Tippen in langen externen Dateien ist spürbar langsamer als in Dokumenten der Bibliothek                                                                                       | behoben |
-| DOC-23 | 3     | Beim Schließen einer externen Datei bleibt ihr Entwurf manchmal liegen (etwa einmal von 100)                                                                                   | behoben |
-| DOC-24 | 1     | Speichern zwei Stellen denselben Tab gleichzeitig, wartet jede endlos auf die andere, und das Fenster steht still (Folge einer Korrektur dieser Phase, im Gesamttest gefunden) | behoben |
+| Nr.    | Stufe | Befund                                                                                                                                                                                              | Stand   |
+| ------ | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| DOC-1  | 1     | Nach einem Absturz wird ungespeicherter Text einer externen Datei nicht angeboten; die nächste Eingabe überschreibt ihn                                                                             | behoben |
+| DOC-2  | 1     | Ein Entwurf wird gelöscht, wenn sein Dokument gerade nicht lesbar ist                                                                                                                               | behoben |
+| DOC-3  | 2     | In der Historie eines importierten oder kopierten Dokuments fehlt der ursprüngliche Stand                                                                                                           | behoben |
+| DOC-4  | 1     | Text, der beim Schließen eines Tabs, beim Beenden oder beim Umwandeln getippt wird, geht verloren                                                                                                   | behoben |
+| DOC-5  | 1     | „Später“ bewahrt den Text eines Absturzes nicht: Ein weiteres Wort im Dokument löscht ihn                                                                                                           | behoben |
+| DOC-6  | 3     | Entwürfe bleiben nach einem normalen Ende liegen und werden beim nächsten Start als „Absturz“ angeboten                                                                                             | behoben |
+| DOC-7  | 2     | Ein Entwurf, der vor dem Umwandeln entstand, schreibt rohen Dateiinhalt ins Dokument oder lässt sich nicht wiederherstellen                                                                         | behoben |
+| DOC-8  | 1     | „Speichern unter“ ersetzt eine Datei ohne Rückfrage, wenn die Endung erst danach ergänzt wird                                                                                                       | behoben |
+| DOC-9  | 2     | „Speichern unter“ über eine in einem anderen Tab offene Datei macht diesen Tab unspeicherbar                                                                                                        | behoben |
+| DOC-10 | 3     | Eine Datei der Bibliothek, die über „Datei öffnen“ geöffnet wird, ist eine zweite, unabhängige Kopie des Dokuments                                                                                  | behoben |
+| DOC-11 | 3     | Externe Dateien mit langen Namen lassen sich bearbeiten, aber nie speichern                                                                                                                         | behoben |
+| DOC-12 | 2     | „Rückgängig“ und „Wiederholen“ der Struktur legen ein offenes Dokument in den Papierkorb; sein Tab lässt sich weder speichern noch schließen                                                        | behoben |
+| DOC-13 | 3     | Nach dem Zurückstellen der Uhr entstehen keine Versionen mehr oder immer dieselben                                                                                                                  | behoben |
+| DOC-14 | 2     | Solange die Verlustwarnung offen ist, meldet „Version speichern“ fälschlich Erfolg; Schließen, Löschen und Kopieren tun ohne Hinweis nichts                                                         | behoben |
+| DOC-15 | 3     | Der Versionsvergleich zeigt Änderungen in langen Texten nicht                                                                                                                                       | behoben |
+| DOC-16 | 3     | Beim Beenden heißt es, eine Datei sei nicht gespeichert, obwohl sie gerade gespeichert oder verworfen wurde                                                                                         | behoben |
+| DOC-17 | 3     | Mit mehr als 100 Tabs wird die Sitzung gar nicht gespeichert                                                                                                                                        | behoben |
+| DOC-18 | 2     | Ein Dokument mit fehlender oder beschädigter Datei lässt sich nicht aus seiner eigenen Historie wiederherstellen                                                                                    | behoben |
+| DOC-19 | 3     | Das Wiederherstellen eines Entwurfs ersetzt einen neueren Text einer externen Datei ohne Hinweis                                                                                                    | behoben |
+| DOC-20 | 3     | Entwürfe externer Dateien hängen an der Bibliothek und schützen nach einem Wechsel nichts mehr                                                                                                      | behoben |
+| DOC-22 | 2     | Tippen in langen externen Dateien ist spürbar langsamer als in Dokumenten der Bibliothek                                                                                                            | behoben |
+| DOC-23 | 3     | Beim Schließen einer externen Datei bleibt ihr Entwurf manchmal liegen (etwa einmal von 100)                                                                                                        | behoben |
+| DOC-24 | 1     | Speichern zwei Stellen denselben Tab gleichzeitig, wartet jede endlos auf die andere, und das Fenster steht still (Folge einer Korrektur dieser Phase, im Gesamttest gefunden)                      | behoben |
+| DOC-25 | 2     | Beim Beenden schließt die App ohne Frage, wenn in einer externen Datei getippt wird, während eine andere gespeichert wird; in einem Dokument der Bibliothek heißt es dann, es sei nicht speicherbar | behoben |
+| DOC-26 | 3     | Zweimal „Beenden“ fragt zweimal, und verworfener Text wird beim nächsten Start angeboten                                                                                                            | behoben |
+| DOC-27 | 3     | Zweimal „Neu laden“ nimmt Eingaben an, die gleich darauf verschwinden                                                                                                                               | behoben |
+| DOC-28 | 3     | Lässt sich ein wiederhergestellter Text nicht zurücklesen, überschreibt ihn der nächste Tastendruck mit dem alten                                                                                   | behoben |
 
 ## Bibliothek und Backup
 

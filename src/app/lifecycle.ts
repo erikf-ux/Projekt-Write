@@ -38,19 +38,29 @@ function unsavedDocuments(): Unsaved['documents'] {
   });
 }
 
-export async function requestQuit(): Promise<void> {
+let quitting: Promise<void> | null = null;
+
+/** Asked for again while the first request still asks or saves, both are one. */
+export function requestQuit(): Promise<void> {
+  quitting ??= quit().finally(() => {
+    quitting = null;
+  });
+  return quitting;
+}
+
+async function quit(): Promise<void> {
   discarded = new Map();
   let drafted: boolean;
   let before: number;
-  // Until the window closes the user may go on typing: what came in during
-  // the last steps is saved, or asked about, in another round.
+  // Until the window closes the user may go on typing: what came in since a
+  // round began is saved, or asked about, in another one.
   do {
+    before = inputs();
     await useWorkspace.getState().flushAll();
     if (!(await useWorkspace.getState().confirmUnsaved(discarded))) {
       await call('ui_close_response', { close: false });
       return;
     }
-    before = inputs();
     // Stage 1: the tabs as they are now, for the next start.
     await saveSessionNow();
     // Closing the app closes its tabs: versions "beim Schließen" (stage 4).

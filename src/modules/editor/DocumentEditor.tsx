@@ -20,7 +20,12 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSPropertie
 import { isContextMenuKey } from '@/components/ContextMenu';
 import { errorText } from '@/components/errorText';
 import { translate, useLocale, useT, type MessageKey } from '@/i18n';
-import { useWorkspace, setDocumentSource, type OpenDocument } from '@/modules/documents/workspaceStore';
+import {
+  setDocumentSource,
+  setTabEditable,
+  useWorkspace,
+  type OpenDocument,
+} from '@/modules/documents/workspaceStore';
 import { LOSS_KEYS } from './markdown/lossKeys';
 import type { Loss } from './markdown/losses';
 import type { ProbeIssue } from './markdown/probe';
@@ -354,7 +359,7 @@ function DocumentPanel({
   }, [id, language, fileName]);
 
   useEffect(() => {
-    getTextSession(id)?.setEditable(!readOnly);
+    setTabEditable(id, !readOnly);
   }, [id, readOnly]);
 
   useEffect(() => {
