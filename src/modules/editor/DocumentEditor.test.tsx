@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useLocale } from '@/i18n';
 import { useWorkspace, type OpenDocument } from '@/modules/documents/workspaceStore';
 import { DocumentEditor } from './DocumentEditor';
-import { closeAllSessions, getSession, getTextSession } from './session';
+import { closeAllSessions, focusTextSession, getSession, getTextSession } from './session';
 import { getCodeSession } from './code/codeSurface';
 
 function openDocument(
@@ -64,6 +64,15 @@ describe('DocumentEditor', () => {
   afterEach(() => {
     closeAllSessions();
     useWorkspace.setState({ tabs: [], active: null, open: {} });
+  });
+
+  it('takes the focus that was asked for before the writing surface was there', async () => {
+    // As after a conversion, which replaces the surface.
+    focusTextSession('a');
+    renderEditor([openDocument('a', 'txt', 'Zeile'), openDocument('b', 'txt', 'Zwei')], 'a');
+    await waitFor(() => {
+      expect(screen.getByRole('textbox')).toHaveFocus();
+    });
   });
 
   it('shows rich text for Markdown and plain text for .txt, one panel per tab', () => {

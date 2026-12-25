@@ -120,6 +120,43 @@
   }
 }
 
+/*
+ * High contrast of Windows ("Kontrastdesigns"): the system replaces every
+ * background, so what only a background shows gets a shape. Checkboxes and
+ * radio buttons are drawn by the webview again, in the colours of the user.
+ */
+@media (forced-colors: active) {
+  input[type='checkbox'],
+  input[type='radio'] {
+    appearance: auto;
+  }
+
+  input[type='checkbox']:checked::before,
+  input[type='radio']:checked::before {
+    content: none;
+  }
+
+  [role='option'][aria-selected='true'],
+  [role='treeitem'][aria-selected='true'],
+  [role='menuitem']:focus,
+  [role='menuitemcheckbox']:focus,
+  [role='separator']:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  [role='tab'][aria-selected='true'],
+  [aria-pressed='true'] {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  [role='tab'][aria-selected='true']:focus-visible,
+  [aria-pressed='true']:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

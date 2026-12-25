@@ -241,7 +241,7 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   }, [active, activeIsLibrary]);
 
   // Shown from elsewhere (breadcrumbs, palette): select and focus the row.
-  const [revealed, setRevealed] = useState(reveal);
+  const [revealed, setRevealed] = useState<typeof reveal>(null);
   if (reveal !== revealed) {
     setRevealed(reveal);
     if (reveal) {
@@ -251,6 +251,8 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   useEffect(() => {
     if (reveal) {
       list.current?.focus();
+      // Done: shown again later, the Explorer must not take the focus.
+      useExplorer.setState({ reveal: null });
     }
   }, [reveal]);
 
@@ -1043,6 +1045,7 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
         id={EXPLORER_LIST_ID}
         role="tree"
         tabIndex={0}
+        data-own-chords="F2"
         aria-label={t('explorer.documents')}
         aria-activedescendant={current ? rowId(current.key) : undefined}
         className="relative min-h-0 flex-1 overflow-y-auto focus-visible:outline-offset-[-2px]"

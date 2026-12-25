@@ -139,16 +139,16 @@ export function LanguageSettings() {
         <table className="text-ui w-full text-left text-fg" data-testid="language-capabilities">
           <thead>
             <tr className="text-muted">
-              <th className="py-1 font-normal">{t('language.capability.check')}</th>
-              <th className="py-1 font-normal">{t('language.capability.without')}</th>
+              <th className="py-1 pr-4 font-normal">{t('language.capability.check')}</th>
+              <th className="py-1 pr-4 font-normal">{t('language.capability.without')}</th>
               <th className="py-1 font-normal">{t('language.capability.with')}</th>
             </tr>
           </thead>
           <tbody>
             {CAPABILITIES.map((row) => (
               <tr key={row.key}>
-                <td className="py-0.5 pr-2">{t(row.key)}</td>
-                <td className="py-0.5 pr-2">
+                <td className="py-0.5 pr-4">{t(row.key)}</td>
+                <td className="py-0.5 pr-4">
                   {t(row.without ? 'language.capability.yes' : 'language.capability.no')}
                 </td>
                 <td className="py-0.5">{t(row.with ?? 'language.capability.yes')}</td>

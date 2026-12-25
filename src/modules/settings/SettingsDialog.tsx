@@ -3,7 +3,7 @@
  * assistant, advanced (section 11; language check from Phase 12, advanced
  * from Phase 13, the AI assistant from Phase 23).
  */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { useT, type MessageKey } from '@/i18n';
 import { effectiveKeybindings } from '@/modules/commands/keymap';
@@ -52,6 +52,13 @@ export function SettingsDialog() {
       ),
     [overrides],
   );
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Every section starts at its top.
+    if (panel.current?.parentElement) {
+      panel.current.parentElement.scrollTop = 0;
+    }
+  }, [section]);
   if (section === null || state === null) {
     return null;
   }
@@ -62,47 +69,54 @@ export function SettingsDialog() {
       onClose={closeSettings}
       testId="settings-dialog"
       escapeDisabled={recording}
+      top={
+        <div
+          role="tablist"
+          aria-label={t('settings.title')}
+          className="flex flex-wrap gap-x-1 border-b border-muted/40"
+        >
+          {sections.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              id={`settings-tab-${entry.id}`}
+              aria-selected={section === entry.id}
+              // Only the panel of the selected section exists.
+              aria-controls={section === entry.id ? `settings-panel-${entry.id}` : undefined}
+              tabIndex={section === entry.id ? 0 : -1}
+              data-testid={`settings-tab-${entry.id}`}
+              className={`text-ui -mb-px border-b-2 px-3 py-1.5 ${
+                section === entry.id ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'
+              }`}
+              onClick={() => {
+                openSettings(entry.id);
+              }}
+              onKeyDown={(event) => {
+                const index = sections.findIndex((candidate) => candidate.id === section);
+                const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                if (step !== 0) {
+                  event.preventDefault();
+                  const next = sections[(index + step + sections.length) % sections.length];
+                  if (next) {
+                    openSettings(next.id);
+                    document.getElementById(`settings-tab-${next.id}`)?.focus();
+                  }
+                }
+              }}
+            >
+              {t(entry.key)}
+            </button>
+          ))}
+        </div>
+      }
     >
       <div
-        role="tablist"
-        aria-label={t('settings.title')}
-        className="mb-4 flex gap-1 border-b border-muted/40"
+        ref={panel}
+        role="tabpanel"
+        id={`settings-panel-${section}`}
+        aria-labelledby={`settings-tab-${section}`}
       >
-        {sections.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            role="tab"
-            id={`settings-tab-${entry.id}`}
-            aria-selected={section === entry.id}
-            // Only the panel of the selected section exists.
-            aria-controls={section === entry.id ? `settings-panel-${entry.id}` : undefined}
-            tabIndex={section === entry.id ? 0 : -1}
-            data-testid={`settings-tab-${entry.id}`}
-            className={`text-ui -mb-px border-b-2 px-3 py-1.5 ${
-              section === entry.id ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg'
-            }`}
-            onClick={() => {
-              openSettings(entry.id);
-            }}
-            onKeyDown={(event) => {
-              const index = sections.findIndex((candidate) => candidate.id === section);
-              const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-              if (step !== 0) {
-                event.preventDefault();
-                const next = sections[(index + step + sections.length) % sections.length];
-                if (next) {
-                  openSettings(next.id);
-                  document.getElementById(`settings-tab-${next.id}`)?.focus();
-                }
-              }
-            }}
-          >
-            {t(entry.key)}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" id={`settings-panel-${section}`} aria-labelledby={`settings-tab-${section}`}>
         {section === 'general' ? <GeneralSettings /> : null}
         {section === 'language' ? <LanguageSettings /> : null}
         {section === 'shortcuts' ? (

@@ -127,14 +127,14 @@ describe('formatSettingValue', () => {
     expect(formatSettingValue(t, 'de', 'theme', `custom:${id}`, [theme])).toBe('Nacht');
     expect(formatSettingValue(t, 'de', 'theme', `custom:${id}`)).toBe(`custom:${id}`);
     expect(formatSettingValue(t, 'de', 'sidebar', { visible: true, width: 300 })).toBe(
-      'visible: an; width: 300',
+      'sichtbar: an; Breite: 300',
     );
     expect(
       formatSettingValue(t, 'de', 'keybindings', { 'palette.show': ['Ctrl+K', 'F1'], 'focus.toggle': [] }),
-    ).toBe('palette.show: Ctrl+K, F1; focus.toggle: –');
+    ).toBe('palette.show: Strg+K, F1; focus.toggle: kein Kürzel');
     expect(formatSettingValue(t, 'de', 'keybindings', {})).toBe('–');
     expect(formatSettingValue(t, 'de', 'languageCheck', { defaultLanguage: null })).toBe(
-      'defaultLanguage: –',
+      'Standardsprache: –',
     );
   });
 });

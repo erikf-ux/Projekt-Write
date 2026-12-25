@@ -4,6 +4,7 @@
  * document from elsewhere (breadcrumbs, palette).
  */
 import { create } from 'zustand';
+import { useUi } from '@/modules/settings/uiStore';
 import { CLOSED_AT_START, NO_FILTER, type ExplorerFilter, type ExplorerGroup } from './explorerRows';
 
 interface ExplorerStore {
@@ -11,7 +12,7 @@ interface ExplorerStore {
   expanded: ReadonlySet<string>;
   filter: ExplorerFilter;
   filterVisible: boolean;
-  /** A row the Explorer should select and focus (`nonce` repeats a request). */
+  /** A row the Explorer should select and focus, until it has done so (`nonce` repeats a request). */
   reveal: { key: string; nonce: number } | null;
   toggleGroup: (group: ExplorerGroup, open?: boolean) => void;
   toggleSubnet: (id: string, open?: boolean) => void;
@@ -90,6 +91,8 @@ export const useExplorer = create<ExplorerStore>((set, get) => ({
     if (key.startsWith('unassigned:')) {
       get().toggleGroup('unassigned', true);
     }
+    // A row shows only in the Explorer, whatever the side bar shows now.
+    void useUi.getState().showSideView('explorer');
     set((state) => ({ reveal: { key, nonce: (state.reveal?.nonce ?? 0) + 1 } }));
   },
 

@@ -6,7 +6,11 @@ import { useUi } from '@/modules/settings/uiStore';
 import type { MenuCommand } from '@/types/generated/MenuCommand';
 import type { UiState } from '@/types/generated/UiState';
 import { createAppCommands } from './commands';
-import { closeSession, openSession } from '@/modules/editor/session';
+import { closeSession, openSession, takeFocusRequest } from '@/modules/editor/session';
+import { focusEditor } from './focus';
+import { EXPLORER_LIST_ID } from '@/modules/documents/Explorer';
+import { useExplorer } from '@/modules/documents/explorerStore';
+import { panelElementId } from '@/modules/editor/DocumentEditor';
 import { createFormatCommands } from './formatCommands';
 import { menuItems, syncNativeMenu } from './nativeMenu';
 import { registerCommands } from '@/modules/commands/registry';
@@ -428,6 +432,35 @@ describe('the library menu of the native menu bar (Phase 17)', () => {
     stop();
   });
 
+  it('enables formatting once the writing surface of the tab is there', async () => {
+    const sent: Record<string, { enabled: boolean }>[] = [];
+    mockIPC((command, payload) => {
+      if (command === 'ui_menu_state') {
+        sent.push((payload as { request: { items: Record<string, { enabled: boolean }> } }).request.items);
+      }
+      return null;
+    });
+    openDocument('a');
+    const stop = syncNativeMenu();
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['format.bold']?.enabled).toBe(false);
+    });
+    openSession({
+      id: 'a',
+      format: 'md',
+      text: 'Text',
+      label: 'a',
+      editable: true,
+      onChange: () => undefined,
+      onBlur: () => undefined,
+    });
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['format.bold']?.enabled).toBe(true);
+    });
+    stop();
+    closeSession('a');
+  });
+
   it('opens the menu "Tabelle" while the cursor is in a table', async () => {
     const sent: Record<string, { enabled: boolean }>[] = [];
     mockIPC((command, payload) => {
@@ -462,5 +495,79 @@ describe('the library menu of the native menu bar (Phase 17)', () => {
     expect(sent).toHaveLength(3);
     stop();
     closeSession('a');
+  });
+});
+
+describe('commands that need the Explorer', () => {
+  beforeEach(() => {
+    useLibrary.setState({ status: openLibrary });
+    useWorkspace.setState({ tabs: [], active: null, open: {}, documents: [], renaming: null });
+    mockIPC((_command, args) => ({
+      ...uiState,
+      settings: (args as { request: { settings: UiState['settings'] } }).request.settings,
+    }));
+  });
+  afterEach(() => {
+    clearMocks();
+    useUi.setState({ state: null, sideView: 'explorer' });
+  });
+  const run = async (id: string) => {
+    await commands.find((command) => command.id === id)?.run();
+  };
+
+  it.each([true, false])('show it instead of the search (side bar visible: %s)', async (visible) => {
+    openDocument('a');
+    const settings = { ...uiState.settings, sidebar: { visible, width: 260 } };
+    for (const id of ['document.rename', 'explorer.filter', 'explorer.focus']) {
+      useUi.setState({ state: { ...uiState, settings }, focusMode: false, sideView: 'search' });
+      await run(id);
+      expect(useUi.getState().sideView).toBe('explorer');
+      expect(useUi.getState().state?.settings.sidebar.visible).toBe(true);
+    }
+    expect(useWorkspace.getState().renaming).toBe('a');
+    // A place shown from the breadcrumbs or a dialog, too.
+    useUi.setState({ state: { ...uiState, settings }, sideView: 'search' });
+    useExplorer.getState().revealRow('s:x');
+    expect(useUi.getState().sideView).toBe('explorer');
+    expect(useUi.getState().state?.settings.sidebar.visible).toBe(true);
+    useExplorer.getState().reset();
+  });
+});
+
+describe('focusEditor', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    useWorkspace.setState({ tabs: [], active: null, open: {}, views: {} });
+  });
+
+  it('puts the focus into the converted text, and leaves it alone when nothing was converted', async () => {
+    openDocument('doc');
+    const convertDocument = vi.fn(() => Promise.resolve(false));
+    useWorkspace.setState({ convertDocument });
+    const command = commands.find((item) => item.id === 'document.convertToText');
+    await command?.run();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(takeFocusRequest('doc')).toBe(false);
+    convertDocument.mockResolvedValue(true);
+    await command?.run();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(convertDocument).toHaveBeenCalledTimes(2);
+    expect(takeFocusRequest('doc')).toBe(true);
+  });
+
+  it('focuses the view of a tab without text, and the Explorer without a tab', async () => {
+    document.body.innerHTML = `<div id="${EXPLORER_LIST_ID}" tabindex="0"></div><section id="${panelElementId(MESH_TAB)}"></section>`;
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    useWorkspace.setState({ tabs: [MESH_TAB], active: MESH_TAB, views: { [MESH_TAB]: { kind: 'mesh' } } });
+    focusEditor();
+    await vi.waitFor(() => {
+      expect(document.activeElement?.id).toBe(panelElementId(MESH_TAB));
+    });
+    useWorkspace.setState({ tabs: [], active: null, views: {} });
+    focusEditor();
+    await vi.waitFor(() => {
+      expect(document.activeElement?.id).toBe(EXPLORER_LIST_ID);
+    });
+    vi.restoreAllMocks();
   });
 });

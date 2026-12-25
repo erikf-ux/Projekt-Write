@@ -103,6 +103,23 @@ describe('Explorer', () => {
     expect(tree().getAttribute('aria-activedescendant')).toBe('pw-explorer-favorites');
   });
 
+  it('selects a row shown from elsewhere once, even when it was hidden, and keeps no claim on the focus', () => {
+    act(() => {
+      useExplorer.getState().revealRow('unassigned:b');
+    });
+    const { unmount } = render(<Explorer onNewDocument={() => undefined} />);
+    expect(document.activeElement).toBe(tree());
+    expect(tree().getAttribute('aria-activedescendant')).toBe('pw-explorer-unassigned-b');
+    unmount();
+    // The side bar comes back later: whoever writes keeps the focus.
+    const text = document.createElement('textarea');
+    document.body.append(text);
+    text.focus();
+    render(<Explorer onNewDocument={() => undefined} />);
+    expect(document.activeElement).toBe(text);
+    text.remove();
+  });
+
   it('makes copies and favourites from the context menu', () => {
     const copyDocument = vi.fn(() => Promise.resolve('d'));
     const setFavorite = vi.fn(() => Promise.resolve(true));

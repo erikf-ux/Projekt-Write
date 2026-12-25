@@ -70,6 +70,63 @@ describe('Dialog', () => {
     outside.remove();
   });
 
+  it('leaves the focus in the field that took it with autoFocus', () => {
+    render(
+      <Dialog title="Link" onClose={vi.fn()}>
+        <button type="button">Davor</button>
+        <input aria-label="Adresse" autoFocus />
+      </Dialog>,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText('Adresse'));
+  });
+
+  it('wraps Tab around at a group of radio buttons and skips what Tab does not reach', () => {
+    const layout = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    render(
+      <Dialog title="Drucken" onClose={vi.fn()}>
+        <input type="radio" name="g" aria-label="Eins" defaultChecked />
+        <input type="radio" name="g" aria-label="Zwei" />
+        <button type="button" tabIndex={-1}>
+          Nur Maus
+        </button>
+      </Dialog>,
+    );
+    const chosen = screen.getByLabelText('Eins');
+    chosen.focus();
+    // The browser would leave the dialog here: the group is one stop.
+    expect(fireEvent.keyDown(chosen, { key: 'Tab' })).toBe(false);
+    const close = screen.getByRole('button', { name: 'Schließen' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(chosen);
+    layout.mockRestore();
+  });
+
+  it('scrolls only its content, with the keyboard from the title too', () => {
+    render(
+      <Dialog title="Lang" onClose={vi.fn()} testId="panel" top={<p>Reiter</p>}>
+        <p>Inhalt</p>
+      </Dialog>,
+    );
+    const body = screen.getByTestId('dialog-body');
+    expect(body.contains(screen.getByText('Inhalt'))).toBe(true);
+    expect(body.contains(screen.getByText('Reiter'))).toBe(false);
+    expect(body.contains(screen.getByRole('button', { name: 'Schließen' }))).toBe(false);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Schließen' }), { key: 'ArrowDown' });
+    expect(body.scrollTop).toBe(40);
+  });
+
+  it('leaves Escape to an input method that composes', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Test" onClose={onClose}>
+        <input aria-label="Feld" />
+      </Dialog>,
+    );
+    fireEvent.keyDown(screen.getByLabelText('Feld'), { key: 'Escape', isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('returns the focus to the opener even when a control inside takes it with autoFocus', () => {
     const trigger = document.createElement('button');
     document.body.append(trigger);

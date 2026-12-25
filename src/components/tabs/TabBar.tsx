@@ -7,7 +7,7 @@
  * verschieben") and by drag and drop. Middle click closes.
  */
 import { X } from 'lucide-react';
-import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import {
   ContextMenu,
   isContextMenuKey,
@@ -30,7 +30,8 @@ interface TabBarProps {
   active: string | null;
   panelId: (id: string) => string;
   onActivate: (id: string) => void;
-  onClose: (id: string) => void;
+  /** `fromKeyboard`: closed on the focused tab with Delete. */
+  onClose: (id: string, fromKeyboard?: boolean) => void;
   onCloseOthers: (id: string) => void;
   onCloseAll: () => void;
   onMove: (id: string, index: number) => void;
@@ -60,6 +61,14 @@ export function TabBar({
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const stop = focused && tabs.some((tab) => tab.id === focused) ? focused : active;
+
+  // Many tabs in a small window scroll: the active one is always in sight.
+  const order = tabs.map((tab) => tab.id).join(' ');
+  useEffect(() => {
+    if (active) {
+      document.getElementById(tabElementId(active))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [active, order]);
 
   const focusTab = (index: number) => {
     const tab = tabs[(index + tabs.length) % tabs.length];
@@ -146,7 +155,7 @@ export function TabBar({
         onActivate(tab.id);
         break;
       case 'Delete':
-        onClose(tab.id);
+        onClose(tab.id, true);
         break;
       default:
         return;
@@ -176,6 +185,12 @@ export function TabBar({
         aria-label={t('tabs.label')}
         data-testid="tabs"
         className="flex h-9 shrink-0 items-stretch overflow-x-auto border-b border-muted/40 bg-sidebar"
+        onBlur={(event) => {
+          // Coming back with Tab starts at the active tab again.
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setFocused(null);
+          }
+        }}
         onDragOver={(event) => {
           if (event.dataTransfer.types.includes(DRAG_TYPE)) {
             event.preventDefault();

@@ -19,11 +19,31 @@ export interface ShortcutOptions {
   /** A dialog records a new shortcut: keys go to it, not to commands. */
   isRecording: () => boolean;
   onConflict: (chord: string) => void;
+  /** A dialog or menu lies on top: only `WORK_EVERYWHERE` runs. */
+  isCovered?: () => boolean;
 }
+
+/** Commands that touch nothing a dialog covers. */
+export const WORK_EVERYWHERE: ReadonlySet<string> = new Set<CommandId>([
+  'zoom.in',
+  'zoom.out',
+  'zoom.reset',
+  'app.quit',
+]);
 
 /** Whether the key press goes to a focused code editor (CodeMirror). */
 export function inCodeEditor(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('.cm-editor') !== null;
+}
+
+/**
+ * Whether the focused part of the app uses the chord itself: the tree of
+ * the Explorer names F2 in `data-own-chords`, which renames the selected
+ * row there, not the document of the active tab.
+ */
+function usedByFocus(target: EventTarget | null, chord: string): boolean {
+  const owner = target instanceof Element ? target.closest<HTMLElement>('[data-own-chords]') : null;
+  return owner?.dataset['ownChords']?.split(' ').includes(chord) ?? false;
 }
 
 function chordOf(event: KeyboardEvent, platform: Platform): string | null {
@@ -48,7 +68,7 @@ export function handleKeyDown(event: KeyboardEvent, options: ShortcutOptions): v
   if (chord === null) {
     return;
   }
-  if (codeEditorChords.has(chord) && inCodeEditor(event.target)) {
+  if ((codeEditorChords.has(chord) && inCodeEditor(event.target)) || usedByFocus(event.target, chord)) {
     return;
   }
   const command = commandForChord(options.bindings(), chord);
@@ -58,7 +78,12 @@ export function handleKeyDown(event: KeyboardEvent, options: ShortcutOptions): v
     return;
   }
   if (command !== null) {
+    // Also when it does not run: the webview has functions of its own on
+    // some of these keys (print, open, new window).
     event.preventDefault();
+    if (!WORK_EVERYWHERE.has(command) && options.isCovered?.() === true) {
+      return;
+    }
     event.stopPropagation();
     void runCommand(command);
     return;

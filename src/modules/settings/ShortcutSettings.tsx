@@ -42,7 +42,15 @@ interface ShortcutSettingsProps {
 
 type Recording =
   | { command: CommandId; step: 'listen'; message?: MessageKey }
-  | { command: CommandId; step: 'conflict'; chord: string; others: CommandId[] };
+  | {
+      command: CommandId;
+      step: 'conflict';
+      /** The chords other commands have. */
+      taken: string[];
+      others: CommandId[];
+      /** What the command gets; `null`: its default again. */
+      chords: string[] | null;
+    };
 
 export function ShortcutSettings({
   commands,
@@ -63,9 +71,19 @@ export function ShortcutSettings({
     return command ? t(command.titleKey) : id;
   };
   const show = (chord: string) => formatChord(chord, locale, platform);
+  /** The button a recording began with: it gets the focus back. */
+  const focusChange = (command: CommandId) => {
+    document.querySelector<HTMLElement>(`[data-testid="shortcut-change-${command}"]`)?.focus();
+  };
 
+  const recorded = useRef<CommandId | null>(null);
   useEffect(() => {
     onRecording(recording !== null);
+    const before = recorded.current;
+    recorded.current = recording?.command ?? null;
+    if (recording === null && before !== null && document.activeElement === document.body) {
+      focusChange(before);
+    }
     if (recording?.step === 'listen') {
       recorder.current?.focus();
     } else if (recording?.step === 'conflict') {
@@ -79,13 +97,35 @@ export function ShortcutSettings({
     [onRecording],
   );
 
-  const assign = (command: CommandId, chord: string, replace: CommandId[]) => {
-    const next = { ...overrides, [command]: [chord] };
+  /** The commands that have one of `chords` already. */
+  const othersWith = (command: CommandId, chords: readonly string[]) =>
+    [...bindings]
+      .filter(([id, own]) => id !== command && own.some((chord) => chords.includes(chord)))
+      .map(([id]) => id);
+
+  const assign = (command: CommandId, chords: string[] | null, replace: CommandId[]) => {
+    const next = Object.fromEntries(Object.entries(overrides).filter(([id]) => id !== command));
+    if (chords) {
+      next[command] = chords;
+    }
+    const given = chords ?? defaultKeybindings[command] ?? [];
     for (const other of replace) {
-      next[other] = (bindings.get(other) ?? []).filter((existing) => existing !== chord);
+      next[other] = (bindings.get(other) ?? []).filter((existing) => !given.includes(existing));
     }
     onChange(next);
     setRecording(null);
+  };
+
+  /** Assigns, or asks first when another command has a chord (ADR 0012, point 4). */
+  const assignOrAsk = (command: CommandId, chords: string[] | null) => {
+    const given = chords ?? defaultKeybindings[command] ?? [];
+    const others = othersWith(command, given);
+    if (others.length > 0) {
+      const taken = given.filter((chord) => others.some((id) => bindings.get(id)?.includes(chord)));
+      setRecording({ command, step: 'conflict', taken, others, chords });
+      return;
+    }
+    assign(command, chords, []);
   };
 
   const onRecordKey = (event: KeyboardEvent, command: CommandId) => {
@@ -117,14 +157,7 @@ export function ShortcutSettings({
       setRecording({ command, step: 'listen', message: 'shortcuts.reserved' });
       return;
     }
-    const others = [...bindings]
-      .filter(([id, chords]) => id !== command && chords.includes(chord))
-      .map(([id]) => id);
-    if (others.length > 0) {
-      setRecording({ command, step: 'conflict', chord, others });
-      return;
-    }
-    assign(command, chord, []);
+    assignOrAsk(command, [chord]);
   };
 
   const words = filter.toLocaleLowerCase().split(/\s+/).filter(Boolean);
@@ -167,6 +200,10 @@ export function ShortcutSettings({
           data-autofocus
           className="text-ui h-7 flex-1 rounded-pw border border-muted bg-surface px-2 text-fg"
           value={filter}
+          onFocus={() => {
+            // Typing here ends a recording, which would take the keys.
+            setRecording(null);
+          }}
           onChange={(event) => {
             setFilter(event.target.value);
           }}
@@ -177,8 +214,8 @@ export function ShortcutSettings({
       <table className="text-ui w-full border-collapse">
         <thead>
           <tr className="text-left text-muted">
-            <th className="py-1 font-normal">{t('shortcuts.command')}</th>
-            <th className="py-1 font-normal">{t('shortcuts.keys')}</th>
+            <th className="py-1 pr-2 font-normal">{t('shortcuts.command')}</th>
+            <th className="py-1 pr-2 font-normal">{t('shortcuts.keys')}</th>
             <th className="py-1 font-normal">
               <span className="sr-only">{t('shortcuts.actions')}</span>
             </th>
@@ -225,9 +262,20 @@ export function ShortcutSettings({
                       ) : null}
                     </div>
                   ) : isRecording && recording.step === 'conflict' ? (
-                    <div role="alert" className="text-danger" data-testid="shortcut-conflict-question">
+                    <div
+                      role="alert"
+                      className="text-danger"
+                      data-testid="shortcut-conflict-question"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setRecording(null);
+                        }
+                      }}
+                    >
                       {t('shortcuts.taken', {
-                        chord: show(recording.chord),
+                        chord: recording.taken.map(show).join(', '),
                         commands: recording.others.map(titleOf).join(', '),
                       })}
                       <div className="mt-1 flex gap-2">
@@ -236,7 +284,7 @@ export function ShortcutSettings({
                           className={SMALL_BUTTON}
                           data-autofocus
                           onClick={() => {
-                            assign(command.id, recording.chord, recording.others);
+                            assign(command.id, recording.chords, recording.others);
                           }}
                         >
                           {t('shortcuts.replace')}
@@ -293,6 +341,8 @@ export function ShortcutSettings({
                       aria-label={t('shortcuts.removeLabel', { command: title })}
                       onClick={() => {
                         onChange({ ...overrides, [command.id]: [] });
+                        // This button works no longer: the focus moves on.
+                        focusChange(command.id);
                       }}
                     >
                       {t('shortcuts.remove')}
@@ -306,9 +356,8 @@ export function ShortcutSettings({
                         (defaultKeybindings[command.id] ?? []).map(show).join(', ') || t('shortcuts.none')
                       }
                       onClick={() => {
-                        onChange(
-                          Object.fromEntries(Object.entries(overrides).filter(([id]) => id !== command.id)),
-                        );
+                        focusChange(command.id);
+                        assignOrAsk(command.id, null);
                       }}
                     >
                       {t('shortcuts.reset')}

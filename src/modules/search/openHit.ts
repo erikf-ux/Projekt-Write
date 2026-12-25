@@ -12,7 +12,6 @@ import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { useExplorer } from '@/modules/documents/explorerStore';
 import { useFind } from '@/modules/editor/find/findStore';
 import { getSession } from '@/modules/editor/session';
-import { useUi } from '@/modules/settings/uiStore';
 import { useStructure } from '@/modules/structure/structureStore';
 import { buildIndex, pathTo } from '@/modules/structure/tree';
 import { call } from '@/services/ipc';
@@ -43,7 +42,6 @@ export async function hitPage(hit: SearchHit): Promise<number | null> {
 }
 
 function showInExplorer(key: string, path: readonly string[] = []): void {
-  useUi.getState().setSideView('explorer');
   useExplorer.getState().revealRow(key, path);
 }
 

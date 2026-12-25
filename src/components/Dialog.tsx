@@ -20,6 +20,8 @@ interface DialogProps {
    */
   focusPanel?: boolean;
   width?: string;
+  /** Stays in sight above the content that scrolls (the tabs of the settings). */
+  top?: ReactNode;
 }
 
 /** Open dialogs in the order they opened. */
@@ -54,6 +56,31 @@ document.addEventListener(
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Whether Tab stops at a control: not at one that only the arrow keys or
+ * the mouse reach, and of a group of radio buttons only at the chosen one.
+ */
+function isTabStop(element: HTMLElement): boolean {
+  if (element.tabIndex < 0) {
+    return false;
+  }
+  if (element instanceof HTMLInputElement && element.type === 'radio' && !element.checked && element.name) {
+    const group = element
+      .closest('[role="dialog"]')
+      ?.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    return ![...(group ?? [])].some((other) => other.name === element.name && other.checked);
+  }
+  return true;
+}
+
+/** Keys that scroll the content while the focus is above it (the close button). */
+const SCROLL_KEYS: Record<string, (height: number) => number> = {
+  ArrowDown: () => 40,
+  ArrowUp: () => -40,
+  PageDown: (height) => height * 0.9,
+  PageUp: (height) => height * -0.9,
+};
+
 export function Dialog({
   title,
   onClose,
@@ -62,9 +89,11 @@ export function Dialog({
   escapeDisabled = false,
   focusPanel = false,
   width = 'w-[min(720px,92vw)]',
+  top,
 }: DialogProps) {
   const t = useT();
   const panel = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
   useEffect(() => {
@@ -77,6 +106,8 @@ export function Dialog({
       active instanceof HTMLElement && active !== document.body && !element?.contains(active)
         ? active
         : lastFocusOutside;
+    // A field that took the focus itself (`autoFocus`) keeps it.
+    const own = active instanceof HTMLElement && active !== element && element?.contains(active);
     const focusFirst = () => {
       const first = focusPanel
         ? null
@@ -84,13 +115,15 @@ export function Dialog({
           element?.querySelector<HTMLElement>(FOCUSABLE));
       (first ?? element)?.focus();
     };
-    focusFirst();
+    if (!own || focusPanel) {
+      focusFirst();
+    }
     if (element) {
       openDialogs.push(element);
     }
     const isTop = () => element !== null && topDialog() === element;
     // The control inside that had the focus last.
-    let last: HTMLElement | null = null;
+    let last: HTMLElement | null = own ? active : null;
     // The dialog is modal: focus that leaves it (or falls back to the page
     // because the focused control disappeared) comes back, to the control
     // that had it. A focus call that lands late (Tiptap focuses in the next
@@ -101,7 +134,8 @@ export function Dialog({
       }
       if (element.contains(event.target)) {
         last = event.target instanceof HTMLElement ? event.target : last;
-      } else if (isTop()) {
+      } else if (isTop() && !(event.target instanceof Element && event.target.closest('[role="menu"]'))) {
+        // (A context menu above the dialog has the keyboard until it closes.)
         if (last?.isConnected && element.contains(last)) {
           last.focus();
         } else {
@@ -130,6 +164,8 @@ export function Dialog({
       if (
         event.key !== 'Escape' ||
         event.defaultPrevented ||
+        // Escape cancels what an input method composes, not the dialog.
+        event.isComposing ||
         escapeDisabled ||
         !element ||
         topDialog() !== element
@@ -146,11 +182,18 @@ export function Dialog({
   }, [escapeDisabled, onClose]);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    const scroll = SCROLL_KEYS[event.key];
+    if (scroll && body.current && !event.defaultPrevented && !body.current.contains(event.target as Node)) {
+      event.preventDefault();
+      body.current.scrollTop += scroll(body.current.clientHeight);
+      return;
+    }
     if (event.key !== 'Tab' || !panel.current) {
       return;
     }
     const focusable = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-      (element) => element.offsetParent !== null || element === document.activeElement,
+      (element) =>
+        (element.offsetParent !== null || element === document.activeElement) && isTabStop(element),
     );
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -168,7 +211,7 @@ export function Dialog({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/30 py-[8vh]">
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/30 py-[8vh]">
       <div
         ref={panel}
         role="dialog"
@@ -176,10 +219,12 @@ export function Dialog({
         aria-labelledby={titleId}
         tabIndex={-1}
         data-testid={testId}
-        className={`${width} rounded-pw border border-muted bg-sidebar text-fg shadow-lg`}
+        // Never taller than the window: the title, the close button and the
+        // dialog itself stay where they are, only the content scrolls (F-71).
+        className={`${width} flex max-h-full flex-col rounded-pw border border-muted bg-sidebar text-fg shadow-lg`}
         onKeyDown={onKeyDown}
       >
-        <header className="flex items-center justify-between border-b border-muted/40 px-4 py-2">
+        <header className="flex shrink-0 items-center justify-between border-b border-muted/40 px-4 py-2">
           <h2 id={titleId} className="text-[15px] font-semibold">
             {title}
           </h2>
@@ -192,7 +237,10 @@ export function Dialog({
             <X aria-hidden="true" className="size-4" />
           </button>
         </header>
-        <div className="p-4">{children}</div>
+        {top ? <div className="shrink-0 px-4 pt-4">{top}</div> : null}
+        <div ref={body} data-testid="dialog-body" className="min-h-0 overflow-y-auto p-4">
+          {children}
+        </div>
       </div>
     </div>
   );

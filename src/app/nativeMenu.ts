@@ -10,6 +10,7 @@ import { useBackup } from '@/modules/backup/backupStore';
 import { formatChord } from '@/modules/commands/keymap';
 import { findCommand } from '@/modules/commands/registry';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { onSessionOpened } from '@/modules/editor/session';
 import { useTableCursor } from '@/modules/editor/tables';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useMedia } from '@/modules/media/mediaStore';
@@ -155,6 +156,9 @@ export function syncNativeMenu(): () => void {
     useStructure.subscribe(sync),
     // The submenu "Tabelle" works with the cursor in a table.
     useTableCursor.subscribe(sync),
+    // Formatting and code functions work once the writing surface is there,
+    // which is after the tab.
+    onSessionOpened(sync),
   ];
   return () => {
     for (const stop of unsubscribe) {

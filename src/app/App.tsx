@@ -6,13 +6,14 @@
  */
 import { useCallback, useEffect } from 'react';
 import { create } from 'zustand';
+import { closeMenus, dialogOpen, menuOpen } from '@/components/layers';
 import { NativeMenuGuard } from '@/components/NativeMenuGuard';
 import { NoticeBar } from '@/components/NoticeBar';
 import { useLocale, useT } from '@/i18n';
 import { CommandPalette, type PaletteEntry } from '@/modules/commands/CommandPalette';
 import { formatChord } from '@/modules/commands/keymap';
 import { availableCommands, runCommand } from '@/modules/commands/registry';
-import { installShortcuts } from '@/modules/commands/shortcuts';
+import { installShortcuts, WORK_EVERYWHERE } from '@/modules/commands/shortcuts';
 import type { CommandCategory } from '@/modules/commands/types';
 import { DropZone } from '@/modules/documents/DropZone';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
@@ -23,6 +24,7 @@ import { SettingsDialog } from '@/modules/settings/SettingsDialog';
 import { useUi } from '@/modules/settings/uiStore';
 import { subscribeUiEvents } from '@/services/ipc';
 import { currentBindings } from './bindings';
+import { focusEditor } from './focus';
 import { shortcutText, syncNativeMenu } from './nativeMenu';
 import { ClosePrompt } from './ClosePrompt';
 import { PromptDialog } from '@/components/prompt/PromptDialog';
@@ -76,7 +78,11 @@ export function App() {
   useEffect(() => {
     void subscribeUiEvents((event) => {
       if (event.kind === 'command') {
-        void runCommand(event.command);
+        // Behind a dialog the menu does nothing, like the shortcuts.
+        if (!dialogOpen() || WORK_EVERYWHERE.has(event.command)) {
+          closeMenus();
+          void runCommand(event.command);
+        }
       } else if (event.kind === 'openRequested') {
         void useWorkspace.getState().takeOpenRequests();
       } else if (event.kind === 'automaticBackup') {
@@ -94,6 +100,7 @@ export function App() {
         platform: () => useUi.getState().state?.platform ?? 'windows',
         bindings: currentBindings,
         isRecording: () => useUi.getState().recording,
+        isCovered: () => dialogOpen() || menuOpen(),
         onConflict: (chord) => {
           const platform = useUi.getState().state?.platform ?? 'windows';
           useUi.getState().showNotice({
@@ -123,9 +130,10 @@ export function App() {
       if (
         event.key === 'Escape' &&
         (!event.defaultPrevented || fromEditor) &&
+        !event.isComposing &&
         ui.focusMode &&
-        !ui.paletteOpen &&
-        ui.settingsSection === null
+        !dialogOpen() &&
+        !menuOpen()
       ) {
         event.preventDefault();
         void ui.setFocusMode(false);
@@ -147,8 +155,15 @@ export function App() {
     useUi.getState().setPaletteOpen(false);
   }, []);
   const closeNotice = useCallback(() => {
-    useUi.getState().showNotice(null);
-    useWorkspace.setState({ lastError: null });
+    // Only what was on screen: an error behind it has not been read yet.
+    if (useUi.getState().notice) {
+      useUi.getState().showNotice(null);
+    } else {
+      useWorkspace.setState({ lastError: null });
+    }
+    if (document.activeElement?.closest('[data-testid="notice"]')) {
+      focusEditor();
+    }
   }, []);
 
   const paletteEntries: PaletteEntry[] = paletteOpen
