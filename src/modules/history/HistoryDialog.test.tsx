@@ -81,7 +81,7 @@ describe('HistoryDialog', () => {
     await waitFor(() => {
       expect(screen.getByTestId('history-table')).toBeTruthy();
     });
-    expect(screen.getByTestId('history-counts').textContent).toBe('1 Zeilen entfernt, 1 hinzugefügt');
+    expect(screen.getByTestId('history-counts').textContent).toBe('1 Zeile entfernt, 1 hinzugefügt');
     const removed = document.querySelector('[data-line="removed"]');
     const added = document.querySelector('[data-line="added"]');
     expect(removed?.textContent).toContain('Alter Satz.');

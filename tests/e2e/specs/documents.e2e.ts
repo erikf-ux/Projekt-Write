@@ -247,7 +247,7 @@ describe('Library documents (Phase 5 and 6)', () => {
     // The newest version against the current state: one line changed.
     expect(await chosenVersion('history-left')).toContain('Fassung 1');
     expect(await chosenVersion('history-right')).toBe('Aktueller Stand');
-    await expect($('[data-testid="history-counts"]')).toHaveText('1 Zeilen entfernt, 1 hinzugefügt');
+    await expect($('[data-testid="history-counts"]')).toHaveText('1 Zeile entfernt, 1 hinzugefügt');
     await expect($('[data-testid="history-table"] [data-line="removed"]')).toHaveText(
       expect.stringContaining('Erste Fassung'),
     );

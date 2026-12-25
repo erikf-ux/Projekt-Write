@@ -65,6 +65,9 @@ function shown(table: HTMLElement): string[] {
   });
 }
 
+/** Thousands of rows take jsdom under a second, on a busy machine several. */
+const MANY_ROWS_MS = 20_000;
+
 describe('versions of a book', () => {
   beforeEach(() => {
     useLocale.setState({ locale: 'de' });
@@ -77,7 +80,7 @@ describe('versions of a book', () => {
 
   it('shows the changed paragraph with three lines before and after it', async () => {
     const table = await compare(change(2900));
-    expect(screen.getByTestId('history-counts').textContent).toBe('1 Zeilen entfernt, 1 hinzugefügt');
+    expect(screen.getByTestId('history-counts').textContent).toBe('1 Zeile entfernt, 1 hinzugefügt');
     expect(shown(table)).toEqual([
       '[5.795 gleiche Zeilen]',
       '',
@@ -106,7 +109,7 @@ describe('versions of a book', () => {
     expect(shown(table).slice(0, 3)).toEqual(['Absatz 1', '', 'Absatz 2']);
     expect(shown(table)[1000]).toBe('[4.795 gleiche Zeilen]');
     expect(document.activeElement?.textContent).toBe('4.795 gleiche Zeilen');
-  });
+  }, MANY_ROWS_MS);
 
   it('goes to the next and the previous change', async () => {
     const table = await compare(change(10, 1500, 2900));
@@ -146,5 +149,5 @@ describe('versions of a book', () => {
     fireEvent.click(buttons[0] as HTMLButtonElement);
     expect(shown(table)).toHaveLength(2001);
     expect(shown(table).at(-1)).toBe('[3.999 gleiche Zeilen]');
-  });
+  }, MANY_ROWS_MS);
 });
