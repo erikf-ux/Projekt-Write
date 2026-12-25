@@ -4,7 +4,8 @@
  * restoring a version. Restoring saves the current state as a version first
  * (Rust), so nothing is lost.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, UnfoldVertical } from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT, type MessageKey } from '@/i18n';
@@ -16,7 +17,17 @@ import type { CommandError } from '@/types/generated/CommandError';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import type { VersionKind } from '@/types/generated/VersionKind';
 import type { VersionSummary } from '@/types/generated/VersionSummary';
-import { changeCounts, diffLines, sideBySide, splitLines } from './diff';
+import {
+  changeCounts,
+  changes,
+  diffLines,
+  endOfShown,
+  foldedStretches,
+  sideBySide,
+  splitLines,
+  type SideBySideRow,
+  type Stretch,
+} from './diff';
 import { useHistory } from './historyStore';
 
 export { useHistory } from './historyStore';
@@ -24,6 +35,8 @@ export { useHistory } from './historyStore';
 const CURRENT = 'current';
 /** Rows shown at most; longer comparisons say how many were left out. */
 const MAX_ROWS = 5000;
+/** Lines a folded stretch opens with one click: a whole book takes long to draw. */
+const OPEN_ROWS = 1000;
 
 const KIND_KEYS: Record<VersionKind, MessageKey> = {
   auto: 'history.kind.auto',
@@ -231,7 +244,7 @@ function History({ documentId }: { documentId: string }) {
           </div>
           <p className="text-ui mt-1 text-muted">{t('history.restoreHint')}</p>
           {comparison ? (
-            <ComparisonTable rows={comparison.rows} t={t} />
+            <Comparison key={`${left ?? ''} ${right}`} rows={comparison.rows} />
           ) : (
             <p role="status" className="text-ui mt-3 text-muted">
               {t('history.loading')}
@@ -250,38 +263,159 @@ function History({ documentId }: { documentId: string }) {
 
 const MARK = { removed: '−', added: '+', same: ' ' } as const;
 
-function ComparisonTable({ rows, t }: { rows: ReturnType<typeof sideBySide>; t: ReturnType<typeof useT> }) {
-  const shown = rows.slice(0, MAX_ROWS);
+/** Two texts side by side: the changes with the lines around them, the rest folded. */
+function Comparison({ rows }: { rows: readonly SideBySideRow[] }) {
+  const t = useT();
+  const locale = useLocale((state) => state.locale);
+  const number = new Intl.NumberFormat(locale);
+  const { found, begins, folded, end } = useMemo(() => {
+    const all = changes(rows);
+    const stretches = foldedStretches(all, rows.length);
+    const last = endOfShown(MAX_ROWS, stretches, rows.length);
+    return {
+      found: all.filter(({ from }) => from < last),
+      begins: new Map(all.map(({ from }, index) => [from, index])),
+      folded: stretches.filter(({ from }) => from < last),
+      end: last,
+    };
+  }, [rows]);
+  /** How many lines of a folded stretch are open, by its first row. */
+  const [opened, setOpened] = useState<Record<number, number>>({});
+  const [current, setCurrent] = useState(0);
+  const area = useRef<HTMLDivElement>(null);
+
+  const open = ({ from, to }: Stretch) => {
+    const lines = (opened[from] ?? 0) + OPEN_ROWS;
+    setOpened({ ...opened, [from]: lines });
+    if (from + lines >= to) {
+      // The button goes away and must not take the focus out of the dialog.
+      area.current?.focus({ preventScroll: true });
+    }
+  };
+
+  const go = (step: number) => {
+    const next = (current + step + found.length) % found.length;
+    setCurrent(next);
+    const target = area.current?.querySelector(`[data-change="${String(next)}"]`);
+    if (area.current && target) {
+      // `scrollIntoView` would also scroll what lies behind the dialog.
+      const distance = target.getBoundingClientRect().top - area.current.getBoundingClientRect().top;
+      area.current.scrollTop += distance - area.current.clientHeight / 4;
+    }
+  };
+
+  const marked = found[current];
+  const body: ReactNode[] = [];
+  let index = 0;
+  const show = (to: number) => {
+    for (; index < to; index += 1) {
+      body.push(
+        <Row
+          key={index}
+          row={rows[index] as SideBySideRow}
+          change={begins.get(index)}
+          current={marked !== undefined && index >= marked.from && index < marked.to}
+        />,
+      );
+    }
+  };
+  for (const stretch of folded) {
+    const until = Math.min(stretch.from + (opened[stretch.from] ?? 0), stretch.to);
+    show(until);
+    if (until < stretch.to) {
+      body.push(
+        <tr key={`folded-${String(stretch.from)}`}>
+          <td colSpan={2} className="border-y border-muted/40 p-0">
+            <button
+              type="button"
+              aria-expanded={false}
+              className="flex w-full items-center gap-2 bg-sidebar px-2 py-1 font-sans text-muted hover:text-fg"
+              onClick={() => {
+                open(stretch);
+              }}
+            >
+              <UnfoldVertical size={14} aria-hidden="true" />
+              {t('history.equalLines', { count: number.format(stretch.to - until) })}
+            </button>
+          </td>
+        </tr>,
+      );
+    }
+    index = stretch.to;
+  }
+  show(end);
+
   return (
-    <div className="mt-3 max-h-[60vh] overflow-auto rounded-pw border border-muted/40">
-      <table className="text-ui w-full table-fixed border-collapse font-mono" data-testid="history-table">
-        <thead className="sticky top-0 bg-sidebar">
-          <tr>
-            <th className="w-1/2 px-2 py-1 text-left font-sans font-semibold">{t('history.left')}</th>
-            <th className="w-1/2 px-2 py-1 text-left font-sans font-semibold">{t('history.right')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((row, index) => (
-            <tr key={index} className="align-top">
-              <Cell side={row.left} />
-              <Cell side={row.right} />
-            </tr>
+    <>
+      {found.length > 0 ? (
+        <div className="text-ui mt-3 flex flex-wrap items-center gap-2">
+          {([-1, 1] as const).map((step) => (
+            <button
+              key={step}
+              type="button"
+              className="text-ui inline-flex h-7 items-center gap-1 rounded-pw border border-muted px-3 text-fg"
+              onClick={() => {
+                go(step);
+              }}
+            >
+              {step < 0 ? (
+                <ArrowUp size={14} aria-hidden="true" />
+              ) : (
+                <ArrowDown size={14} aria-hidden="true" />
+              )}
+              {t(step < 0 ? 'history.previousChange' : 'history.nextChange')}
+            </button>
           ))}
-        </tbody>
-      </table>
-      {rows.length > MAX_ROWS ? (
-        <p className="text-ui p-2 text-muted">{t('history.truncated', { count: rows.length - MAX_ROWS })}</p>
+          <span role="status" className="text-muted" data-testid="history-position">
+            {t('history.position', { index: number.format(current + 1), count: number.format(found.length) })}
+          </span>
+        </div>
       ) : null}
-    </div>
+      <div
+        ref={area}
+        tabIndex={0}
+        role="region"
+        aria-label={t('history.comparison')}
+        className="mt-3 max-h-[60vh] overflow-auto rounded-pw border border-muted/40"
+      >
+        <table className="text-ui w-full table-fixed border-collapse font-mono" data-testid="history-table">
+          <thead className="sticky top-0 bg-sidebar">
+            <tr>
+              <th className="w-1/2 px-2 py-1 text-left font-sans font-semibold">{t('history.left')}</th>
+              <th className="w-1/2 px-2 py-1 text-left font-sans font-semibold">{t('history.right')}</th>
+            </tr>
+          </thead>
+          <tbody>{body}</tbody>
+        </table>
+        {end < rows.length ? (
+          <p className="text-ui p-2 text-muted">
+            {t('history.truncated', { count: number.format(rows.length - end) })}
+          </p>
+        ) : null}
+      </div>
+    </>
   );
 }
 
-function Cell({
-  side,
+/** `change`: the number of the change that begins here. */
+const Row = memo(function Row({
+  row,
+  change,
+  current,
 }: {
-  side: { number: number; text: string; kind: 'same' | 'removed' | 'added' } | null;
+  row: SideBySideRow;
+  change: number | undefined;
+  current: boolean;
 }) {
+  return (
+    <tr className="align-top" data-change={change} aria-current={current || undefined}>
+      <Cell side={row.left} current={current} />
+      <Cell side={row.right} current={current} />
+    </tr>
+  );
+});
+
+function Cell({ side, current }: { side: SideBySideRow['left'] | SideBySideRow['right']; current: boolean }) {
   if (!side) {
     return <td className="border-l border-muted/20 bg-sidebar/60" />;
   }
@@ -293,7 +427,10 @@ function Cell({
         : 'border-l border-muted/20';
   return (
     <td className={`px-2 py-0.5 break-words whitespace-pre-wrap ${tone}`} data-line={side.kind}>
-      <span aria-hidden="true" className="mr-2 inline-block w-8 text-right text-muted select-none">
+      <span
+        aria-hidden="true"
+        className={`mr-2 inline-block min-w-8 px-0.5 text-right select-none ${current ? 'rounded-pw bg-accent text-surface' : 'text-muted'}`}
+      >
         {side.number}
       </span>
       <span aria-hidden="true" className="mr-1 select-none">

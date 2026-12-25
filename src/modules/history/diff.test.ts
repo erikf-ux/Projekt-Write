@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { changeCounts, diffLines, MAX_EDITS, sideBySide, splitLines, type DiffLine } from './diff';
+import {
+  changeCounts,
+  changes,
+  diffLines,
+  foldedStretches,
+  MAX_EDITS,
+  sideBySide,
+  splitLines,
+  type DiffLine,
+} from './diff';
 
 /** Applies an edit script: the old text from the same and removed lines, the new from same and added. */
 function sides(lines: readonly DiffLine[]): [string[], string[]] {
@@ -63,5 +72,31 @@ describe('diff', () => {
     const lines = diffLines(a, b);
     expect(sides(lines)).toEqual([a, b]);
     expect(changeCounts(lines)).toEqual({ removed: MAX_EDITS, added: MAX_EDITS });
+  });
+
+  it('folds equal lines that are further than three lines from a change', () => {
+    const lines = Array.from({ length: 30 }, (_, index) => `Zeile ${String(index)}`);
+    const fold = (...changed: number[]) => {
+      const after = lines.map((line, index) => (changed.includes(index) ? `${line}, neu` : line));
+      const rows = sideBySide(diffLines(lines, after));
+      return foldedStretches(changes(rows), rows.length);
+    };
+    expect(fold(10)).toEqual([
+      { from: 0, to: 7 },
+      { from: 14, to: 30 },
+    ]);
+    // Two changes in a row are one; between 10 and 18 one line would be left, which stays.
+    expect(fold(9, 10, 18)).toEqual([
+      { from: 0, to: 6 },
+      { from: 22, to: 30 },
+    ]);
+    expect(fold(10, 19)).toEqual([
+      { from: 0, to: 7 },
+      { from: 14, to: 16 },
+      { from: 23, to: 30 },
+    ]);
+    // Changes at both ends, and no change at all.
+    expect(fold(0, 29)).toEqual([{ from: 4, to: 26 }]);
+    expect(fold()).toEqual([]);
   });
 });

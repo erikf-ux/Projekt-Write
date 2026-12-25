@@ -158,6 +158,63 @@ export function sideBySide(lines: readonly DiffLine[]): SideBySideRow[] {
   return rows;
 }
 
+/** A run of rows: `from`, and `to` behind its last one. */
+export interface Stretch {
+  from: number;
+  to: number;
+}
+
+/** The changes from top to bottom; changed rows without an equal one between them are one. */
+export function changes(rows: readonly SideBySideRow[]): Stretch[] {
+  const found: Stretch[] = [];
+  let last: Stretch | null = null;
+  rows.forEach((row, index) => {
+    if (row.left?.kind === 'same' && row.right?.kind === 'same') {
+      last = null;
+    } else if (last) {
+      last.to = index + 1;
+    } else {
+      last = { from: index, to: index + 1 };
+      found.push(last);
+    }
+  });
+  return found;
+}
+
+/** Equal lines that stay before and after a change. */
+const CONTEXT_LINES = 3;
+
+/**
+ * The equal rows to fold among `length` rows: all but the lines around the
+ * changes. Without a change nothing folds, the text itself is then all there
+ * is to see. A single row stays: the one saying so would take its place.
+ */
+export function foldedStretches(found: readonly Stretch[], length: number): Stretch[] {
+  const first = found[0];
+  if (!first) {
+    return [];
+  }
+  return [
+    { from: 0, to: first.from - CONTEXT_LINES },
+    ...found.map(({ to }, index) => {
+      const next = found[index + 1];
+      return { from: to + CONTEXT_LINES, to: next ? next.from - CONTEXT_LINES : length };
+    }),
+  ].filter(({ from, to }) => to - from > 1);
+}
+
+/** The row behind the last one that shows when `limit` rows are drawn and `folded` ones are not. */
+export function endOfShown(limit: number, folded: readonly Stretch[], length: number): number {
+  let end = limit;
+  for (const { from, to } of folded) {
+    if (from >= end) {
+      break;
+    }
+    end += to - from;
+  }
+  return Math.min(end, length);
+}
+
 /** Counts of the changes, for the summary above the comparison. */
 export function changeCounts(lines: readonly DiffLine[]): { removed: number; added: number } {
   let removed = 0;
