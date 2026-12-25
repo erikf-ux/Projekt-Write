@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use project_write_lib::clock::{Generators, ManualClock, RandomIds, Timestamp};
+use project_write_lib::error::ErrorCode;
 use project_write_lib::services::backup;
 use project_write_lib::services::session::{AppDirs, LibrarySession};
 use project_write_lib::services::settings::app::AppSettingsStore;
@@ -113,4 +114,61 @@ fn retention_never_touches_files_the_user_named() {
     }
     // They do not take the place of a daily backup either.
     assert_eq!(left.len(), of_the_user.len() + 7);
+}
+
+/// Stage 5 through the session: the open library stays the open one until
+/// the interface has saved what is open in it, and "Abbrechen" stops a check
+/// and a restore without leaving anything behind.
+#[tokio::test]
+async fn restoring_can_be_cancelled_and_switches_the_library_only_when_asked() {
+    let dir = common::temp_dir("pw-backup-restore-");
+    let (session, old) = session_with_library(dir.path(), Generators::system()).await;
+    let session = Arc::new(session);
+    let summary = session.create_backup(|_| {}).await.unwrap();
+    let made = backup::own_backups(
+        &old.join("backups"),
+        Uuid::parse_str(&summary.library_id).unwrap(),
+    )
+    .unwrap()
+    .remove(0);
+    let parent = dir.path().join("Ziel");
+    fs::create_dir_all(&parent).unwrap();
+
+    let stop = Arc::clone(&session);
+    let error = session
+        .restore_backup(&made, &parent, move |_| {
+            assert!(stop.cancel_backup());
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::BackupCancelled);
+    assert!(names(&parent).is_empty(), "{:?}", names(&parent));
+    assert!(session.open_restored().await.is_err());
+
+    let checking = session.start_unpacking();
+    let stop = Arc::clone(&session);
+    let scratch = dir.path().join("Prüfung");
+    fs::create_dir_all(&scratch).unwrap();
+    let result = backup::check_summary(
+        &made,
+        &scratch,
+        Some(checking.cancel()),
+        Arc::new(move |_| {
+            stop.cancel_backup();
+        }),
+    )
+    .await;
+    assert!(matches!(result, Err(backup::BackupError::Cancelled)));
+    drop(checking);
+    assert!(names(&scratch).is_empty());
+    assert!(!session.cancel_backup(), "nothing runs any more");
+
+    session
+        .restore_backup(&made, &parent, |_| {})
+        .await
+        .unwrap();
+    assert_eq!(session.library_path().await.unwrap(), old);
+    session.open_restored().await.unwrap();
+    assert!(session.library_path().await.unwrap().starts_with(&parent));
+    session.close().await;
 }

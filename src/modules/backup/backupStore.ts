@@ -5,14 +5,31 @@
  */
 import { create } from 'zustand';
 import { translate, useLocale } from '@/i18n';
+import { saveSessionNow, startSessionTracking, stopSessionTracking } from '@/modules/documents/sessionTabs';
+import { holdInput, useWorkspace } from '@/modules/documents/workspaceStore';
 import { useLibrary } from '@/modules/library/libraryStore';
-import { useUi } from '@/modules/settings/uiStore';
+import { type Notice, useUi } from '@/modules/settings/uiStore';
 import { call, callWithProgress } from '@/services/ipc';
 import type { BackupOverview } from '@/types/generated/BackupOverview';
 import type { BackupProgress } from '@/types/generated/BackupProgress';
 import type { CommandError } from '@/types/generated/CommandError';
 
 const t = (key: Parameters<typeof translate>[1]) => translate(useLocale.getState().locale, key);
+
+/**
+ * Saves the open documents of the library; the first one that cannot be
+ * saved is the answer. External files do not matter here: they are not in
+ * the library, and their tabs stay.
+ */
+async function saveDocuments(): Promise<{ id: string; title: string } | null> {
+  await useWorkspace.getState().flushAll();
+  const { tabs, open } = useWorkspace.getState();
+  return (
+    tabs
+      .flatMap((id) => open[id] ?? [])
+      .find((document) => !document.external && document.state !== 'saved') ?? null
+  );
+}
 
 interface BackupStore {
   overview: BackupOverview | null;
@@ -28,6 +45,8 @@ interface BackupStore {
   cancel: () => Promise<void>;
   check: () => Promise<boolean>;
   restore: () => Promise<boolean>;
+  /** Opens the restored library; what is open in the old one is saved first. */
+  openRestored: (folder: string) => Promise<boolean>;
 }
 
 export const useBackup = create<BackupStore>((set, get) => {
@@ -76,6 +95,8 @@ export const useBackup = create<BackupStore>((set, get) => {
       }
       set({ busy: true, progress: null, error: null });
       useUi.getState().showNotice({ tone: 'info', key: 'backup.running' });
+      // Section 21, step 1: what is typed belongs into the backup.
+      const unsaved = await saveDocuments();
       const result = await callWithProgress('backup_create', {}, onProgress);
       set({ busy: false, progress: null });
       await get().load();
@@ -89,10 +110,16 @@ export const useBackup = create<BackupStore>((set, get) => {
           );
         return false;
       }
+      const details: NonNullable<Notice['details']> = [];
+      if (unsaved) {
+        details.push({ key: 'backup.withoutUnsaved', params: { title: unsaved.title } });
+      }
       useUi.getState().showNotice({
-        tone: 'info',
+        // What is not in the backup must not disappear after a few seconds.
+        tone: details.length > 0 ? 'error' : 'info',
         key: 'backup.done',
         params: { documents: result.value.documents, media: result.value.media },
+        details,
       });
       return true;
     },
@@ -109,7 +136,13 @@ export const useBackup = create<BackupStore>((set, get) => {
       const result = await callWithProgress('backup_check', { title: t('command.backup.check') }, onProgress);
       set({ busy: false, progress: null });
       if (!result.ok) {
-        useUi.getState().showNotice({ tone: 'error', key: 'backup.checkFailed', error: result.error });
+        useUi
+          .getState()
+          .showNotice(
+            result.error.code === 'BACKUP_CANCELLED'
+              ? { tone: 'info', key: 'backup.checkCancelled' }
+              : { tone: 'error', key: 'backup.checkFailed', error: result.error },
+          );
         return false;
       }
       if (!result.value) {
@@ -132,21 +165,95 @@ export const useBackup = create<BackupStore>((set, get) => {
         return false;
       }
       set({ busy: true, progress: null });
-      const result = await callWithProgress(
-        'backup_restore',
-        { fileTitle: t('backup.restoreFile'), folderTitle: t('backup.restoreFolder') },
-        onProgress,
-      );
-      set({ busy: false, progress: null });
-      if (!result.ok) {
-        useUi.getState().showNotice({ tone: 'error', key: 'backup.restoreFailed', error: result.error });
+      const unsaved = await saveDocuments();
+      if (unsaved) {
+        set({ busy: false });
+        useWorkspace.getState().activate(unsaved.id);
+        useUi.getState().showNotice({
+          tone: 'error',
+          key: 'backup.restoreUnsaved',
+          params: { title: unsaved.title },
+        });
         return false;
       }
-      if (!result.value) {
-        return false;
+      // What is typed from here on would be missing in the restored library.
+      const release = holdInput(useWorkspace.getState().tabs);
+      let told = false;
+      try {
+        const result = await callWithProgress(
+          'backup_restore',
+          { fileTitle: t('backup.restoreFile'), folderTitle: t('backup.restoreFolder') },
+          (progress) => {
+            if (!told) {
+              told = true;
+              useUi.getState().showNotice({ tone: 'info', key: 'backup.restoring' });
+            }
+            onProgress(progress);
+          },
+        );
+        if (!result.ok) {
+          useUi
+            .getState()
+            .showNotice(
+              result.error.code === 'BACKUP_CANCELLED'
+                ? { tone: 'info', key: 'backup.restoreCancelled' }
+                : { tone: 'error', key: 'backup.restoreFailed', error: result.error },
+            );
+          return false;
+        }
+        return result.value ? await get().openRestored(result.value.folder) : false;
+      } finally {
+        release();
+        set({ busy: false, progress: null });
       }
-      // The restored library is the open one now; the old one stays.
-      useLibrary.setState({ status: result.value });
+    },
+
+    openRestored: async (folder) => {
+      // From here to the last tab closed nothing can be typed: Rust writes
+      // into the library that is open, and its documents have the same IDs.
+      const release = holdInput(useWorkspace.getState().tabs);
+      const notOpened = (reason: Pick<Notice, 'error' | 'details'>) => {
+        useUi.getState().showNotice({
+          tone: 'error',
+          key: 'backup.restoredNotOpened',
+          params: { folder },
+          ...reason,
+          action: {
+            labelKey: 'backup.openRestored',
+            run: () => {
+              void get().openRestored(folder);
+            },
+          },
+        });
+        return false;
+      };
+      try {
+        const unsaved = await saveDocuments();
+        if (unsaved) {
+          useWorkspace.getState().activate(unsaved.id);
+          return notOpened({
+            details: [{ key: 'backup.notSaved', params: { title: unsaved.title } }],
+          });
+        }
+        const wasOpen = useLibrary.getState().status?.state === 'open';
+        if (wasOpen) {
+          await saveSessionNow();
+          stopSessionTracking();
+        }
+        const result = await call('backup_open_restored', {});
+        if (!result.ok) {
+          if (wasOpen) {
+            startSessionTracking();
+          }
+          return notOpened({ error: result.error });
+        }
+        // The restored library is the open one now; the old one stays. Its
+        // tabs close before anything can be typed into them again.
+        await useWorkspace.getState().reset();
+        useLibrary.setState({ status: result.value });
+      } finally {
+        release();
+      }
       useUi.getState().showNotice({ tone: 'info', key: 'backup.restored' });
       await get().load();
       return true;

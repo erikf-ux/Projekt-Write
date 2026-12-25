@@ -3668,12 +3668,16 @@ fn backups_are_created_checked_and_restored_through_the_commands() {
     .unwrap_err();
     assert_error_code(&error, "BACKUP_REFUSED");
 
-    // Stage 5: into a new folder inside the chosen one; that library opens.
+    // Stage 5: into a new folder inside the chosen one. The open library
+    // stays the open one until the interface has saved what is open in it.
+    let error = call(&app, "backup_open_restored", json!({})).unwrap_err();
+    assert_error_code(&error, "LIBRARY_NOT_FOUND");
+    let before = library_folder(&app);
     let parent = app.path("Wiederherstellung");
     std::fs::create_dir_all(&parent).unwrap();
     app.picker.push(Some(backup_file));
     app.picker.push(Some(parent.clone()));
-    let status = invoke(
+    let answer = invoke(
         &app.webview,
         "backup_restore",
         json!({
@@ -3682,8 +3686,11 @@ fn backups_are_created_checked_and_restored_through_the_commands() {
         }),
     )
     .unwrap();
+    assert_eq!(library_folder(&app), before);
+    let status = call(&app, "backup_open_restored", json!({})).unwrap();
     assert_eq!(status["state"], "open", "{status}");
     let restored = library_folder(&app);
+    assert_eq!(answer["folder"], restored.to_string_lossy().as_ref());
     assert!(restored.starts_with(&parent), "{}", restored.display());
     let read = call(&app, "document_read", json!({ "id": id })).unwrap();
     assert_eq!(read["text"], "Gesichert\n");
@@ -3698,6 +3705,7 @@ fn backups_are_created_checked_and_restored_through_the_commands() {
         ("backup_set_options", json!({ "keep": 0 }), "keep"),
         ("backup_set_options", json!({ "keep": 101 }), "keep"),
         ("backup_restore", json!({ "fileTitle": "a" }), "request"),
+        ("backup_open_restored", json!({ "path": "/tmp" }), "request"),
         ("backup_create", json!({ "target": "/tmp" }), "request"),
     ] {
         let body = if matches!(command, "backup_check" | "backup_restore" | "backup_create") {

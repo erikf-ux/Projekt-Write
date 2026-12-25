@@ -103,6 +103,7 @@ import type { BackupOverview } from '@/types/generated/BackupOverview';
 import type { BackupProgress } from '@/types/generated/BackupProgress';
 import type { BackupSummary } from '@/types/generated/BackupSummary';
 import type { DialogTitleRequest } from '@/types/generated/DialogTitleRequest';
+import type { RestoredBackup } from '@/types/generated/RestoredBackup';
 import type { RestoreRequest } from '@/types/generated/RestoreRequest';
 import type { ExportDocumentRequest } from '@/types/generated/ExportDocumentRequest';
 import type { ExportOutcome } from '@/types/generated/ExportOutcome';
@@ -234,7 +235,8 @@ export interface Commands {
   backup_create: { request: EmptyRequest; response: BackupSummary };
   backup_cancel: { request: EmptyRequest; response: boolean };
   backup_check: { request: DialogTitleRequest; response: BackupSummary | null };
-  backup_restore: { request: RestoreRequest; response: LibraryStatus | null };
+  backup_restore: { request: RestoreRequest; response: RestoredBackup | null };
+  backup_open_restored: { request: EmptyRequest; response: LibraryStatus };
   export_document: { request: ExportDocumentRequest; response: ExportOutcome | null };
   export_library_begin: { request: ExportLibraryRequest; response: ExportPlan | null };
   export_library_add: { request: ExportLibraryAddRequest; response: null };

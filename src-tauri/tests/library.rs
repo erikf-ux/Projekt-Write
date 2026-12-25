@@ -460,6 +460,7 @@ async fn pending_migrations_are_preceded_by_a_checked_backup() {
     project_write_lib::services::backup::restore(
         &path.join(&backup),
         &restored,
+        None,
         std::sync::Arc::new(|_| {}),
     )
     .await

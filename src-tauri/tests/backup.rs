@@ -221,13 +221,13 @@ async fn a_backup_restores_with_every_checksum() {
 
     let scratch = dir.path().join("scratch");
     fs::create_dir_all(&scratch).unwrap();
-    let summary = backup::check_summary(&outcome.path, &scratch, no_progress())
+    let summary = backup::check_summary(&outcome.path, &scratch, None, no_progress())
         .await
         .unwrap();
     assert_eq!(summary, outcome.summary);
 
     let restored = dir.path().join("wiederhergestellt");
-    backup::restore(&outcome.path, &restored, no_progress())
+    backup::restore(&outcome.path, &restored, None, no_progress())
         .await
         .unwrap();
     // Every file is there with its checksum, and nothing else.
@@ -427,7 +427,7 @@ async fn a_changed_or_damaged_backup_is_refused() {
         let checked = backup::check(&file, &scratch, None, no_progress()).await;
         assert!(checked.is_err(), "{what} was accepted");
         let restored = dir.path().join(format!("restore-{index}"));
-        let result = backup::restore(&file, &restored, no_progress()).await;
+        let result = backup::restore(&file, &restored, None, no_progress()).await;
         assert!(result.is_err(), "{what} was restored");
         assert!(!restored.exists(), "{what} left the target behind");
     }
@@ -458,7 +458,7 @@ async fn a_changed_or_damaged_backup_is_refused() {
     fs::create_dir_all(&full).unwrap();
     fs::write(full.join("x"), b"x").unwrap();
     assert!(matches!(
-        backup::restore(&good, &full, no_progress()).await,
+        backup::restore(&good, &full, None, no_progress()).await,
         Err(BackupError::TargetNotEmpty)
     ));
 }
@@ -516,7 +516,7 @@ async fn a_backup_while_documents_are_saved_is_consistent() {
     // In every backup each row of the database describes the file next to it.
     for (index, backup_path) in paths.iter().enumerate() {
         let restored = dir.path().join(format!("r{index}"));
-        backup::restore(backup_path, &restored, no_progress())
+        backup::restore(backup_path, &restored, None, no_progress())
             .await
             .unwrap();
         let library = open(&restored).await;

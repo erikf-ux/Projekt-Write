@@ -5,7 +5,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
 use ts_rs::TS;
@@ -108,6 +108,14 @@ impl Validate for RestoreRequest {
     }
 }
 
+/// Answer of `backup_restore`: the new library folder, for display.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RestoredBackup {
+    pub folder: String,
+}
+
 fn backup_filter() -> FileFilter {
     FileFilter {
         name: "Project Write Backup".to_owned(),
@@ -175,7 +183,7 @@ pub async fn backup_create(
     state.session.create_backup(throttled(on_progress)).await
 }
 
-/// Stops the running backup; `false` if none runs.
+/// Stops the running backup, check or restore; `false` if none runs.
 #[tauri::command]
 pub async fn backup_cancel(
     state: State<'_, AppState>,
@@ -207,20 +215,27 @@ pub async fn backup_check(
         return Ok(None);
     };
     let scratch = state.session.scratch_dir().await?;
-    let progress = throttled(on_progress);
-    let result = backup::check_summary(&path, &scratch, std::sync::Arc::new(progress)).await;
+    let unpacking = state.session.start_unpacking();
+    let result = backup::check_summary(
+        &path,
+        &scratch,
+        Some(unpacking.cancel()),
+        std::sync::Arc::new(throttled(on_progress)),
+    )
+    .await;
     let _ = std::fs::remove_dir_all(&scratch);
     result.map(Some).map_err(backup_error)
 }
 
 /// Stage 5: a backup from the file dialog into a new folder inside the
-/// folder chosen next; then that library opens. `None` if cancelled.
+/// folder chosen next. `backup_open_restored` opens it, once the interface
+/// has saved what is open. `None` if a dialog was cancelled.
 #[tauri::command]
 pub async fn backup_restore(
     state: State<'_, AppState>,
     request: Input<RestoreRequest>,
     on_progress: Channel<BackupProgress>,
-) -> Result<Option<LibraryStatus>, CommandError> {
+) -> Result<Option<RestoredBackup>, CommandError> {
     let request = request.into_inner();
     let file = state.export_files.pick_file(
         FileDialog::Open,
@@ -241,10 +256,20 @@ pub async fn backup_restore(
     let Ok(Some(parent)) = folder.await else {
         return Ok(None);
     };
-    let target = state.session.restore_target(&parent)?;
-    let progress = throttled(on_progress);
-    backup::restore(&path, &target, std::sync::Arc::new(progress))
-        .await
-        .map_err(backup_error)?;
-    state.session.open_restored(&target).await.map(Some)
+    let folder = state
+        .session
+        .restore_backup(&path, &parent, throttled(on_progress))
+        .await?;
+    Ok(Some(RestoredBackup { folder }))
+}
+
+/// Opens the library that `backup_restore` made; the old one stays where it
+/// is.
+#[tauri::command]
+pub async fn backup_open_restored(
+    state: State<'_, AppState>,
+    request: Input<EmptyRequest>,
+) -> Result<LibraryStatus, CommandError> {
+    let _ = request.into_inner();
+    state.session.open_restored().await
 }

@@ -264,6 +264,10 @@ pub struct LibrarySession {
     move_cancel: Mutex<Option<Arc<AtomicBool>>>,
     /// A backup in progress (ADR 0021).
     backup: Arc<Mutex<backup::control::Activity>>,
+    /// The cancel flag of a check or restore in progress.
+    unpacking: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+    /// A restored library that waits to be opened.
+    restored: Mutex<Option<PathBuf>>,
     /// The daily automatic backup at start (off in end-to-end runs that ask).
     automatic_backups: AtomicBool,
 }
@@ -289,6 +293,8 @@ impl LibrarySession {
             tokens: Mutex::new(VecDeque::new()),
             move_cancel: Mutex::new(None),
             backup: Arc::new(Mutex::new(backup::control::Activity::default())),
+            unpacking: Arc::new(Mutex::new(None)),
+            restored: Mutex::new(None),
             automatic_backups: AtomicBool::new(automatic_backups_wanted()),
         }
     }
@@ -1127,6 +1133,31 @@ impl Drop for Running {
     }
 }
 
+/// A check or restore in progress: "Abbrechen" stops it for as long as this
+/// lives.
+pub struct Unpacking {
+    slot: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Unpacking {
+    pub fn cancel(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel)
+    }
+}
+
+impl Drop for Unpacking {
+    fn drop(&mut self) {
+        let mut slot = lock(&self.slot);
+        if slot
+            .as_ref()
+            .is_some_and(|flag| Arc::ptr_eq(flag, &self.cancel))
+        {
+            *slot = None;
+        }
+    }
+}
+
 pub(crate) fn backup_error(error: backup::BackupError) -> CommandError {
     match error {
         backup::BackupError::Refused(reason) => {
@@ -1368,7 +1399,7 @@ impl LibrarySession {
 
     /// The new folder a backup is restored into, inside `parent` (stage 5:
     /// never over an existing library).
-    pub fn restore_target(&self, parent: &Path) -> Result<PathBuf, CommandError> {
+    fn restore_target(&self, parent: &Path) -> Result<PathBuf, CommandError> {
         if !parent.is_dir() {
             return Err(CommandError::new(ErrorCode::FileSystem));
         }
@@ -1382,27 +1413,65 @@ impl LibrarySession {
         Ok(target)
     }
 
-    /// Opens a restored library and makes it the open one; the old one stays
-    /// where it is (stage 5).
-    pub async fn open_restored(&self, path: &Path) -> Result<LibraryStatus, CommandError> {
+    /// Stage 5: restores the backup at `file` into a new folder in `parent`.
+    /// The open library stays the open one until [`Self::open_restored`]:
+    /// the interface first saves what is open there. Returns the new folder
+    /// as text, for display.
+    pub async fn restore_backup(
+        &self,
+        file: &Path,
+        parent: &Path,
+        progress: impl Fn(BackupProgress) + Send + Sync + 'static,
+    ) -> Result<String, CommandError> {
+        let target = self.restore_target(parent)?;
+        let unpacking = self.start_unpacking();
+        backup::restore(file, &target, Some(unpacking.cancel()), Arc::new(progress))
+            .await
+            .map_err(backup_error)?;
+        let folder = display_path(&target);
+        *lock(&self.restored) = Some(target);
+        Ok(folder)
+    }
+
+    /// Opens the library that was restored last and makes it the open one;
+    /// the old one stays where it is (stage 5).
+    pub async fn open_restored(&self) -> Result<LibraryStatus, CommandError> {
         let mut slot = self.slot.write().await;
         if matches!(*slot, Slot::Moving) {
             return Err(CommandError::new(ErrorCode::LibraryBusy));
         }
+        // It stays known until it is open, so that a second try works.
+        let path = lock(&self.restored)
+            .clone()
+            .ok_or_else(|| CommandError::new(ErrorCode::LibraryNotFound))?;
         let (library, report) = Library::open(
-            path,
+            &path,
             OpenOptions { accept_moved: true },
             self.generators.clone(),
         )
         .await
         .map_err(library_error)?;
         self.switch_to(&mut slot, library, &report).await;
+        *lock(&self.restored) = None;
         Ok(self.describe(&slot).await)
     }
 
-    /// Stops a running backup between two files.
+    /// Registers a check or restore, so that it can be cancelled.
+    pub fn start_unpacking(&self) -> Unpacking {
+        let cancel = Arc::new(AtomicBool::new(false));
+        *lock(&self.unpacking) = Some(Arc::clone(&cancel));
+        Unpacking {
+            slot: Arc::clone(&self.unpacking),
+            cancel,
+        }
+    }
+
+    /// Stops the running check or restore, else the running backup.
     pub fn cancel_backup(&self) -> bool {
-        match &lock(&self.backup).cancel {
+        let cancel = lock(&self.unpacking)
+            .clone()
+            .or_else(|| lock(&self.backup).cancel.clone());
+        match cancel {
             Some(cancel) => {
                 cancel.store(true, Ordering::Relaxed);
                 true
