@@ -119,6 +119,11 @@ export interface OpenDocument {
   loadedText: string;
   /** The text as last saved. */
   savedText: string;
+  /**
+   * The last save failed: the file may hold the text of that save instead of
+   * `savedText` (Rust writes the file before its entry in the database).
+   */
+  fileUnknown?: boolean;
   /** Counts changes, so a save knows whether the text changed meanwhile. */
   revision: number;
   state: SaveState;
@@ -358,6 +363,9 @@ export function hasUnsavedChanges(document: OpenDocument): boolean {
   if (!document.loaded || document.readOnly) {
     return false;
   }
+  if (document.fileUnknown) {
+    return true;
+  }
   const { external } = document;
   if (
     external &&
@@ -543,7 +551,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       return writeExternal(id, document, document.external, text);
     }
     const revision = document.revision;
-    if (text === document.savedText) {
+    if (text === document.savedText && !document.fileUnknown) {
       patch(id, { state: 'saved', error: null, losses: [] });
       void discardDraft(id);
       return true;
@@ -552,14 +560,19 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     const result = await call('document_save', { id, text });
     const now = get().open[id];
     if (!result.ok) {
-      patch(id, { state: 'error', error: result.error });
+      patch(id, { state: 'error', error: result.error, fileUnknown: true });
       set({ lastError: result.error });
       return false;
     }
     set((state) => ({ documents: upsert(state.documents, result.value) }));
     if (now) {
       const unchangedSince = now.revision === revision;
-      patch(id, { savedText: text, state: unchangedSince ? 'saved' : 'pending', error: null });
+      patch(id, {
+        savedText: text,
+        fileUnknown: false,
+        state: unchangedSince ? 'saved' : 'pending',
+        error: null,
+      });
       if (unchangedSince) {
         void discardDraft(id);
       } else {
@@ -844,6 +857,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       format: document.format,
       loadedText: text,
       savedText: text,
+      fileUnknown: false,
       state: 'saved',
       error: null,
       losses: [],
@@ -1638,6 +1652,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           format,
           loadedText: text,
           savedText: text,
+          fileUnknown: false,
           state: 'saved',
           error: null,
           losses: [],

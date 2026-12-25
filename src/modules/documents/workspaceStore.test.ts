@@ -159,6 +159,25 @@ describe('workspace', () => {
     expect(useWorkspace.getState().tabs).toEqual([]);
   });
 
+  it('writes the old text again when a change is taken back after a save that failed', async () => {
+    const workspace = useWorkspace.getState();
+    await workspace.openDocument(ID_A);
+    // Rust writes the file first: it may hold the change although saving failed.
+    backend.failSave = true;
+    type(ID_A, 'Alpha und mehr');
+    expect(await workspace.flush(ID_A)).toBe(false);
+    type(ID_A, 'Alpha');
+    expect(await workspace.flush(ID_A)).toBe(false);
+    expect(useWorkspace.getState().open[ID_A]?.state).toBe('error');
+    backend.failSave = false;
+    expect(await workspace.flush(ID_A)).toBe(true);
+    expect(backend.saves).toEqual(['Alpha']);
+    expect(useWorkspace.getState().open[ID_A]?.state).toBe('saved');
+    // From here on unchanged text counts as saved again.
+    await workspace.save(ID_A);
+    expect(backend.saves).toEqual(['Alpha']);
+  });
+
   it('writes nothing for unchanged text', async () => {
     const workspace = useWorkspace.getState();
     await workspace.openDocument(ID_A);

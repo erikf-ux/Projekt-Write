@@ -111,6 +111,39 @@ async fn save_replaces_content_and_skips_unchanged_content() {
 }
 
 #[tokio::test]
+async fn saving_compares_with_the_file_not_with_its_row() {
+    let f = fixture().await;
+    let docs = f.library.documents();
+    let id = docs
+        .create("Brief", DocumentFormat::Txt, b"Alt\n")
+        .await
+        .unwrap()
+        .id;
+    let file = f.file(DocumentFormat::Txt, id);
+    // The file is written, its row is not: a full disk, or another program
+    // holds the database.
+    let database = f.library.database().writer();
+    let refuse =
+        "CREATE TRIGGER refuse BEFORE UPDATE ON documents BEGIN SELECT RAISE(ABORT, 'full'); END";
+    sqlx::query(refuse).execute(database).await.unwrap();
+    docs.save(id, b"Neu\n").await.unwrap_err();
+    sqlx::query("DROP TRIGGER refuse")
+        .execute(database)
+        .await
+        .unwrap();
+    assert_eq!(fs::read(&file).unwrap(), b"Neu\n");
+    // Undo in the editor: what the app calls saved must be in the file.
+    docs.save(id, b"Alt\n").await.unwrap();
+    assert_eq!(fs::read(&file).unwrap(), b"Alt\n");
+
+    // The file was deleted outside the app while its tab was open.
+    fs::remove_file(&file).unwrap();
+    docs.save(id, b"Alt\n").await.unwrap();
+    assert_eq!(fs::read(&file).unwrap(), b"Alt\n");
+    f.library.close().await;
+}
+
+#[tokio::test]
 async fn rename_changes_only_the_title() {
     let f = fixture().await;
     let docs = f.library.documents();
