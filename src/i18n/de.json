@@ -794,6 +794,8 @@
   "editor.mediaRefused": "„{name}“ wurde nicht eingefügt: {reason}.",
   "editor.pastedImage": "Eingefügtes Bild",
   "editor.mediaGone": "Das Medium gibt es in der Bibliothek nicht mehr.",
+  "editor.task.done": "Erledigt: {text}",
+  "editor.task.doneEmpty": "Erledigt",
   "editor.menu.label": "Bearbeiten",
   "editor.menu.cut": "Ausschneiden",
   "editor.menu.copy": "Kopieren",

@@ -164,6 +164,14 @@
   accent-color: var(--pw-color-accent);
 }
 
+/* Beside a floating image numbers, bullets and the bar of a quote stand at
+   the text, not under the image. */
+.pw-rich > ul,
+.pw-rich > ol,
+.pw-rich > blockquote {
+  display: flow-root;
+}
+
 .pw-rich blockquote {
   border-left: 3px solid var(--pw-color-text-muted);
   padding-left: 1em;
@@ -599,6 +607,16 @@
     background: none !important;
     border: 0 !important;
   }
+}
+
+/* An empty image ProseMirror puts behind an object at the end of a line; as
+   a block (Tailwind's base rule for `img`) it would make the line two. */
+img.ProseMirror-separator {
+  display: inline !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  border: none !important;
 }
 
 /* ProseMirror needs these for its gap cursor and hidden fields. */

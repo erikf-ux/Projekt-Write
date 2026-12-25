@@ -206,6 +206,14 @@
   font-size: 0.9em;
 }
 
+/* Without background graphics (off in the print dialog of Windows) a ticked
+   task would look like an open one: the tick is drawn with backgrounds. */
+#pw-print input,
+#pw-print input::before {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
 /* Links in the text colour; the underline says it is one. */
 #pw-print a {
   color: inherit;

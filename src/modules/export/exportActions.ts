@@ -266,8 +266,9 @@ const SCREEN_ATTRIBUTES = ['contenteditable', 'data-check-rule', 'draggable', 's
  * element stays.
  */
 export function stripScreenMarks(copy: HTMLElement): void {
-  for (const cursor of copy.querySelectorAll('.ProseMirror-gapcursor')) {
-    cursor.remove();
+  // The separator is an empty image behind an object at the end of a line.
+  for (const helper of copy.querySelectorAll('.ProseMirror-gapcursor, .ProseMirror-separator')) {
+    helper.remove();
   }
   for (const element of [copy, ...copy.querySelectorAll<HTMLElement>('[class]')]) {
     const marks = [...element.classList].filter((name) => SCREEN_MARK_CLASS.test(name));

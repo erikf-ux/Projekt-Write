@@ -97,12 +97,15 @@ describe('printing', () => {
     const copy = document.createElement('div');
     copy.innerHTML =
       '<p>Ein <span class="find-and-replace-result find-and-replace-result-current">Treffer</span> und <span class="find-and-replace-result">noch einer</span>.</p>' +
-      '<figure class="ProseMirror-selectednode"><img alt="Hafen"></figure><div class="ProseMirror-gapcursor"></div>';
+      '<figure class="ProseMirror-selectednode"><img alt="Hafen"></figure><div class="ProseMirror-gapcursor"></div>' +
+      '<p><sup>1</sup><img class="ProseMirror-separator" alt=""><br class="ProseMirror-trailingBreak"></p>';
     stripScreenMarks(copy);
     expect(
-      copy.querySelector('.find-and-replace-result, .ProseMirror-selectednode, .ProseMirror-gapcursor'),
+      copy.querySelector(
+        '.find-and-replace-result, .ProseMirror-selectednode, .ProseMirror-gapcursor, .ProseMirror-separator',
+      ),
     ).toBeNull();
-    expect(copy.textContent).toBe('Ein Treffer und noch einer.');
+    expect(copy.textContent).toBe('Ein Treffer und noch einer.1');
     expect(copy.querySelector('p')?.childNodes).toHaveLength(1);
     expect(copy.querySelector('figure img')).not.toBeNull();
   });

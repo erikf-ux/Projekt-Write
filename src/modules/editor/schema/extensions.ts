@@ -7,6 +7,7 @@ import { LanguagePart } from './lang';
 import type { AnyExtension } from '@tiptap/core';
 import { TableKit } from '@tiptap/extension-table';
 import StarterKit from '@tiptap/starter-kit';
+import { translate, useLocale } from '@/i18n';
 import { Image } from './image';
 import { PdfReference } from './pdfReference';
 import {
@@ -111,7 +112,24 @@ export function entityExtensions(): AnyExtension[] {
 }
 
 export function taskListExtensions(): AnyExtension[] {
-  return [MarkdownTaskList, MarkdownTaskItem.configure({ nested: true })];
+  return [
+    MarkdownTaskList,
+    MarkdownTaskItem.configure({
+      nested: true,
+      // Tiptap's node view sets no type; editor.css puts box and text on one line by it.
+      HTMLAttributes: { 'data-type': 'taskItem' },
+      a11y: {
+        // The name of the checkbox: the task itself, without the tasks below it.
+        checkboxLabel: (item) => {
+          const { locale } = useLocale.getState();
+          const text = item.firstChild?.textContent.trim() ?? '';
+          return text === ''
+            ? translate(locale, 'editor.task.doneEmpty')
+            : translate(locale, 'editor.task.done', { text });
+        },
+      },
+    }),
+  ];
 }
 
 export function tableExtensions(): AnyExtension[] {
