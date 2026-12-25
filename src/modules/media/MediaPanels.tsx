@@ -58,7 +58,7 @@ function ViewPanel({ id, view, hidden, labelledBy }: ViewPanelProps) {
       ) : view.kind === 'mesh' ? (
         <MeshPanel hidden={hidden} />
       ) : (
-        <MediaView mediaId={view.mediaId} page={view.page} hidden={hidden} />
+        <MediaView view={view} hidden={hidden} />
       )}
     </section>
   );

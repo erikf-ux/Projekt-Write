@@ -16,10 +16,10 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { lazy, Suspense, useEffect, useId, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLocale, useT } from '@/i18n';
 import { formatBytes } from '@/modules/library/format';
-import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { useWorkspace, type ViewTab } from '@/modules/documents/workspaceStore';
 import { useStructureDialogs } from '@/modules/structure/dialogStore';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import { mediaById, useMedia } from './mediaStore';
@@ -29,12 +29,60 @@ import { mediaUrl } from './mediaUrl';
 const PdfView = lazy(() => import('./PdfView').then((module) => ({ default: module.PdfView })));
 
 interface MediaViewProps {
-  mediaId: string;
-  page: number | null;
+  /** A new object for every request to open the medium (`openMedia`). */
+  view: Extract<ViewTab, { kind: 'media' }>;
   hidden: boolean;
 }
 
-export function MediaView({ mediaId, page, hidden }: MediaViewProps) {
+/** After the last key, as documents (section 9). */
+const SAVE_AFTER_MS = 1000;
+
+/**
+ * A field of a medium that is saved when it loses the focus and when its
+ * tab closes, with `pause` also after that time without a key: `value` is
+ * what is saved, `clean` what a text is saved as (`null`: not at all).
+ */
+function useSavedField(
+  value: string,
+  clean: (text: string) => string | null,
+  save: (text: string) => Promise<boolean>,
+  pause: number | null = null,
+) {
+  const [text, setText] = useState(value);
+  const [shown, setShown] = useState(value);
+  if (value !== shown) {
+    setShown(value);
+    // Not over what was typed while this value was being saved.
+    if (clean(text) === clean(shown)) {
+      setText(value);
+    }
+  }
+  const latest = useRef({ text, value, clean, save });
+  useEffect(() => {
+    latest.current = { text, value, clean, save };
+  });
+  const flush = useCallback(() => {
+    const { text, value, clean, save } = latest.current;
+    const next = clean(text);
+    if (next !== null && next !== value) {
+      void save(next);
+    }
+  }, []);
+  useEffect(() => {
+    if (pause === null) {
+      return;
+    }
+    const timer = setTimeout(flush, pause);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [text, flush, pause]);
+  useEffect(() => flush, [flush]);
+  return { text, setText, flush };
+}
+
+export function MediaView({ view, hidden }: MediaViewProps) {
+  const { mediaId } = view;
   const t = useT();
   const medium = useMedia((state) => mediaById(state, mediaId));
   const loaded = useMedia((state) => state.loaded);
@@ -65,7 +113,7 @@ export function MediaView({ mediaId, page, hidden }: MediaViewProps) {
         {medium.kind === 'image' ? <ImageBody medium={medium} /> : null}
         {medium.kind === 'pdf' ? (
           <Suspense fallback={<p className="text-ui p-6 text-muted">{t('pdf.loading')}</p>}>
-            <PdfView mediaId={medium.id} page={page} needsThumbnail={!medium.pageCount} />
+            <PdfView mediaId={medium.id} request={view} needsThumbnail={!medium.pageCount} />
           </Suspense>
         ) : null}
         {medium.kind === 'attachment' ? <AttachmentBody medium={medium} /> : null}
@@ -107,22 +155,17 @@ function ActionButton({
 
 function MediaHeader({ medium }: { medium: MediaSummary }) {
   const t = useT();
-  const [title, setTitle] = useState(medium.title);
-  const [shown, setShown] = useState(medium.title);
-  if (medium.title !== shown) {
-    setShown(medium.title);
-    setTitle(medium.title);
-  }
   const store = useMedia.getState;
   const inTrash = medium.deletedAt !== null;
-  const save = () => {
-    const next = title.trim();
-    if (next === '' || next === medium.title) {
-      setTitle(medium.title);
-      return;
-    }
-    void store().update(medium.id, { title: next });
-  };
+  const {
+    text: title,
+    setText: setTitle,
+    flush,
+  } = useSavedField(
+    medium.title,
+    (text) => text.trim() || null,
+    (next) => store().update(medium.id, { title: next }),
+  );
   return (
     <header className="flex h-10 shrink-0 items-center gap-2 border-b border-muted/40 px-3">
       <input
@@ -135,7 +178,10 @@ function MediaHeader({ medium }: { medium: MediaSummary }) {
         onChange={(event) => {
           setTitle(event.target.value);
         }}
-        onBlur={save}
+        onBlur={() => {
+          flush();
+          setTitle(title.trim() || medium.title);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
             event.currentTarget.blur();
@@ -276,12 +322,16 @@ function MediaDetails({ medium }: { medium: MediaSummary }) {
   const locale = useLocale((state) => state.locale);
   const uses = useMedia((state) => state.uses[medium.id]);
   const documents = useWorkspace((state) => state.documents);
-  const [description, setDescription] = useState(medium.description);
-  const [shown, setShown] = useState(medium.description);
-  if (medium.description !== shown) {
-    setShown(medium.description);
-    setDescription(medium.description);
-  }
+  const {
+    text: description,
+    setText: setDescription,
+    flush,
+  } = useSavedField(
+    medium.description,
+    (text) => text.trim(),
+    (next) => useMedia.getState().update(medium.id, { description: next }),
+    SAVE_AFTER_MS,
+  );
   const descriptionId = useId();
   const size = formatBytes(medium.sizeBytes, locale);
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
@@ -331,11 +381,7 @@ function MediaDetails({ medium }: { medium: MediaSummary }) {
         onChange={(event) => {
           setDescription(event.target.value);
         }}
-        onBlur={() => {
-          if (description.trim() !== medium.description) {
-            void useMedia.getState().update(medium.id, { description });
-          }
-        }}
+        onBlur={flush}
       />
       <h3 className="font-semibold text-muted uppercase">{t('media.view.uses')}</h3>
       {uses && uses.length > 0 ? (

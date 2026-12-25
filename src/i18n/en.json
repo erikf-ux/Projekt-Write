@@ -815,7 +815,7 @@
   "command.media.importFolder": "Import folder …",
   "command.media.gallery": "Open media gallery",
   "editor.mediaMissing": "Medium missing",
-  "editor.mediaRefused": "“{name}” was not inserted: {reason}.",
+  "editor.mediaRefused": "“{name}” was not added: {reason}.",
   "editor.pastedImage": "Pasted image",
   "editor.mediaGone": "The medium is no longer in the library.",
   "editor.task.done": "Done: {text}",

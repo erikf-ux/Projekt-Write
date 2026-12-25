@@ -24,6 +24,22 @@ const MAX_SCALE = 4;
 /** After the last step of a pinch, the page is drawn at its new size. */
 const PINCH_REST_MS = 160;
 
+/** Largest canvas: more pixels stay empty in the webview or fill the memory. */
+const MAX_CANVAS_PIXELS = 40_000_000;
+const MAX_CANVAS_SIDE = 16_000;
+
+/**
+ * Device pixels per CSS pixel for a page: fewer than the screen has for a
+ * very large page (a poster at 400 %), which is blurred then, but shown.
+ */
+export function pixelRatio(width: number, height: number, screen: number): number {
+  return Math.min(
+    screen,
+    Math.sqrt(MAX_CANVAS_PIXELS / (width * height)),
+    MAX_CANVAS_SIDE / Math.max(width, height),
+  );
+}
+
 /** A pinch in progress: the page is scaled by CSS until it rests (ADR 0033). */
 interface Pinch {
   factor: number;
@@ -35,8 +51,9 @@ interface Pinch {
 
 interface PdfViewProps {
   mediaId: string;
-  /** The page to show; changes when a reference opens the PDF at a page. */
-  page: number | null;
+  /** The page to show: a new object whenever a reference, a search hit or
+   *  the Explorer opens the PDF, also for the page asked for before. */
+  request: { readonly page: number | null };
   /** Whether the PDF has a thumbnail already (else one is drawn). */
   needsThumbnail: boolean;
 }
@@ -92,7 +109,8 @@ async function pageOfDestination(pdf: PDFDocumentProxy, dest: unknown): Promise<
   return null;
 }
 
-export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewProps) {
+export function PdfView({ mediaId, request, needsThumbnail }: PdfViewProps) {
+  const requested = request.page;
   const t = useT();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
@@ -117,9 +135,9 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
   const [width, setWidth] = useState(0);
 
   // A reference to another page of this PDF.
-  const [lastRequested, setLastRequested] = useState(requested);
-  if (requested !== lastRequested) {
-    setLastRequested(requested);
+  const [lastRequest, setLastRequest] = useState(request);
+  if (request !== lastRequest) {
+    setLastRequest(request);
     if (requested) {
       setPage(requested);
       setPageInput(String(requested));
@@ -137,6 +155,9 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
         }
         loaded = document;
         setPdf(document);
+        // A reference to a page that the PDF does not have.
+        setPage((asked) => Math.min(asked, document.numPages));
+        setPageInput((asked) => String(Math.min(Number(asked) || 1, document.numPages)));
         void useMedia.getState().setPageCount(mediaId, document.numPages);
       },
       () => {
@@ -168,7 +189,10 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
       return;
     }
     const observer = new ResizeObserver(() => {
-      setWidth(element.clientWidth);
+      // Hidden behind another tab it has no width: the page stays as it is.
+      if (element.clientWidth > 0) {
+        setWidth(element.clientWidth);
+      }
     });
     observer.observe(element);
     setWidth(element.clientWidth);
@@ -186,6 +210,7 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
     const cancelled = () => run.cancelled;
     let task: RenderTask | null = null;
     let text: TextLayer | null = null;
+    const layer = textLayer.current;
     const draw = async () => {
       const current: PDFPageProxy = await pdf.getPage(Math.min(Math.max(1, page), pdf.numPages));
       if (cancelled() || !canvas.current || !textLayer.current) {
@@ -194,7 +219,7 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
       const unscaled = current.getViewport({ scale: 1 });
       const nextScale = zoom === 'width' ? Math.max(0.25, (width - 32) / unscaled.width) : zoom;
       const viewport = current.getViewport({ scale: nextScale });
-      const ratio = window.devicePixelRatio || 1;
+      const ratio = pixelRatio(viewport.width, viewport.height, window.devicePixelRatio || 1);
       const element = canvas.current;
       element.width = Math.floor(viewport.width * ratio);
       element.height = Math.floor(viewport.height * ratio);
@@ -257,6 +282,9 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
       run.cancelled = true;
       task?.cancel();
       text?.cancel();
+      // Text and links of this page must not lie over the next one.
+      layer.replaceChildren();
+      setLinks([]);
     };
   }, [pdf, page, zoom, width]);
 
@@ -268,7 +296,9 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
     const clamped = Math.min(Math.max(1, next), count);
     setPage(clamped);
     setPageInput(String(clamped));
-    scroller.current?.scrollTo({ top: 0 });
+    if (scroller.current) {
+      scroller.current.scrollTop = 0;
+    }
   };
   // Pinch and Ctrl + wheel zoom freely and smoothly (ADR 0033): the page
   // follows the fingers by CSS, centred on the pointer, and is drawn anew
@@ -405,6 +435,9 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
               }
             }}
             onBlur={() => {
+              if (Number(pageInput) === page) {
+                return;
+              }
               go(Number(pageInput) || page);
             }}
           />
@@ -468,10 +501,18 @@ export function PdfView({ mediaId, page: requested, needsThumbnail }: PdfViewPro
         tabIndex={0}
         aria-label={t('pdf.pageLabel', { page, count })}
         onKeyDown={(event) => {
+          const element = event.currentTarget;
           if (event.key === 'PageDown' && !event.ctrlKey) {
+            // First to the end of this page, as the key does elsewhere.
+            if (element.scrollTop + element.clientHeight < element.scrollHeight - 2) {
+              return;
+            }
             go(page + 1);
             event.preventDefault();
           } else if (event.key === 'PageUp' && !event.ctrlKey) {
+            if (element.scrollTop > 2) {
+              return;
+            }
             go(page - 1);
             event.preventDefault();
           } else if ((event.ctrlKey || event.metaKey) && (event.key === '+' || event.key === '=')) {

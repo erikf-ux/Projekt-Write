@@ -815,7 +815,7 @@
   "command.media.importFolder": "Ordner importieren …",
   "command.media.gallery": "Medien-Galerie öffnen",
   "editor.mediaMissing": "Medium fehlt",
-  "editor.mediaRefused": "„{name}“ wurde nicht eingefügt: {reason}.",
+  "editor.mediaRefused": "„{name}“ wurde nicht übernommen: {reason}.",
   "editor.pastedImage": "Eingefügtes Bild",
   "editor.mediaGone": "Das Medium gibt es in der Bibliothek nicht mehr.",
   "editor.task.done": "Erledigt: {text}",
