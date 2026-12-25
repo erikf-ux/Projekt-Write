@@ -3,6 +3,7 @@
  * (header row, one alignment per column, no widths), so saving never has to
  * ask about them; `.pwrite` keeps every table as it is.
  */
+import { TableMap } from '@tiptap/pm/tables';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeAllSessions, openSession, type EditorSession } from './session';
 import { useTableCursor } from './tables';
@@ -87,6 +88,25 @@ describe('tables of a Markdown document', () => {
     const before = session.editor.state.doc.child(1);
     session.editor.commands.insertContentAt(1, 'Mehr ');
     expect(session.editor.state.doc.child(1)).toBe(before);
+  });
+});
+
+describe('typing in a table', () => {
+  it('checks the table no more often than in .pwrite, where every form is kept', () => {
+    // With thousands of rows a check for every letter would make typing slow.
+    const checks = (session: EditorSession) => {
+      cursorIn(session, '1');
+      const map = vi.spyOn(TableMap, 'get');
+      session.editor.view.dispatch(session.editor.state.tr.insertText('2'));
+      const count = map.mock.calls.length;
+      map.mockRestore();
+      return count;
+    };
+    const pwrite = open(EMPTY_PWRITE, 'pwrite');
+    pwrite.editor.view.pasteHTML('<table><tr><th>A</th></tr><tr><td>1</td></tr></table>');
+    const markdown = open('| A   |\n| --- |\n| 1   |\n');
+    expect(checks(markdown)).toBe(checks(pwrite));
+    expect(markdown.text()).toBe('| A   |\n| --- |\n| 21  |\n');
   });
 });
 

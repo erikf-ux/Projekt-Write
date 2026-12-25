@@ -122,11 +122,18 @@ function columnAlignment(cells: readonly ProseMirrorNode[]): string | null {
 function tidy(tr: Transaction, position: number, table: ProseMirrorNode): void {
   setHeaderRow(tr, position, 0, true);
   const map = TableMap.get(table);
+  // Every cell once: `nodeAt` would walk through the rows for each of them.
+  const byOffset = new Map<number, ProseMirrorNode>();
+  table.forEach((row, rowOffset) => {
+    row.forEach((cell, offset) => {
+      byOffset.set(rowOffset + 1 + offset, cell);
+    });
+  });
   for (let column = 0; column < map.width; column++) {
     const cells = map
       .cellsInRect({ left: column, right: column + 1, top: 0, bottom: map.height })
-      .map((offset) => ({ at: position + 1 + offset, cell: table.nodeAt(offset) }))
-      .filter((entry): entry is { at: number; cell: ProseMirrorNode } => entry.cell !== null);
+      .map((offset) => ({ at: position + 1 + offset, cell: byOffset.get(offset) }))
+      .filter((entry): entry is { at: number; cell: ProseMirrorNode } => entry.cell !== undefined);
     const align = columnAlignment(cells.map(({ cell }) => cell));
     for (const { at, cell } of cells) {
       if ((cell.attrs['align'] ?? null) !== align) {
@@ -139,7 +146,7 @@ function tidy(tr: Transaction, position: number, table: ProseMirrorNode): void {
   }
 }
 
-/** The tables of `doc` that these transactions changed, by position. */
+/** The tables of `doc` whose rows or cells these transactions changed, by position. */
 function changedTables(
   transactions: readonly Transaction[],
   doc: ProseMirrorNode,
@@ -154,7 +161,13 @@ function changedTables(
           from = later.mapping.map(from, -1);
           to = later.mapping.map(to, 1);
         }
-        doc.nodesBetween(Math.max(0, from), Math.min(to, doc.content.size), (node, position) => {
+        // Writing in a cell leaves the form of the table as it is. In a
+        // long one a check for every letter would be felt.
+        const start = doc.resolve(Math.max(0, from));
+        if (start.parent.isTextblock && to <= start.end()) {
+          return;
+        }
+        doc.nodesBetween(start.pos, Math.min(to, doc.content.size), (node, position) => {
           if (node.type.name === 'table') {
             tables.set(position, node);
           }
