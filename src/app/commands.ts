@@ -92,8 +92,9 @@ function convertCommand(
     },
     run: async () => {
       const document = activeLibraryDocument();
-      if (document) {
-        await workspace().convertDocument(document.id, format);
+      // The conversion replaces the writing surface that had the focus.
+      if (document && (await workspace().convertDocument(document.id, format))) {
+        focusEditor();
       }
     },
   };

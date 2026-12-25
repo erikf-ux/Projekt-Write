@@ -6,7 +6,7 @@ import { useUi } from '@/modules/settings/uiStore';
 import type { MenuCommand } from '@/types/generated/MenuCommand';
 import type { UiState } from '@/types/generated/UiState';
 import { createAppCommands } from './commands';
-import { closeSession, openSession } from '@/modules/editor/session';
+import { closeSession, openSession, takeFocusRequest } from '@/modules/editor/session';
 import { focusEditor } from './focus';
 import { EXPLORER_LIST_ID } from '@/modules/documents/Explorer';
 import { useExplorer } from '@/modules/documents/explorerStore';
@@ -538,6 +538,21 @@ describe('focusEditor', () => {
   afterEach(() => {
     document.body.replaceChildren();
     useWorkspace.setState({ tabs: [], active: null, open: {}, views: {} });
+  });
+
+  it('puts the focus into the converted text, and leaves it alone when nothing was converted', async () => {
+    openDocument('doc');
+    const convertDocument = vi.fn(() => Promise.resolve(false));
+    useWorkspace.setState({ convertDocument });
+    const command = commands.find((item) => item.id === 'document.convertToText');
+    await command?.run();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(takeFocusRequest('doc')).toBe(false);
+    convertDocument.mockResolvedValue(true);
+    await command?.run();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(convertDocument).toHaveBeenCalledTimes(2);
+    expect(takeFocusRequest('doc')).toBe(true);
   });
 
   it('focuses the view of a tab without text, and the Explorer without a tab', async () => {
