@@ -4,14 +4,16 @@
 //!
 //! Importing checks the archive like a backup (names, links, sizes counted
 //! while reading, checksums), puts every medium through the type check of
-//! the media import and only then commits: media with a known checksum are
+//! the media import, one after the other so that only one is in memory, and
+//! only then commits: media with a known checksum are
 //! used, others imported, the document gets a new id and the ids of its
 //! media. A refusal leaves nothing.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -217,13 +219,9 @@ pub async fn export_pack(
     Ok(count)
 }
 
-/// Reads and checks a package: manifest, document and every medium with
-/// size and checksum. Returns the manifest, the document and the media
-/// bytes by their id in the package.
-/// A checked package: manifest, document, media bytes by package id.
-type ReadPack = (PackManifest, Vec<u8>, BTreeMap<Uuid, Vec<u8>>);
-
-fn read_pack(file: &Path) -> Result<ReadPack, PackError> {
+/// Opens a package and checks everything but the media: the entries, the
+/// manifest and the document. The media follow with [`read_medium`].
+fn open_pack(file: &Path) -> Result<(Archive, PackManifest, Vec<u8>), PackError> {
     let mut archive = Archive::open(open_read_no_follow(file)?, allowed_entry)?;
     for required in [MANIFEST_ENTRY, DOCUMENT_ENTRY] {
         if !archive.names().iter().any(|name| name == required) {
@@ -256,7 +254,7 @@ fn read_pack(file: &Path) -> Result<ReadPack, PackError> {
             return Err(refused(format!("{name} is not in the manifest")));
         }
     }
-    let mut media_bytes = BTreeMap::new();
+    let mut seen = BTreeSet::new();
     for medium in &manifest.media {
         if !media_entry(&medium.path) || !medium.path.starts_with(&format!("media/{}.", medium.id))
         {
@@ -268,19 +266,24 @@ fn read_pack(file: &Path) -> Result<ReadPack, PackError> {
         if !archive.names().iter().any(|name| name == &medium.path) {
             return Err(refused(format!("{} is missing", medium.path)));
         }
-        let mut data = Vec::new();
-        let (size, sha) = archive.copy(&medium.path, medium.size, &mut data)?;
-        if size != medium.size || sha != medium.sha256 {
-            return Err(refused(format!(
-                "{} differs from the manifest",
-                medium.path
-            )));
-        }
-        if media_bytes.insert(medium.id, data).is_some() {
+        if !seen.insert(medium.id) {
             return Err(refused("a medium is named twice"));
         }
     }
-    Ok((manifest, document, media_bytes))
+    Ok((archive, manifest, document))
+}
+
+/// The bytes of one medium, with size and checksum as the manifest says.
+fn read_medium(archive: &mut Archive, medium: &PackMedium) -> Result<Vec<u8>, PackError> {
+    let mut data = Vec::new();
+    let (size, sha) = archive.copy(&medium.path, medium.size, &mut data)?;
+    if size != medium.size || sha != medium.sha256 {
+        return Err(refused(format!(
+            "{} differs from the manifest",
+            medium.path
+        )));
+    }
+    Ok(data)
 }
 
 /// Imports a package into the library (see the module notes).
@@ -290,7 +293,7 @@ pub async fn import_pack(
     documents: &crate::services::documents::DocumentRepository,
 ) -> Result<PackImport, PackError> {
     let path = file.to_owned();
-    let (manifest, document, media_bytes) = tokio::task::spawn_blocking(move || read_pack(&path))
+    let (archive, manifest, document) = tokio::task::spawn_blocking(move || open_pack(&path))
         .await
         .map_err(|error| PackError::Io(io::Error::other(error)))??;
     let parsed = match pwrite::parse(&document) {
@@ -300,7 +303,8 @@ pub async fn import_pack(
         }
         Err(_) => return Err(PackError::NotPwrite),
     };
-    // Every medium through the type check first; nothing is committed yet.
+    // Every medium through the checks first; nothing is committed yet.
+    let archive = Arc::new(Mutex::new(archive));
     let mut prepared: Vec<(Uuid, Uuid)> = Vec::new();
     let cancel_all = |prepared: &[(Uuid, Uuid)]| {
         for (_, batch) in prepared {
@@ -308,13 +312,27 @@ pub async fn import_pack(
         }
     };
     for medium in &manifest.media {
-        let data = &media_bytes[&medium.id];
+        let (source, entry) = (Arc::clone(&archive), medium.clone());
+        let read = tokio::task::spawn_blocking(move || {
+            let mut archive = source.lock().unwrap_or_else(PoisonError::into_inner);
+            read_medium(&mut archive, &entry)
+        })
+        .await
+        .map_err(|error| PackError::Io(io::Error::other(error)))
+        .and_then(|read| read);
+        let data = match read {
+            Ok(data) => data,
+            Err(error) => {
+                cancel_all(&prepared);
+                return Err(error);
+            }
+        };
         let name = if medium.original_name.trim().is_empty() {
             medium.path.trim_start_matches("media/").to_owned()
         } else {
             medium.original_name.clone()
         };
-        let preview = match media_library.prepare_bytes(&name, data).await {
+        let preview = match media_library.prepare_bytes(&name, &data).await {
             Ok(preview) => preview,
             Err(error) => {
                 cancel_all(&prepared);
