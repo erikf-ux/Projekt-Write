@@ -76,6 +76,14 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - `Strg + Z` merkt sich jede zurückgenommene Korrektur, nicht nur die letzte.
 - Die Prüfung kennt viele Namen, Orte und neue Wörter und schlägt gebräuchliche Wörter zuerst vor.
 - „Kennen Sie sie?“ gilt nicht mehr als doppeltes Wort. Nach der Briefanrede, in Listen und Tabellen wird kein fehlender Großbuchstabe mehr gemeldet.
+- Bei Texten mit mehr als 40.000 verschiedenen Zeilen kommt die Prüfung zum Ende, statt dauerhaft weiterzulaufen.
+
+#### Oberfläche
+
+- Mengenangaben stehen in der richtigen Form, zum Beispiel „1 Seite“ und „1 Dokument“.
+- In der Auswahl für Bilder und PDF-Verweise zeigen PDFs ohne Vorschau ihr Symbol statt eines defekten Bildes.
+- Beschriftungen im Mesh haben einen Rand in der Farbe der Fläche und bleiben vor Linien lesbar.
+- Im Versionsvergleich laufen lange Zeilen unter ihrem Text weiter, nicht unter der Zeilennummer.
 
 ### Phase 23 – Code-Editor und KI-Assistent
 

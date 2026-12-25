@@ -95,6 +95,7 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | LANG-10 | 3     | Nur die letzte zurückgenommene Korrektur wird gemerkt                                                                    | behoben |
 | LANG-11 | 1     | Ein englischer Absatz in einem deutschen Dokument wird nach deutschen Regeln korrigiert                                  | behoben |
 | LANG-12 | 3     | Erfundene Zusammensetzungen stehen in den Vorschlägen vor gebräuchlichen Wörtern                                         | behoben |
+| LANG-13 | 3     | Bei mehr als 40.000 verschiedenen Zeilen prüft die Sprachprüfung ohne Ende weiter                                        | behoben |
 
 ## Code-Editor und externe Dateien
 
@@ -153,6 +154,18 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | behoben |
 | ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben |
 | ED-25 | 3     | Tab bei tausenden markierten Zeilen friert das Fenster für Sekunden ein                                                      | behoben |
+
+## Aussehen
+
+| Nr.   | Schwere | Befund                                                                   | Stand   |
+| ----- | ------- | ------------------------------------------------------------------------ | ------- |
+| VIS-1 | 3       | Mengenangaben mit 1 stehen in der Mehrzahl („1 Seiten“)                  | behoben |
+| VIS-2 | 3       | PDFs ohne Vorschau zeigen im Auswahldialog ein defektes Bild             | behoben |
+| VIS-3 | 4       | Linien streichen die Beschriftungen im Mesh durch                        | behoben |
+| VIS-4 | 4       | Lange Zeilen im Versionsvergleich laufen unter der Zeilennummer weiter   | behoben |
+| VIS-5 | 4       | „Automatisch anordnen“ rutscht im Mesh allein in eine zweite Zeile       | behoben |
+| VIS-6 | 4       | Zwischen „Nicht zugeordnet“ und dem Titel fehlt das Trennzeichen im Pfad | behoben |
+| VIS-7 | 4       | „nächste Cluster-Farbe“ im Subnetz-Dialog ist unverständlich             | behoben |
 
 ## Noch nicht geprüft
 
