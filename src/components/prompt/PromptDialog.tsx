@@ -19,6 +19,7 @@ export function PromptDialog() {
   const { request } = pending;
   return (
     <Dialog
+      key={pending.id}
       title={t(request.titleKey, request.params)}
       onClose={() => {
         answer(request.cancel);

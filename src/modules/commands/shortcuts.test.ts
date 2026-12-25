@@ -110,4 +110,25 @@ describe('installShortcuts', () => {
     expect(toggle).toHaveBeenCalledTimes(1);
     editor.remove();
   });
+
+  it('leaves a chord to the part of the app that uses it itself', () => {
+    const rename = vi.fn();
+    registerCommands([command('document.rename', rename)]);
+    remove = installShortcuts({
+      platform: () => 'windows',
+      bindings: () => effectiveKeybindings(['document.rename'], {}),
+      isRecording: () => false,
+      onConflict: vi.fn(),
+    });
+    const tree = document.createElement('div');
+    tree.dataset['ownChords'] = 'F2';
+    document.body.append(tree);
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'F2' });
+    tree.dispatchEvent(event);
+    expect(rename).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    press({ key: 'F2' });
+    expect(rename).toHaveBeenCalledTimes(1);
+    tree.remove();
+  });
 });

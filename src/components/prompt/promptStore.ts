@@ -24,6 +24,8 @@ export interface PromptRequest<T extends string> {
 }
 
 interface PendingPrompt {
+  /** Tells questions apart: the next one is a new dialog with its own focus. */
+  id: number;
   request: PromptRequest<string>;
   resolve: (answer: string) => void;
 }
@@ -45,6 +47,8 @@ export const usePrompt = create<PromptStore>((set, get) => ({
   },
 }));
 
+let asked = 0;
+
 /** Shows a question and waits for the answer. */
 export function ask<T extends string>(request: PromptRequest<T>): Promise<T> {
   return new Promise<T>((resolve) => {
@@ -52,6 +56,7 @@ export function ask<T extends string>(request: PromptRequest<T>): Promise<T> {
       queue: [
         ...state.queue,
         {
+          id: (asked += 1),
           request: request,
           resolve: (answer) => {
             resolve(answer as T);
