@@ -12,4 +12,9 @@ location: string, documents: number, media: number,
  * Titles of documents that are not in a library export: their file
  * could not be read. `index.md` names them too.
  */
-missing: Array<string>, };
+missing: Array<string>, 
+/**
+ * Names of pictures and files a document uses that are not in the
+ * export: in the trash, or their file could not be read.
+ */
+missingMedia: Array<string>, };

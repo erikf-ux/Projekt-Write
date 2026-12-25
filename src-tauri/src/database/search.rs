@@ -76,6 +76,31 @@ pub async fn stale_documents(pool: &SqlitePool) -> Result<Vec<StaleDocument>, sq
     .collect()
 }
 
+/// Entries of documents whose indexed text holds characters without width.
+pub async fn documents_with_invisible_characters(
+    pool: &SqlitePool,
+) -> Result<Vec<i64>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT e.id FROM search_entries AS e JOIN search_parts AS p ON p.rowid = e.id \
+         WHERE e.document_id IS NOT NULL \
+         AND p.body GLOB '*[' || char(173, 8203, 8204, 8205, 8288, 65279) || ']*'",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// Marks the text of these entries as not matching the content any more.
+pub async fn mark_stale(pool: &SqlitePool, entries: &[i64]) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE search_entries SET indexed_sha256 = NULL \
+         WHERE id IN (SELECT value FROM json_each(?1))",
+    )
+    .bind(serde_json::to_string(entries).unwrap_or_default())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Builds the index anew from the tables ("Suchindex neu aufbauen"). The
 /// bodies of documents are empty afterwards and marked stale; the caller
 /// fills them in from the files.
@@ -289,21 +314,30 @@ macro_rules! element_columns {
 }
 
 const WORDS_SQL: &str = concat!(
-    "SELECT * FROM (SELECT ",
+    "WITH signed (term, id) AS MATERIALIZED (SELECT t.key, p.rowid \
+       FROM json_each(?12) AS t JOIN search_parts AS p \
+       ON p.search_parts MATCH json_extract(t.value, '$.parts')) \
+     SELECT * FROM (SELECT ",
     element_columns!(),
     "hit.snippet AS snippet, hit.rank AS rank FROM ( \
        SELECT rowid, \
               snippet(search_words, -1, char(57344), char(57345), '…', 16) AS snippet, \
               bm25(search_words, 10.0, 1.0, 5.0, 3.0, 2.0) AS rank \
        FROM search_words WHERE search_words MATCH ?1 \
-       AND (?12 IS NULL OR rowid IN (SELECT rowid FROM search_parts WHERE search_parts MATCH ?12) \
-            OR NOT EXISTS (SELECT 1 FROM json_each(?13) AS t \
-                 WHERE instr(lower(tags || char(10) || subnets || char(10) || meta), t.value) = 0))) AS hit",
+       AND NOT EXISTS (SELECT 1 FROM json_each(?12) AS t \
+            WHERE NOT EXISTS (SELECT 1 FROM signed \
+                 WHERE signed.term = t.key AND signed.id = search_words.rowid) \
+            AND NOT EXISTS (SELECT 1 FROM json_each(t.value, '$.typed') AS s \
+                 WHERE instr(replace(replace(replace(lower( \
+                      tags || char(10) || subnets || char(10) || meta), \
+                      'Ä', 'ä'), 'Ö', 'ö'), 'Ü', 'ü'), s.value) > 0))) AS hit",
     element_and_filters!()
 );
 
-// ?12 words that end in a sign as a parts query, ?13 the same words as a JSON
-// array, for the columns the parts index does not hold.
+// ?12 the words that end in a sign, a JSON array of objects: each must stand
+// in the parts index (`parts`, a query) or, as one of the spellings `typed`,
+// in one of the columns that index does not hold. `lower` of SQLite knows
+// ASCII letters only.
 //
 // The parts query: ?12 parts of words, ?13 short words (below three
 // characters) that must match as words too, ?1 and ?14 the words query whose
@@ -340,19 +374,16 @@ fn bind_filters<'q>(
         .bind(limit)
 }
 
-/// Hits of the words index (`search_words`), best first; `exact` (for the
-/// parts index) must match as well, or every one of `exact_terms` (a JSON
-/// array) must stand in the tags, subnets or metadata.
+/// Hits of the words index (`search_words`), best first; each of
+/// `exact_terms` (a JSON array, see `WORDS_SQL`) must stand in them as typed.
 pub async fn search_words(
     pool: &SqlitePool,
     words: &str,
-    exact: Option<&str>,
     exact_terms: &str,
     filters: &Filters,
     limit: i64,
 ) -> Result<Vec<HitRow>, sqlx::Error> {
     bind_filters(sqlx::query(WORDS_SQL).bind(words), filters, limit)
-        .bind(exact)
         .bind(exact_terms)
         .fetch_all(pool)
         .await?

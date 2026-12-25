@@ -571,3 +571,74 @@ async fn a_text_changed_outside_during_the_session_is_kept() {
     );
     f.library.close().await;
 }
+
+/// Review of phase 24 (R2-1): the same for formatted text, the usual format.
+/// `save_pwrite` reads the file first, and reading takes over the checksum of
+/// what another program wrote; the save then no longer sees a foreign text.
+#[tokio::test]
+async fn a_formatted_text_changed_outside_during_the_session_is_kept() {
+    let f = fixture().await;
+    let docs = f.library.documents();
+    let body = |text: &str| {
+        serde_json::json!({
+            "type": "doc",
+            "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]
+        })
+    };
+    let bytes = |text: &str| {
+        pwrite::to_bytes(&pwrite::new_file(
+            &uuid::Uuid::nil().to_string(),
+            "Roman",
+            "2026-11-05T09:00:00.000Z",
+            "de",
+            body(text),
+        ))
+    };
+    let meta = docs
+        .create("Roman", DocumentFormat::Pwrite, &bytes(""))
+        .await
+        .unwrap();
+    docs.save_pwrite(meta.id, body("Anfang")).await.unwrap();
+    std::fs::write(
+        f.library
+            .path()
+            .join(DocumentFormat::Pwrite.relative_path(meta.id)),
+        bytes("Ausserhalb geschrieben"),
+    )
+    .unwrap();
+    f.clock.advance(MINUTE);
+    docs.save_pwrite(meta.id, body("Anfang x")).await.unwrap();
+    let kept = texts(&f, meta.id).await;
+    assert!(
+        kept.iter()
+            .any(|text| text.contains("Ausserhalb geschrieben")),
+        "{kept:?}"
+    );
+    f.library.close().await;
+}
+
+/// Review of phase 24 (R2-1): any reading in between does the same to a
+/// Markdown document, here "Kopie erstellen" while its tab is open.
+#[tokio::test]
+async fn a_text_changed_outside_is_kept_after_the_document_was_copied() {
+    let f = fixture().await;
+    let docs = f.library.documents();
+    let meta = docs.create("Roman", DocumentFormat::Md, b"").await.unwrap();
+    docs.save(meta.id, b"Anfang\n").await.unwrap();
+    std::fs::write(
+        f.library
+            .path()
+            .join(DocumentFormat::Md.relative_path(meta.id)),
+        b"Ausserhalb geschrieben\n",
+    )
+    .unwrap();
+    f.clock.advance(MINUTE);
+    docs.copy(meta.id, "Kopie").await.unwrap();
+    docs.save(meta.id, b"Anfang x\n").await.unwrap();
+    let kept = texts(&f, meta.id).await;
+    assert!(
+        kept.contains(&"Ausserhalb geschrieben\n".to_owned()),
+        "{kept:?}"
+    );
+    f.library.close().await;
+}

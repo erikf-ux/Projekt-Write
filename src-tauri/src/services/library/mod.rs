@@ -44,7 +44,7 @@ use crate::services::documents::{DocumentRepository, OwnWork};
 use crate::services::media::{self, MediaLibrary};
 use crate::services::search::{MergeReport, SearchIndex};
 use crate::services::settings::library::{
-    LibrarySettings, SearchUsedBytesAfterMerge, TrashRetentionDays,
+    LibrarySettings, SearchTextsRefreshed, SearchUsedBytesAfterMerge, TrashRetentionDays,
 };
 use crate::services::structure::{Journal, Structure};
 
@@ -682,6 +682,9 @@ impl Library {
         let database = self.database.clone();
         let task = tokio::spawn(async move {
             tokio::time::sleep(delay).await;
+            if let Err(error) = refresh_old_texts(&search, &settings).await {
+                log::warn!("old texts of the search index not read again: {error}");
+            }
             loop {
                 if let Err(error) = merge_index(&search, &settings, &database, false).await {
                     log::warn!("search index not merged: {error}");
@@ -795,6 +798,27 @@ pub fn merge_due(baseline: Option<u64>, used: u64) -> bool {
             used > baseline.saturating_add(growth)
         }
     }
+}
+
+/// Once per library: the texts an earlier version indexed with characters
+/// without width are read again.
+async fn refresh_old_texts(search: &SearchIndex, settings: &LibrarySettings) -> Result<(), String> {
+    let text = |error: &dyn std::fmt::Display| error.to_string();
+    if settings
+        .get::<SearchTextsRefreshed>()
+        .await
+        .map_err(|error| text(&error))?
+    {
+        return Ok(());
+    }
+    search
+        .refresh_old_texts()
+        .await
+        .map_err(|error| text(&error))?;
+    settings
+        .set::<SearchTextsRefreshed>(&true)
+        .await
+        .map_err(|error| text(&error))
 }
 
 /// Merges the search index when `force` is set or it is due, and records

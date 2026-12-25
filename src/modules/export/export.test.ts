@@ -364,7 +364,13 @@ describe('library export', () => {
         case 'export_library_add':
           return null;
         case 'export_library_finish':
-          return { location: '/x/Project Write Export', documents: 4, media: 0, missing: [] };
+          return {
+            location: '/x/Project Write Export',
+            documents: 4,
+            media: 0,
+            missing: [],
+            missingMedia: [],
+          };
         case 'export_library_cancel':
           return true;
         default:
@@ -401,7 +407,11 @@ describe('library export', () => {
   const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 
   /** A library with three `.pwrite` documents; `texts` answers `document_read`. */
-  function library(texts: Record<string, string | null>, onAdd: () => void = () => undefined) {
+  function library(
+    texts: Record<string, string | null>,
+    onAdd: () => void = () => undefined,
+    missingMedia: string[] = [],
+  ) {
     const added: string[] = [];
     mockIPC((command, args) => {
       calls.push({ command, args });
@@ -432,6 +442,7 @@ describe('library export', () => {
             missing: Object.keys(texts)
               .filter((id) => !added.includes(id))
               .map((id) => `Titel ${id}`),
+            missingMedia,
           };
         default:
           return true;
@@ -454,6 +465,15 @@ describe('library export', () => {
       tone: 'error',
       key: 'export.libraryDone',
       details: [{ key: 'export.libraryMissing', params: { count: 2, titles: 'Titel weg, Titel kaputt' } }],
+    });
+  });
+
+  it('names pictures that are not in the export', async () => {
+    library({ gut: rich(paragraph('Hallo')) }, undefined, ['Karte']);
+    expect(await exportLibrary()).toBe(true);
+    expect(useUi.getState().notice).toMatchObject({
+      tone: 'error',
+      details: [{ key: 'export.missingMedia', params: { count: 1, titles: 'Karte' } }],
     });
   });
 
@@ -496,7 +516,9 @@ describe('export of a document', () => {
       if (command.startsWith('export_')) {
         sent.push({ command, request: (args as { request: Record<string, unknown> }).request });
       }
-      return command === 'export_pack' ? 0 : { location: '/x', documents: 1, media: 0, missing: [] };
+      return command === 'export_pack'
+        ? 0
+        : { location: '/x', documents: 1, media: 0, missing: [], missingMedia: [] };
     });
   });
 
@@ -504,6 +526,17 @@ describe('export of a document', () => {
     closeAllSessions();
     clearMocks();
     useStructure.setState({ tags: [], byElement: {} });
+  });
+
+  it('names pictures that are not in the export', async () => {
+    openMarkdown('Text\n');
+    mockIPC(() => ({ location: '/x', documents: 1, media: 0, missing: [], missingMedia: ['Karte'] }));
+    expect(await exportActive('markdown')).toBe(true);
+    expect(useUi.getState().notice).toMatchObject({
+      tone: 'error',
+      key: 'export.done',
+      details: [{ key: 'export.missingMedia', params: { count: 1, titles: 'Karte' } }],
+    });
   });
 
   it('asks before a Markdown document loses something in its own format', async () => {

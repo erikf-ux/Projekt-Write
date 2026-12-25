@@ -21,6 +21,7 @@
 pub mod archive;
 pub mod control;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -307,6 +308,9 @@ pub fn own_backups(dir: &Path, library_id: Uuid) -> io::Result<Vec<PathBuf>> {
 /// returns how many went. `made` is the backup that was just made and
 /// checked: it always stays, at least it is left. Backups with a later time
 /// than its own were made while the clock was ahead; they go first.
+///
+/// If files were missing for `made`, the newest backup that still holds each
+/// of them stays too, whatever `keep` says: it may be the only copy left.
 pub fn prune(dir: &Path, library_id: Uuid, keep: usize, made: Option<&Path>) -> io::Result<usize> {
     let mut backups = own_backups(dir, library_id)?;
     let excess = backups.len().saturating_sub(keep.max(1));
@@ -315,10 +319,50 @@ pub fn prune(dir: &Path, library_id: Uuid, keep: usize, made: Option<&Path>) -> 
         // Stable: within both groups the oldest stays first.
         backups.sort_by_key(|path| path.file_name() < Some(made));
     }
-    for path in backups.iter().take(excess) {
+    let excess = &backups[..excess.min(backups.len())];
+    let only_copies = match made {
+        Some(made) if !excess.is_empty() => only_copies(dir, library_id, made)?,
+        _ => BTreeSet::new(),
+    };
+    let mut removed = 0;
+    for path in excess {
+        if only_copies.contains(path) {
+            log::info!("an old backup stays: it holds files the library has lost");
+            continue;
+        }
         fs::remove_file(path)?;
+        removed += 1;
     }
-    Ok(excess)
+    Ok(removed)
+}
+
+/// For every file that was missing for the backup `made`: the newest backup
+/// of this library that holds it. A backup that cannot be read holds nothing.
+fn only_copies(dir: &Path, library_id: Uuid, made: &Path) -> io::Result<BTreeSet<PathBuf>> {
+    let mut found = BTreeSet::new();
+    let mut wanted: BTreeSet<String> = match open_backup(made) {
+        Ok((_, manifest)) => manifest.missing.into_iter().map(|file| file.path).collect(),
+        Err(_) => return Ok(found),
+    };
+    for path in own_backups(dir, library_id)?.into_iter().rev() {
+        if wanted.is_empty() {
+            break;
+        }
+        if path.file_name() == made.file_name() {
+            continue;
+        }
+        let Ok((_, manifest)) = open_backup(&path) else {
+            continue;
+        };
+        let before = wanted.len();
+        for file in &manifest.files {
+            wanted.remove(&file.path);
+        }
+        if wanted.len() < before {
+            found.insert(path);
+        }
+    }
+    Ok(found)
 }
 
 /// Removes `.part` files of this library that an interrupted backup left in

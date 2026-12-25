@@ -135,10 +135,14 @@ export async function exportActive(format: 'txt' | 'markdown'): Promise<boolean>
     return false;
   }
   if (result.value) {
+    const { location, media, missingMedia } = result.value;
+    const lost = missingMedia.length > 0;
     useUi.getState().showNotice({
-      tone: 'info',
-      key: result.value.media > 0 ? 'export.doneWithMedia' : 'export.done',
-      params: { location: result.value.location, media: result.value.media },
+      // A message with names stays until it is closed.
+      tone: lost ? 'error' : 'info',
+      key: media > 0 ? 'export.doneWithMedia' : 'export.done',
+      params: { location, media },
+      ...(lost ? { details: [{ key: 'export.missingMedia', params: titleList(missingMedia) }] } : {}),
     });
   }
   return result.value !== null;
@@ -315,10 +319,13 @@ export async function exportLibrary(
     notifyError(finished.error);
     return false;
   }
-  const { location, documents, media, missing } = finished.value;
+  const { location, documents, media, missing, missingMedia } = finished.value;
   const details: Notice['details'] = [];
   if (missing.length > 0) {
     details.push({ key: 'export.libraryMissing', params: titleList(missing) });
+  }
+  if (missingMedia.length > 0) {
+    details.push({ key: 'export.missingMedia', params: titleList(missingMedia) });
   }
   if (simplified.length > 0) {
     details.push({ key: 'export.librarySimplified', params: titleList(simplified) });

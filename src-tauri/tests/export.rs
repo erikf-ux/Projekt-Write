@@ -802,3 +802,38 @@ async fn a_package_with_many_large_photos_is_imported() {
         .unwrap();
     library.close().await;
 }
+
+/// Review of phase 24 (R2-5): a picture whose file cannot be read is left out
+/// of an export, and the outcome names it.
+#[tokio::test]
+async fn an_export_names_a_picture_it_leaves_out() {
+    let dir = common::temp_dir("pw-export-");
+    let root = dir.path().join("lib");
+    let library = create(&root).await;
+    let image = import_svg(&library, "Karte.svg").await;
+    let text = format!("Bild: ![Karte](pwmedia://{image})\n");
+    let meta = library
+        .documents()
+        .create("Reise", DocumentFormat::Md, text.as_bytes())
+        .await
+        .unwrap();
+    let mut folders = vec![root.join("media")];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap().path();
+            if entry.is_dir() {
+                folders.push(entry);
+            } else {
+                fs::remove_file(entry).unwrap();
+            }
+        }
+    }
+    let out = dir.path().join("aus");
+    fs::create_dir_all(&out).unwrap();
+    let outcome = library
+        .exports()
+        .export_document(meta.id, &text, DocumentFormat::Md, &out.join("Reise.md"))
+        .await;
+    library.close().await;
+    assert_eq!(outcome.unwrap().missing_media, ["Karte"]);
+}

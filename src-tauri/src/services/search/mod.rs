@@ -240,6 +240,18 @@ impl SearchIndex {
         Ok(text::searchable_text(format, &content))
     }
 
+    /// Reads the texts again that an earlier version indexed with characters
+    /// without width, such as soft hyphens: it took the word around one for
+    /// two words. Looks through every text, so once is enough.
+    pub async fn refresh_old_texts(&self) -> Result<FillReport, SearchError> {
+        let old = rows::documents_with_invisible_characters(self.database.reader()).await?;
+        if old.is_empty() {
+            return Ok(FillReport::default());
+        }
+        rows::mark_stale(self.database.writer(), &old).await?;
+        self.fill_stale().await
+    }
+
     /// "Suchindex neu aufbauen": the index anew from the tables and files.
     pub async fn rebuild(&self) -> Result<FillReport, SearchError> {
         let _guard = self.write_lock.lock().await;
@@ -290,22 +302,16 @@ impl SearchIndex {
         let filters = filters(options);
         let reader = self.database.reader();
         let exact_terms = serde_json::to_string(&expressions.exact_terms).unwrap_or_default();
-        let mut hits: Vec<SearchHit> = rows::search_words(
-            reader,
-            words,
-            expressions.exact.as_deref(),
-            &exact_terms,
-            &filters,
-            i64::from(limit),
-        )
-        .await?
-        .into_iter()
-        .filter_map(|row| hit(row, SearchMatch::Words))
-        .map(|mut hit| {
-            mark_signs(&mut hit.snippet, &query::terms(&input));
-            hit
-        })
-        .collect();
+        let mut hits: Vec<SearchHit> =
+            rows::search_words(reader, words, &exact_terms, &filters, i64::from(limit))
+                .await?
+                .into_iter()
+                .filter_map(|row| hit(row, SearchMatch::Words))
+                .map(|mut hit| {
+                    mark_signs(&mut hit.snippet, &query::terms(&input));
+                    hit
+                })
+                .collect();
         let remaining = limit.saturating_sub(u32::try_from(hits.len()).unwrap_or(limit));
         if remaining > 0
             && let Some(parts) = expressions.parts.as_deref()

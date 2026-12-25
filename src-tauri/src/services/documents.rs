@@ -196,6 +196,7 @@ pub enum DocumentError {
 
 /// Trims a title and checks length and characters.
 pub fn validate_title(title: &str) -> Result<String, DocumentError> {
+    let title = without_soft_breaks(title);
     let title = title.trim();
     if title.is_empty() {
         return Err(DocumentError::InvalidTitle("empty"));
@@ -207,6 +208,13 @@ pub fn validate_title(title: &str) -> Result<String, DocumentError> {
         return Err(DocumentError::InvalidTitle("control character"));
     }
     Ok(title.to_owned())
+}
+
+/// A name without the characters that only mark where a word may break, such
+/// as soft hyphens. Names pasted from web pages carry them; nobody sees them,
+/// and the search would take one word for two.
+pub fn without_soft_breaks(name: &str) -> String {
+    name.replace(['\u{ad}', '\u{200b}', '\u{2060}', '\u{feff}'], "")
 }
 
 /// SHA-256 of `data` as lower-case hex.
@@ -429,23 +437,18 @@ impl DocumentRepository {
 
     /// Reads the content. If the file differs from the recorded size or
     /// checksum (crash between file and row update, or a change from
-    /// outside), the row is corrected and the file content wins.
+    /// outside), the row is corrected and the file content wins. That content
+    /// becomes a version first: afterwards nothing tells it from the user's
+    /// own text any more, and the next save replaces it.
     pub async fn read(&self, id: Uuid) -> Result<(DocumentMeta, Vec<u8>), DocumentError> {
-        let meta = self.get(id).await?.ok_or(DocumentError::NotFound)?;
-        let relative = meta.format.relative_path(meta.id);
-        let root = self.root.clone();
-        let content = blocking(move || -> Result<Vec<u8>, DocumentError> {
-            let path = match root.resolve_file(&relative) {
-                Err(PathError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-                    return Err(DocumentError::FileMissing);
-                }
-                resolved => resolved?,
-            };
-            Ok(atomic::read_limited(&path, MAX_DOCUMENT_BYTES)?)
-        })
-        .await?;
-
-        let sha = sha256_hex(&content);
+        let (meta, content, sha) = self.read_as_recorded(id).await?;
+        if sha == meta.content_sha256 && content.len() as u64 == meta.size_bytes {
+            return Ok((meta, content));
+        }
+        // Once more without a save in between: row and file may just have
+        // been read before and after one.
+        let _guard = self.write_lock.lock().await;
+        let (meta, content, sha) = self.read_as_recorded(id).await?;
         if sha == meta.content_sha256 && content.len() as u64 == meta.size_bytes {
             return Ok((meta, content));
         }
@@ -453,7 +456,7 @@ impl DocumentRepository {
             "document {} differs from its recorded checksum; correcting the record",
             meta.id
         );
-        let _guard = self.write_lock.lock().await;
+        self.keep_earlier_state(&meta, &content).await;
         let size = i64::try_from(content.len()).map_err(|_| DocumentError::TooLarge)?;
         let now = self.generators.now().to_iso();
         rows::update_content(
@@ -467,6 +470,29 @@ impl DocumentRepository {
         .await?;
         let meta = self.get(id).await?.ok_or(DocumentError::NotFound)?;
         Ok((meta, content))
+    }
+
+    /// The row and the file of a document as they are, with the checksum of
+    /// the file.
+    async fn read_as_recorded(
+        &self,
+        id: Uuid,
+    ) -> Result<(DocumentMeta, Vec<u8>, String), DocumentError> {
+        let meta = self.get(id).await?.ok_or(DocumentError::NotFound)?;
+        let relative = meta.format.relative_path(meta.id);
+        let root = self.root.clone();
+        let content = blocking(move || -> Result<Vec<u8>, DocumentError> {
+            let path = match root.resolve_file(&relative) {
+                Err(PathError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                    return Err(DocumentError::FileMissing);
+                }
+                resolved => resolved?,
+            };
+            Ok(atomic::read_limited(&path, MAX_DOCUMENT_BYTES)?)
+        })
+        .await?;
+        let sha = sha256_hex(&content);
+        Ok((meta, content, sha))
     }
 
     /// The content as [`Self::read`] gives it; `None` when the file is missing.

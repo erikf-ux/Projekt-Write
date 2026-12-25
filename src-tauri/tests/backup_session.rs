@@ -439,3 +439,50 @@ async fn a_compression_bomb_is_neither_checked_nor_restored() {
     assert!(matches!(checked, Err(backup::BackupError::TooLarge)));
     session.close().await;
 }
+
+/// Review of phase 24 (R2-2): a backup without the lost file must not push
+/// out the last backup that still holds it. Before the warning can be read
+/// the only copy is gone (here with "keep 1"; with the default of 7 the
+/// daily backups do it within a week).
+#[tokio::test]
+async fn the_last_backup_that_holds_a_lost_document_stays() {
+    let dir = common::temp_dir("pw-backup-lost-");
+    let (session, path) = session_with_library(dir.path(), Generators::system()).await;
+    session.set_backup_options(None, Some(1)).await.unwrap();
+    let id = session
+        .with_documents(|documents| async move {
+            Ok(documents
+                .create("Roman", DocumentFormat::Md, b"# Mein Roman\n")
+                .await
+                .unwrap()
+                .id)
+        })
+        .await
+        .unwrap();
+    let complete = session.create_backup(|_| {}).await.unwrap();
+    assert_eq!((complete.documents, complete.missing), (1, 0));
+    // A sync client or a virus scanner takes the file away.
+    fs::remove_file(path.join(DocumentFormat::Md.relative_path(id))).unwrap();
+    let made = session.create_backup(|_| {}).await.unwrap();
+    assert_eq!((made.documents, made.missing), (0, 1));
+
+    let scratch = dir.path().join("Prüfung");
+    fs::create_dir_all(&scratch).unwrap();
+    let mut documents = Vec::new();
+    for file in backup::own_backups(
+        &path.join("backups"),
+        Uuid::parse_str(&made.library_id).unwrap(),
+    )
+    .unwrap()
+    {
+        let checked = backup::check_summary(&file, &scratch, None, Arc::new(|_| {}))
+            .await
+            .unwrap();
+        documents.push(checked.documents);
+    }
+    session.close().await;
+    assert!(
+        documents.contains(&1),
+        "no backup holds the document any more: {documents:?}"
+    );
+}

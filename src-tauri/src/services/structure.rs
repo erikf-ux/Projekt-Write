@@ -223,6 +223,7 @@ pub fn name_key(name: &str) -> String {
 
 /// Trims a subnet name and checks length and characters.
 pub fn validate_subnet_name(name: &str) -> Result<String, StructureError> {
+    let name = crate::services::documents::without_soft_breaks(name);
     let name = name.trim();
     if name.is_empty() {
         return Err(StructureError::InvalidName("empty"));
@@ -238,6 +239,7 @@ pub fn validate_subnet_name(name: &str) -> Result<String, StructureError> {
 
 /// Trims a tag name; tags have no commas (they separate tags when typing).
 pub fn validate_tag_name(name: &str) -> Result<String, StructureError> {
+    let name = crate::services::documents::without_soft_breaks(name);
     let name = name.trim();
     if name.is_empty() {
         return Err(StructureError::InvalidName("empty"));

@@ -190,6 +190,7 @@ impl Exporter for PackExporter {
                 documents: 1,
                 media,
                 missing: Vec::new(),
+                missing_media: Vec::new(),
             })
         })
     }

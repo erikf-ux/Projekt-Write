@@ -1015,3 +1015,99 @@ async fn the_background_merge_waits_for_growth() {
     assert_eq!(ids(&search(&library, "Fassung").await).len(), 10);
     library.close().await;
 }
+
+/// Review of phase 24 (R2-3): two words with a sign, one in the title and
+/// one in a tag.
+#[tokio::test]
+async fn words_with_signs_are_found_across_title_and_tags() {
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    let editor = document(&library, "Notepad++", DocumentFormat::Txt, "Notizen").await;
+    library
+        .structure()
+        .tag_by_names(editor.id, &["C++".to_owned()])
+        .await
+        .unwrap();
+    assert!(found(&search(&library, "Notepad++").await, &editor));
+    assert!(found(&search(&library, "C++").await, &editor));
+    assert!(found(&search(&library, "Notepad++ C++").await, &editor));
+    library.close().await;
+}
+
+/// Review of phase 24 (R2-3): SQLite's `lower` knows ASCII only.
+#[tokio::test]
+async fn a_tag_with_an_umlaut_and_a_sign_is_found() {
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    let text = document(&library, "Aufsatz", DocumentFormat::Txt, "Notizen").await;
+    library
+        .structure()
+        .tag_by_names(text.id, &["Übung++".to_owned()])
+        .await
+        .unwrap();
+    assert!(found(&search(&library, "übung").await, &text));
+    assert!(found(&search(&library, "Übung++").await, &text));
+    library.close().await;
+}
+
+/// Review of phase 24 (R2-4): the query loses its soft hyphens, titles, tags
+/// and subnets in the index keep theirs.
+#[tokio::test]
+async fn soft_hyphens_in_titles_and_tags_do_not_divide_words() {
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    let titled = document(&library, "Kranken\u{ad}haus", DocumentFormat::Txt, "x").await;
+    let tagged = document(&library, "Andere", DocumentFormat::Txt, "y").await;
+    library
+        .structure()
+        .tag_by_names(tagged.id, &["Kranken\u{ad}haus".to_owned()])
+        .await
+        .unwrap();
+    for query in ["Kranken\u{ad}haus", "Krankenhaus"] {
+        let hits = search(&library, query).await;
+        assert!(found(&hits, &titled), "title, {query:?}");
+        assert!(found(&hits, &tagged), "tag, {query:?}");
+    }
+    library.close().await;
+}
+
+/// Review of phase 24 (R2-4): the index of a library made by the version
+/// before holds the texts with their soft hyphens. Media are read again
+/// (reader version 2), documents are not.
+#[tokio::test]
+async fn texts_indexed_by_the_version_before_are_found_without_soft_hyphens() {
+    let dir = common::temp_dir("pw-search-");
+    let path = dir.path().join("lib");
+    let library = create(&path).await;
+    let old = document(
+        &library,
+        "Alt",
+        DocumentFormat::Txt,
+        "Im Kranken\u{ad}haus am See",
+    )
+    .await;
+    assert!(found(&search(&library, "Krankenhaus").await, &old));
+    // As version 0009 of the schema and the text reader before phase 24 left it.
+    for table in ["search_words", "search_parts"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET body = ?1 WHERE rowid = \
+             (SELECT id FROM search_entries WHERE document_id = ?2)"
+        )))
+        .bind("Im Kranken\u{ad}haus am See")
+        .bind(old.id.to_string())
+        .execute(library.database().writer())
+        .await
+        .unwrap();
+    }
+    library.close().await;
+    let library = open(&path).await;
+    // The library does this once in the background.
+    let report = library.search().refresh_old_texts().await.unwrap();
+    assert_eq!(report.indexed, 1);
+    assert!(found(&search(&library, "Krankenhaus").await, &old));
+    assert_eq!(
+        library.search().refresh_old_texts().await.unwrap().indexed,
+        0
+    );
+    library.close().await;
+}

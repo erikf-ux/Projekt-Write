@@ -964,6 +964,7 @@
   "export.libraryDone": "Library exported to {location}: {documents} {documents|document|documents}, {media} {media|medium|media}.",
   "export.libraryProgress": "Exporting the library… {done} of {total} documents",
   "export.libraryMissing": "Not exported because the file cannot be read ({count}): {titles}",
+  "export.missingMedia": "Pictures or files missing from the export because they are in the trash or cannot be read ({count}): {titles}",
   "export.librarySimplified": "Simplified in Markdown, such as tables with merged cells ({count}): {titles}",
   "export.cancelled": "Export cancelled. Nothing was saved.",
   "export.pdfHint": "In the print dialog, choose “Save as PDF” or the PDF printer.",

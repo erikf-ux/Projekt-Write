@@ -964,6 +964,7 @@
   "export.libraryDone": "Bibliothek exportiert nach {location}: {documents} {documents|Dokument|Dokumente}, {media} {media|Medium|Medien}.",
   "export.libraryProgress": "Bibliothek wird exportiert … {done} von {total} Dokumenten",
   "export.libraryMissing": "Nicht exportiert, weil sich die Datei nicht lesen lässt ({count}): {titles}",
+  "export.missingMedia": "Bilder oder Dateien, die im Export fehlen, weil sie im Papierkorb liegen oder sich nicht lesen lassen ({count}): {titles}",
   "export.librarySimplified": "In Markdown vereinfacht, etwa Tabellen mit verbundenen Zellen ({count}): {titles}",
   "export.cancelled": "Export abgebrochen. Es wurde nichts gespeichert.",
   "export.pdfHint": "Im Druckdialog „Als PDF speichern“ bzw. den PDF-Drucker wählen.",

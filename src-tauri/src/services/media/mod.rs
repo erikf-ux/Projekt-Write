@@ -614,7 +614,12 @@ impl MediaLibrary {
                     fs::set_permissions(&target, permissions)?;
                     // Windows keeps a file that a program has open. The file
                     // of a medium never changes, so that copy serves again.
+                    // It must stay read-only: changes there would come back
+                    // with the next opening as if they were the medium.
                     if let Err(error) = fs::remove_file(&target) {
+                        let mut permissions = fs::metadata(&target)?.permissions();
+                        permissions.set_readonly(true);
+                        fs::set_permissions(&target, permissions)?;
                         log::info!("copy still in use, opened again: {error}");
                         return Ok(target);
                     }

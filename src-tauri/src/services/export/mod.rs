@@ -90,6 +90,19 @@ pub struct ExportOutcome {
     /// Titles of documents that are not in a library export: their file
     /// could not be read. `index.md` names them too.
     pub missing: Vec<String>,
+    /// Names of pictures and files a document uses that are not in the
+    /// export: in the trash, or their file could not be read.
+    pub missing_media: Vec<String>,
+}
+
+/// What became of a medium a document uses.
+enum CopiedMedium {
+    /// Copied under this name.
+    As(String),
+    /// Left out; the name the user knows.
+    LeftOut(String),
+    /// The library does not know it.
+    Unknown,
 }
 
 #[derive(Debug)]
@@ -104,6 +117,8 @@ pub(crate) struct LibraryExport {
     missing: Vec<String>,
     /// Medium id → path in the export, for those copied so far.
     media: BTreeMap<Uuid, String>,
+    /// Medium id → name, for those left out.
+    missing_media: BTreeMap<Uuid, String>,
     media_names: UniqueNames,
     written: u32,
 }
@@ -193,6 +208,7 @@ impl Exports {
         let folder = file.parent().ok_or(ExportError::Invalid("no folder"))?;
         self.check_outside(folder)?;
         let mut media_count = 0;
+        let mut missing_media = Vec::new();
         let body = if !format.is_markdown() {
             text.to_owned()
         } else {
@@ -211,14 +227,18 @@ impl Exports {
                 if targets.media.contains_key(&medium) {
                     continue;
                 }
-                if let Some(name) = self
+                match self
                     .copy_medium(medium, &folder.join(&media_dir_name), &mut names)
                     .await?
                 {
-                    targets
-                        .media
-                        .insert(medium, format!("{media_dir_name}/{name}"));
-                    media_count += 1;
+                    CopiedMedium::As(name) => {
+                        targets
+                            .media
+                            .insert(medium, format!("{media_dir_name}/{name}"));
+                        media_count += 1;
+                    }
+                    CopiedMedium::LeftOut(name) => missing_media.push(name),
+                    CopiedMedium::Unknown => {}
                 }
             }
             rewrite_links(text, &targets)
@@ -232,42 +252,44 @@ impl Exports {
             documents: 1,
             media: media_count,
             missing: Vec::new(),
+            missing_media,
         })
     }
 
     /// Copies a medium (not in the trash) into `dir` under its original name;
-    /// returns the name, or `None` for a medium that is gone or whose file
-    /// cannot be read (one lost picture must not stop an export).
+    /// one that is gone or whose file cannot be read is left out and named
+    /// (one lost picture must not stop an export).
     async fn copy_medium(
         &self,
         id: Uuid,
         dir: &Path,
         names: &mut UniqueNames,
-    ) -> Result<Option<String>, ExportError> {
+    ) -> Result<CopiedMedium, ExportError> {
         let Some(row) =
             crate::database::media::get(self.database.reader(), &id.hyphenated().to_string())
                 .await?
         else {
-            return Ok(None);
+            return Ok(CopiedMedium::Unknown);
         };
+        let left_out = || Ok(CopiedMedium::LeftOut(row.title.clone()));
         if row.deleted_at.is_some() {
-            return Ok(None);
+            return left_out();
         }
         let Some(kind) = MediaKind::parse(&row.kind) else {
-            return Ok(None);
+            return left_out();
         };
         let source = self
             .root
             .resolve_file(&media::relative_path(kind, &row.id, &row.extension));
         let Ok(source) = source else {
-            return Ok(None);
+            return left_out();
         };
         let data =
             tokio::task::spawn_blocking(move || read_limited(&source, media::MAX_FILE_BYTES))
                 .await
                 .map_err(|error| ExportError::Io(io::Error::other(error)))?;
         let Ok(data) = data else {
-            return Ok(None);
+            return left_out();
         };
         let original = Path::new(&row.original_name);
         let stem = original
@@ -283,7 +305,7 @@ impl Exports {
         })
         .await
         .map_err(|error| ExportError::Io(io::Error::other(error)))??;
-        Ok(Some(name))
+        Ok(CopiedMedium::As(name))
     }
 
     /// Starts a library export into a new folder inside `parent`: writes the
@@ -414,6 +436,7 @@ impl Exports {
             pending: BTreeMap::new(),
             missing,
             media: BTreeMap::new(),
+            missing_media: BTreeMap::new(),
             media_names: UniqueNames::default(),
             written: 0,
         };
@@ -490,15 +513,23 @@ impl Exports {
                 let Ok(medium) = Uuid::try_parse(&medium) else {
                     continue;
                 };
-                if !export.media.contains_key(&medium) {
+                if !export.media.contains_key(&medium)
+                    && !export.missing_media.contains_key(&medium)
+                {
                     let media_dir = export.staging.join(MEDIA_FOLDER);
-                    if let Some(name) = self
+                    match self
                         .copy_medium(medium, &media_dir, &mut export.media_names)
                         .await?
                     {
-                        export
-                            .media
-                            .insert(medium, format!("{MEDIA_FOLDER}/{name}"));
+                        CopiedMedium::As(name) => {
+                            export
+                                .media
+                                .insert(medium, format!("{MEDIA_FOLDER}/{name}"));
+                        }
+                        CopiedMedium::LeftOut(name) => {
+                            export.missing_media.insert(medium, name);
+                        }
+                        CopiedMedium::Unknown => {}
                     }
                 }
                 if let Some(media_path) = export.media.get(&medium) {
@@ -591,6 +622,13 @@ impl Exports {
                 index.push_str(&format!("- {}\n", names::escape_markdown(title)));
             }
         }
+        let missing_media: Vec<String> = export.missing_media.into_values().collect();
+        if !missing_media.is_empty() {
+            index.push_str("\n## Fehlende Medien\n\n");
+            for name in &missing_media {
+                index.push_str(&format!("- {}\n", names::escape_markdown(name)));
+            }
+        }
         let staging = export.staging.clone();
         let target = export.target.clone();
         let documents = export.written;
@@ -613,6 +651,7 @@ impl Exports {
             documents,
             media: media_count,
             missing,
+            missing_media,
         })
     }
 

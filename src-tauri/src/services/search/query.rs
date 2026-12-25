@@ -50,9 +50,19 @@ pub struct Expressions {
     /// Words that end in a sign, for `search_parts`, that words hits must
     /// contain as typed.
     pub exact: Option<String>,
-    /// The same words as they are, for the columns `search_parts` does not
-    /// hold (tags, subnets, metadata).
-    pub exact_terms: Vec<String>,
+    /// The same words one by one.
+    pub exact_terms: Vec<ExactTerm>,
+}
+
+/// A word that ends in a sign: words hits must contain it as typed, each such
+/// word wherever it stands.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ExactTerm {
+    /// For `search_parts`.
+    pub parts: String,
+    /// Its spellings, for the columns `search_parts` does not hold (tags,
+    /// subnets, metadata).
+    pub typed: Vec<String>,
 }
 
 impl Expressions {
@@ -257,7 +267,13 @@ pub fn expressions(input: &str) -> Expressions {
         .collect();
     Expressions {
         exact: join(signed.iter().map(|term| part_group(term)).collect()),
-        exact_terms: signed.iter().map(|term| (**term).clone()).collect(),
+        exact_terms: signed
+            .iter()
+            .map(|term| ExactTerm {
+                parts: part_group(term),
+                typed: spellings(term),
+            })
+            .collect(),
         words: join(terms.iter().map(|term| word_group(term)).collect()),
         short_words: parts
             .as_ref()
@@ -348,7 +364,13 @@ mod tests {
         );
         assert_eq!(built.short_words, None);
         assert_eq!(built.exact.as_deref(), Some(r#"("c++")"#));
-        assert_eq!(built.exact_terms, ["c++"]);
+        assert_eq!(built.exact_terms.len(), 1);
+        assert_eq!(built.exact_terms[0].parts, r#"("c++")"#);
+        assert_eq!(built.exact_terms[0].typed, ["c++"]);
+        assert_eq!(
+            expressions("Übung++").exact_terms[0].typed,
+            ["übung++", "uebung++"]
+        );
         assert_eq!(expressions("haus c#").exact, None);
         assert_eq!(expressions("E-Mail").exact, None);
     }

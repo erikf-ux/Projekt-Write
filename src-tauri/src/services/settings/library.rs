@@ -220,6 +220,19 @@ impl LibrarySetting for SearchUsedBytesAfterMerge {
     }
 }
 
+/// Whether the texts in the search index are free of characters without
+/// width. Libraries of versions before phase 24 may hold some.
+pub struct SearchTextsRefreshed;
+
+impl LibrarySetting for SearchTextsRefreshed {
+    const KEY: &'static str = "search.textsRefreshed";
+    type Value = bool;
+
+    fn default_value() -> Self::Value {
+        false
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
     #[error("invalid value for {key}: {reason}")]
