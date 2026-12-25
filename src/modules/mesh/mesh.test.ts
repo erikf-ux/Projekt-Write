@@ -450,6 +450,8 @@ describe('drawing', () => {
     expect(stats.nodes).toBe(n - 1);
     expect(stats.labels).toBe(n - 1);
     expect(texts).not.toContain('z');
+    // Every label has a rim in the colour of the surface: no line strikes it through.
+    expect(calls.get('strokeText')).toBe(calls.get('fillText'));
     // One colour: one fill for the circles and squares (plus the subnet discs, the pin dots).
     expect(calls.get('fill') ?? 0).toBeLessThanOrEqual(4);
     // In the middle of a gesture: nodes, no lines, no optional labels.

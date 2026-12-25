@@ -46,7 +46,7 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
     >
       <ol className="flex min-w-0 items-center gap-1">
         {path.length === 0 ? (
-          <li>
+          <li className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               data-crumb="unassigned"
@@ -57,6 +57,7 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
             >
               {t('explorer.group.unassigned')}
             </button>
+            <span aria-hidden="true">›</span>
           </li>
         ) : null}
         {path.map((subnet) => (
