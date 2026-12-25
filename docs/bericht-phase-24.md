@@ -50,7 +50,8 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
 | Arbeitsspeicher im Leerlauf, Referenzbibliothek (PSS) | 590 MB                   | ≤ 500 MB (Referenzgerät) |
 | Netzwerk                                              | keine Verbindung         | keine Verbindung         |
 
-- **Galerie:** Der Wert liegt in diesem Container nahe an der Testgrenze und schwankt mit dem Rechner: Der Stand vor Phase 24 kam an einem Tag auf 40 bis 45 und auf 47 bis 56 ms (95 %). Den Anteil, der an der App lag, behebt REV-20; danach lagen alter und neuer Stand im Wechsel bei 47 sowie 48 und 51 ms.
+- **Galerie:** Der Wert liegt in diesem Container nahe an der Testgrenze und schwankt mit dem Rechner: Der Stand vor Phase 24 kam an einem Tag auf 40 bis 45 und auf 47 bis 56 ms (95 %). Den Anteil, der an der App lag, behebt REV-20. Danach bestand der neue Stand den Test im Wechsel mit dem alten zweimal (47 und 48 ms), der alte kam auf 50 und 54 ms.
+- **Galerie, erster Durchgang** (Vorschaubilder werden erst geladen): 68 bis 90 ms gegenüber 66 bis 73 ms vor Phase 24 (95 %, Testgrenze 150 ms). Die Bereiche überlappen sich; eine Ursache in der App haben wir nicht gefunden. Unter Windows gibt es keinen Unterschied.
 
 ## Welche Tests wurden durchgeführt?
 
