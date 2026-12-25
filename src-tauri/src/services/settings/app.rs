@@ -30,7 +30,9 @@ use crate::services::settings::ui::{UiSettings, WindowState};
 
 pub const APP_SETTINGS_FILE: &str = "settings.json";
 pub const APP_SETTINGS_FORMAT_VERSION: u32 = 1;
-const MAX_SETTINGS_BYTES: u64 = 256 * 1024;
+/// A larger file is not read, so it is not written either. The session is
+/// the largest part: a path of a few KB for each of its tabs.
+const MAX_SETTINGS_BYTES: u64 = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppSettings {
@@ -69,7 +71,7 @@ impl Default for AppSettings {
 }
 
 /// Most tabs a saved session holds.
-pub const MAX_SESSION_TABS: usize = 100;
+pub const MAX_SESSION_TABS: usize = 500;
 
 /// What a tab of the last session showed.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -363,6 +365,10 @@ impl AppSettingsStore {
         std::fs::create_dir_all(&self.dir)?;
         let mut json = serde_json::to_vec_pretty(&next.to_json()).map_err(io::Error::other)?;
         json.push(b'\n');
+        if json.len() as u64 > MAX_SETTINGS_BYTES {
+            // The next start would take the file for a damaged one.
+            return Err(io::Error::other("the app settings are too large").into());
+        }
         atomic::write_atomic(&self.dir.join(APP_SETTINGS_FILE), &json)?;
         self.current = next;
         Ok(())
@@ -593,6 +599,52 @@ mod tests {
         assert_eq!(outcome, LoadOutcome::Loaded);
         assert_eq!(store.get().session, None);
         assert_eq!(store.get().library_path.as_deref(), Some("/b/Bibliothek"));
+    }
+
+    #[test]
+    fn a_full_session_with_long_paths_is_read_again() {
+        let dir = dir();
+        let (mut store, _) = AppSettingsStore::load(dir.path(), now());
+        let tab = |index: usize| SavedTab {
+            target: SavedTabTarget::External {
+                path: format!("/home/a/{}/{index}.txt", "Projekt \"Ä\"/".repeat(200)),
+            },
+            anchor: 1,
+            head: 1,
+            view: "plain".to_owned(),
+        };
+        let session = SavedSession {
+            library_id: "b".to_owned(),
+            tabs: (0..MAX_SESSION_TABS).map(tab).collect(),
+            active: Some(0),
+        };
+        store
+            .update(|settings| settings.session = Some(session.clone()))
+            .unwrap();
+        let (again, outcome) = AppSettingsStore::load(dir.path(), now());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(again.get().session, Some(session));
+    }
+
+    #[test]
+    fn settings_that_would_be_too_large_to_read_are_not_written() {
+        let dir = dir();
+        let (mut store, _) = AppSettingsStore::load(dir.path(), now());
+        store
+            .update(|settings| settings.library_path = Some("/home/a/Bibliothek".to_owned()))
+            .unwrap();
+        let refused = store.update(|settings| {
+            settings
+                .other
+                .insert("fremd".to_owned(), Value::String("x".repeat(9 << 20)));
+        });
+        assert!(refused.is_err());
+        let (again, outcome) = AppSettingsStore::load(dir.path(), now());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(
+            again.get().library_path.as_deref(),
+            Some("/home/a/Bibliothek")
+        );
     }
 
     #[test]

@@ -2990,6 +2990,10 @@ fn the_tabs_of_a_session_open_again_after_a_restart() {
             "request",
         ),
         (json!({ "tabs": [], "open": true }), "request"),
+        (
+            json!({ "tabs": vec![json!({ "target": { "kind": "library", "id": a }, "anchor": 1, "head": 1, "view": "rich" }); 501], "active": null }),
+            "tabs",
+        ),
     ] {
         let error = call(&second, "session_save", request.clone()).unwrap_err();
         assert_uniform_error(&error, field);

@@ -14,6 +14,9 @@ import { externalTabId, GALLERY_TAB, mediaTabId, MESH_TAB, useWorkspace } from '
 
 export const SESSION_SAVE_DELAY_MS = 2000;
 
+/** Most tabs Rust takes (`MAX_SESSION_TABS`); with more it saves none at all. */
+const MAX_SESSION_TABS = 500;
+
 interface PendingSelection {
   anchor: number;
   head: number;
@@ -87,7 +90,12 @@ function tabRequests(): { tabs: SessionTabRequest[]; active: number | null } {
       view: waiting?.view ?? document.view,
     });
   }
-  return { tabs: requests, active: activeIndex };
+  if (activeIndex !== null && activeIndex >= MAX_SESSION_TABS) {
+    // The active tab is always among them.
+    requests.splice(MAX_SESSION_TABS - 1, 0, ...requests.splice(activeIndex, 1));
+    activeIndex = MAX_SESSION_TABS - 1;
+  }
+  return { tabs: requests.slice(0, MAX_SESSION_TABS), active: activeIndex };
 }
 
 /** The id of the tab a restored target opens in. */

@@ -104,6 +104,29 @@ describe('session (stage 1)', () => {
     expect(useWorkspace.getState().tabs).toEqual([A, B]);
   });
 
+  it('saves as many tabs as Rust takes, the active one among them', async () => {
+    const ids = Array.from({ length: 700 }, (_, index) => mediaTabId(`medium-${String(index)}`));
+    useWorkspace.setState({
+      tabs: ids,
+      views: Object.fromEntries(
+        ids.map((id, index) => [
+          id,
+          { kind: 'media' as const, mediaId: `medium-${String(index)}`, page: null },
+        ]),
+      ),
+    });
+    startSessionTracking();
+    const save = async (active: number) => {
+      useWorkspace.setState({ active: ids[active] ?? null });
+      saved.length = 0;
+      await saveSessionNow();
+      const request = saved[0] as { tabs: { target: { id: string } }[]; active: number };
+      return { count: request.tabs.length, active: request.tabs[request.active]?.target.id };
+    };
+    expect(await save(3)).toEqual({ count: 500, active: 'medium-3' });
+    expect(await save(699)).toEqual({ count: 500, active: 'medium-699' });
+  });
+
   it('shows the last tab when the session names no active one', async () => {
     mockIPC((command, args) => {
       const request = (args as { request: Record<string, unknown> }).request;
