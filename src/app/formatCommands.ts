@@ -12,6 +12,7 @@ import { useLinkDialog } from '@/modules/editor/LinkDialog';
 import { useMediaPicker } from '@/modules/editor/MediaPicker';
 import { selectedPdfReference, usePdfReferenceDialog } from '@/modules/editor/PdfReferenceDialog';
 import { getSession } from '@/modules/editor/session';
+import { changeTable, isInTable, toggleHeaderRow } from '@/modules/editor/tables';
 import { imageAlignAt, setImageAlign, type ImageAlign } from '@/modules/editor/schema/image';
 import { useLibrary } from '@/modules/library/libraryStore';
 
@@ -48,6 +49,37 @@ function format(
       }
     },
   };
+}
+
+/** A command on the table at the cursor; offered only while there is one. */
+function table(
+  id: CommandId,
+  titleKey: CommandDefinition['titleKey'],
+  apply: (editor: Editor) => void,
+  offered: () => boolean = () => true,
+): CommandDefinition {
+  const here = () => {
+    const editor = richEditor();
+    return editor !== null && isInTable(editor.state) && offered() ? editor : null;
+  };
+  return {
+    id,
+    category: 'table',
+    titleKey,
+    isAvailable: () => here() !== null,
+    run: () => {
+      const editor = here();
+      if (editor) {
+        apply(editor);
+      }
+    },
+  };
+}
+
+/** In a Markdown document the first row always is the header row (`tables.ts`). */
+function headerRowIsFree(): boolean {
+  const id = useWorkspace.getState().active;
+  return id !== null && getSession(id)?.isMarkdown === false;
 }
 
 /** The selected image of the active tab and its editor, if it can be edited. */
@@ -199,5 +231,27 @@ export function createFormatCommands(): CommandDefinition[] {
     format('format.table', 'command.format.table', (editor) =>
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
     ),
+    table('table.rowAbove', 'command.table.rowAbove', (editor) => {
+      changeTable(editor, 'addRowBefore');
+    }),
+    table('table.rowBelow', 'command.table.rowBelow', (editor) => {
+      changeTable(editor, 'addRowAfter');
+    }),
+    table('table.columnLeft', 'command.table.columnLeft', (editor) => {
+      changeTable(editor, 'addColumnBefore');
+    }),
+    table('table.columnRight', 'command.table.columnRight', (editor) => {
+      changeTable(editor, 'addColumnAfter');
+    }),
+    table('table.rowDelete', 'command.table.rowDelete', (editor) => {
+      changeTable(editor, 'deleteRow');
+    }),
+    table('table.columnDelete', 'command.table.columnDelete', (editor) => {
+      changeTable(editor, 'deleteColumn');
+    }),
+    table('table.headerRow', 'command.table.headerRow', toggleHeaderRow, headerRowIsFree),
+    table('table.delete', 'command.table.delete', (editor) => {
+      editor.chain().focus().deleteTable().run();
+    }),
   ];
 }

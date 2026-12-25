@@ -33,6 +33,7 @@ import { editorExtensions, type EditorSchema } from './features';
 import { formatAdapter, type DocumentFormatAdapter, type OpenedText } from './formats';
 import { plainStatistics, richStatistics, selectionStatistics, type TextStatistics } from './statistics';
 import { useStatistics } from './statisticsStore';
+import { MarkdownTables, noteTableCursor } from './tables';
 import { wordLists } from './wordHtml';
 
 /** Search options of the find bar (`find/findStore.ts`). */
@@ -583,7 +584,9 @@ export class EditorSession implements TextSession {
    */
   private extensions(schema: EditorSchema, source: boolean) {
     const documentId = this.options.id.startsWith('ext:') ? null : this.options.id;
-    return editorExtensions(schema, { documentId, source });
+    const extensions = editorExtensions(schema, { documentId, source });
+    // `.pwrite` has the same schema, but holds every table.
+    return schema === 'markdown' && this.isMarkdown ? [...extensions, MarkdownTables] : extensions;
   }
 
   private trust(editor: Editor): void {
@@ -719,9 +722,10 @@ export class EditorSession implements TextSession {
           this.options.onChange();
         }
       },
-      onTransaction: ({ transaction }) => {
+      onTransaction: ({ editor, transaction }) => {
         if (transaction.docChanged || transaction.selectionSet) {
           this.scheduleStatistics();
+          noteTableCursor(editor);
         }
       },
       onBlur: () => {

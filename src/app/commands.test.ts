@@ -6,7 +6,7 @@ import { useUi } from '@/modules/settings/uiStore';
 import type { MenuCommand } from '@/types/generated/MenuCommand';
 import type { UiState } from '@/types/generated/UiState';
 import { createAppCommands } from './commands';
-import { closeSession } from '@/modules/editor/session';
+import { closeSession, openSession } from '@/modules/editor/session';
 import { createFormatCommands } from './formatCommands';
 import { menuItems, syncNativeMenu } from './nativeMenu';
 import { registerCommands } from '@/modules/commands/registry';
@@ -266,6 +266,14 @@ describe('command availability (the palette shows only working commands)', () =>
       'format.pdfReference': true,
       'format.horizontalRule': true,
       'format.table': true,
+      'table.rowAbove': true,
+      'table.rowBelow': true,
+      'table.columnLeft': true,
+      'table.columnRight': true,
+      'table.rowDelete': true,
+      'table.columnDelete': true,
+      'table.headerRow': true,
+      'table.delete': true,
       'document.newRichText': true,
       'document.rename': true,
       'document.copy': true,
@@ -388,5 +396,41 @@ describe('the library menu of the native menu bar (Phase 17)', () => {
     expect(sent.at(-1)?.['media.importFolder']?.enabled).toBe(false);
     expect(sent).toHaveLength(2);
     stop();
+  });
+
+  it('opens the menu "Tabelle" while the cursor is in a table', async () => {
+    const sent: Record<string, { enabled: boolean }>[] = [];
+    mockIPC((command, payload) => {
+      if (command === 'ui_menu_state') {
+        sent.push((payload as { request: { items: Record<string, { enabled: boolean }> } }).request.items);
+      }
+      return null;
+    });
+    openDocument('a');
+    const session = openSession({
+      id: 'a',
+      format: 'md',
+      text: 'Text\n\n| A   |\n| --- |\n| 1   |\n',
+      label: 'a',
+      editable: true,
+      onChange: () => undefined,
+      onBlur: () => undefined,
+    });
+    const stop = syncNativeMenu();
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['table.rowBelow']?.enabled).toBe(false);
+    });
+    // Behind the text (6) begin the table, its row, the cell and its paragraph.
+    session.editor.commands.setTextSelection(10);
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['table.rowBelow']?.enabled).toBe(true);
+    });
+    session.editor.commands.setTextSelection(1);
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['table.rowBelow']?.enabled).toBe(false);
+    });
+    expect(sent).toHaveLength(3);
+    stop();
+    closeSession('a');
   });
 });

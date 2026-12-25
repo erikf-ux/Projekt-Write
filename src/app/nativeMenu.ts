@@ -10,6 +10,7 @@ import { useBackup } from '@/modules/backup/backupStore';
 import { formatChord } from '@/modules/commands/keymap';
 import { findCommand } from '@/modules/commands/registry';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { useTableCursor } from '@/modules/editor/tables';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useMedia } from '@/modules/media/mediaStore';
 import { useStructure } from '@/modules/structure/structureStore';
@@ -66,6 +67,14 @@ const MENU_COMMANDS: Record<MenuCommand, true> = {
   'format.pdfReference': true,
   'format.horizontalRule': true,
   'format.table': true,
+  'table.rowAbove': true,
+  'table.rowBelow': true,
+  'table.columnLeft': true,
+  'table.columnRight': true,
+  'table.rowDelete': true,
+  'table.columnDelete': true,
+  'table.headerRow': true,
+  'table.delete': true,
   'document.newRichText': true,
   'document.rename': true,
   'document.copy': true,
@@ -144,6 +153,8 @@ export function syncNativeMenu(): () => void {
     useMedia.subscribe(sync),
     useBackup.subscribe(sync),
     useStructure.subscribe(sync),
+    // The submenu "Tabelle" works with the cursor in a table.
+    useTableCursor.subscribe(sync),
   ];
   return () => {
     for (const stop of unsubscribe) {

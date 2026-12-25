@@ -105,6 +105,14 @@ export type CommandId =
   | 'format.pdfReferenceEdit'
   | 'format.horizontalRule'
   | 'format.table'
+  | 'table.rowAbove'
+  | 'table.rowBelow'
+  | 'table.columnLeft'
+  | 'table.columnRight'
+  | 'table.rowDelete'
+  | 'table.columnDelete'
+  | 'table.headerRow'
+  | 'table.delete'
   | 'focus.toggle'
   | 'zoom.in'
   | 'zoom.out'
@@ -121,7 +129,7 @@ export type CommandId =
 export type MenuCommandIsCommand = MenuCommand extends CommandId ? true : never;
 export const MENU_COMMANDS_ARE_COMMANDS: MenuCommandIsCommand = true;
 
-export type CommandCategory = 'document' | 'edit' | 'tab' | 'view' | 'app';
+export type CommandCategory = 'document' | 'edit' | 'table' | 'tab' | 'view' | 'app';
 
 export interface CommandDefinition {
   id: CommandId;

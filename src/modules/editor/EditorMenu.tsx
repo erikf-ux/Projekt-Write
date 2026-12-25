@@ -26,6 +26,7 @@ import { buildEditorMenu, type EditorMenuContext, type MenuCommand } from './edi
 import { linkKind, openLink } from './links';
 import { insertPlainText } from './paste';
 import { getSession, linkAt } from './session';
+import { hasHeaderRow } from './tables';
 
 interface MenuState {
   x: number;
@@ -77,6 +78,7 @@ const FORMAT_STATE: Partial<
   'format.taskList': { can: (e) => e.can().toggleTaskList(), active: (e) => e.isActive('taskList') },
   'format.blockquote': { can: (e) => e.can().toggleBlockquote(), active: (e) => e.isActive('blockquote') },
   'format.codeBlock': { can: (e) => e.can().toggleCodeBlock(), active: (e) => e.isActive('codeBlock') },
+  'table.headerRow': { can: () => true, active: hasHeaderRow },
 };
 
 /** A registered command for the menu, if it is available and applies here. */

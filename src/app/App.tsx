@@ -43,6 +43,7 @@ const categoryKeys = {
   document: 'category.document',
   tab: 'category.tab',
   edit: 'category.edit',
+  table: 'category.table',
   view: 'category.view',
   app: 'category.app',
 } as const satisfies Record<CommandCategory, string>;

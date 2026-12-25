@@ -120,6 +120,22 @@ pub enum MenuCommand {
     FormatHorizontalRule,
     #[serde(rename = "format.table")]
     FormatTable,
+    #[serde(rename = "table.rowAbove")]
+    TableRowAbove,
+    #[serde(rename = "table.rowBelow")]
+    TableRowBelow,
+    #[serde(rename = "table.columnLeft")]
+    TableColumnLeft,
+    #[serde(rename = "table.columnRight")]
+    TableColumnRight,
+    #[serde(rename = "table.rowDelete")]
+    TableRowDelete,
+    #[serde(rename = "table.columnDelete")]
+    TableColumnDelete,
+    #[serde(rename = "table.headerRow")]
+    TableHeaderRow,
+    #[serde(rename = "table.delete")]
+    TableDelete,
     #[serde(rename = "document.newRichText")]
     DocumentNewRichText,
     #[serde(rename = "document.rename")]
@@ -159,7 +175,7 @@ pub enum MenuCommand {
 }
 
 impl MenuCommand {
-    pub const ALL: [MenuCommand; 63] = [
+    pub const ALL: [MenuCommand; 71] = [
         MenuCommand::DocumentNew,
         MenuCommand::DocumentSave,
         MenuCommand::DocumentOpenFile,
@@ -205,6 +221,14 @@ impl MenuCommand {
         MenuCommand::FormatPdfReference,
         MenuCommand::FormatHorizontalRule,
         MenuCommand::FormatTable,
+        MenuCommand::TableRowAbove,
+        MenuCommand::TableRowBelow,
+        MenuCommand::TableColumnLeft,
+        MenuCommand::TableColumnRight,
+        MenuCommand::TableRowDelete,
+        MenuCommand::TableColumnDelete,
+        MenuCommand::TableHeaderRow,
+        MenuCommand::TableDelete,
         MenuCommand::DocumentNewRichText,
         MenuCommand::DocumentRename,
         MenuCommand::DocumentCopy,
@@ -273,6 +297,14 @@ impl MenuCommand {
             MenuCommand::FormatPdfReference => "format.pdfReference",
             MenuCommand::FormatHorizontalRule => "format.horizontalRule",
             MenuCommand::FormatTable => "format.table",
+            MenuCommand::TableRowAbove => "table.rowAbove",
+            MenuCommand::TableRowBelow => "table.rowBelow",
+            MenuCommand::TableColumnLeft => "table.columnLeft",
+            MenuCommand::TableColumnRight => "table.columnRight",
+            MenuCommand::TableRowDelete => "table.rowDelete",
+            MenuCommand::TableColumnDelete => "table.columnDelete",
+            MenuCommand::TableHeaderRow => "table.headerRow",
+            MenuCommand::TableDelete => "table.delete",
             MenuCommand::DocumentNewRichText => "document.newRichText",
             MenuCommand::DocumentRename => "document.rename",
             MenuCommand::DocumentCopy => "document.copy",
@@ -489,10 +521,39 @@ const LAYOUT: [(&str, &[Option<MenuCommand>]); 5] = [
     ),
 ];
 
+/// Menus inside a menu of [`LAYOUT`], at its end: (the menu, their own
+/// label key, items). They open while one of their items works.
+const NESTED: [(&str, &str, &[Option<MenuCommand>]); 1] = [(
+    "menu.format",
+    "menu.table",
+    &[
+        Some(MenuCommand::TableRowAbove),
+        Some(MenuCommand::TableRowBelow),
+        Some(MenuCommand::TableColumnLeft),
+        Some(MenuCommand::TableColumnRight),
+        None,
+        Some(MenuCommand::TableHeaderRow),
+        None,
+        Some(MenuCommand::TableRowDelete),
+        Some(MenuCommand::TableColumnDelete),
+        Some(MenuCommand::TableDelete),
+    ],
+)];
+
+/// Whether one of these items works.
+fn any_enabled(entries: &[Option<MenuCommand>], state: &MenuState) -> bool {
+    entries
+        .iter()
+        .flatten()
+        .any(|command| state.get(*command).enabled)
+}
+
 /// The built menu and its items, to update them in place.
 pub struct MenuHandles<R: Runtime> {
     pub menu: Menu<R>,
     submenus: Vec<(&'static str, Submenu<R>)>,
+    /// The menus of [`NESTED`], in its order.
+    nested: Vec<Submenu<R>>,
     items: Vec<(MenuCommand, MenuItem<R>)>,
     /// Whether the items shown only with the AI assistant are in the menu.
     ai_shown: AtomicBool,
@@ -509,6 +570,14 @@ impl<R: Runtime> MenuHandles<R> {
         for (label_key, submenu) in &self.submenus {
             if let Err(error) = submenu.set_text(text(locale, label_key)) {
                 log::warn!("menu text not set: {error}");
+            }
+        }
+        for ((_, label_key, entries), submenu) in NESTED.iter().zip(&self.nested) {
+            if let Err(error) = submenu.set_text(text(locale, label_key)) {
+                log::warn!("menu text not set: {error}");
+            }
+            if let Err(error) = submenu.set_enabled(any_enabled(entries, state)) {
+                log::warn!("menu state not set: {error}");
             }
         }
         if self.ai_shown.swap(ai_enabled, Ordering::Relaxed) != ai_enabled {
@@ -556,6 +625,39 @@ impl<R: Runtime> MenuHandles<R> {
     }
 }
 
+/// Builds the items of one menu.
+fn build_items<R: Runtime>(
+    app: &AppHandle<R>,
+    submenu: &Submenu<R>,
+    entries: &[Option<MenuCommand>],
+    locale: Locale,
+    state: &MenuState,
+    ai_enabled: bool,
+) -> tauri::Result<Vec<(MenuCommand, MenuItem<R>)>> {
+    let mut items = Vec::new();
+    for entry in entries {
+        match entry {
+            Some(command) => {
+                let item_state = state.get(*command);
+                let item = MenuItem::with_id(
+                    app,
+                    command.id(),
+                    item_label(locale, *command, &item_state),
+                    item_state.enabled,
+                    None::<&str>,
+                )?;
+                // Hidden items are built anyway, to show them later.
+                if command.shown(ai_enabled) {
+                    submenu.append(&item)?;
+                }
+                items.push((*command, item));
+            }
+            None => submenu.append(&PredefinedMenuItem::separator(app)?)?,
+        }
+    }
+    Ok(items)
+}
+
 /// Builds the menu bar in `locale`.
 pub fn build<R: Runtime>(
     app: &AppHandle<R>,
@@ -565,28 +667,21 @@ pub fn build<R: Runtime>(
 ) -> tauri::Result<MenuHandles<R>> {
     let mut items = Vec::new();
     let mut submenus = Vec::new();
+    let mut nested = Vec::new();
     let menu = Menu::new(app)?;
     for (label_key, entries) in LAYOUT {
         let submenu = Submenu::new(app, text(locale, label_key), true)?;
-        for entry in entries {
-            match entry {
-                Some(command) => {
-                    let item_state = state.get(*command);
-                    let item = MenuItem::with_id(
-                        app,
-                        command.id(),
-                        item_label(locale, *command, &item_state),
-                        item_state.enabled,
-                        None::<&str>,
-                    )?;
-                    // Hidden items are built anyway, to show them later.
-                    if command.shown(ai_enabled) {
-                        submenu.append(&item)?;
-                    }
-                    items.push((*command, item));
-                }
-                None => submenu.append(&PredefinedMenuItem::separator(app)?)?,
-            }
+        items.extend(build_items(
+            app, &submenu, entries, locale, state, ai_enabled,
+        )?);
+        for (_, inner_key, entries) in NESTED.iter().filter(|(outer, ..)| *outer == label_key) {
+            let enabled = any_enabled(entries, state);
+            let inner = Submenu::new(app, text(locale, inner_key), enabled)?;
+            items.extend(build_items(
+                app, &inner, entries, locale, state, ai_enabled,
+            )?);
+            submenu.append(&inner)?;
+            nested.push(inner);
         }
         menu.append(&submenu)?;
         submenus.push((label_key, submenu));
@@ -594,6 +689,7 @@ pub fn build<R: Runtime>(
     Ok(MenuHandles {
         menu,
         submenus,
+        nested,
         items,
         ai_shown: AtomicBool::new(ai_enabled),
     })
@@ -618,6 +714,7 @@ mod tests {
     #[test]
     fn every_label_is_translated_in_both_languages() {
         let mut keys: Vec<String> = LAYOUT.iter().map(|(key, _)| (*key).to_owned()).collect();
+        keys.extend(NESTED.iter().map(|(_, key, _)| (*key).to_owned()));
         keys.extend(MenuCommand::ALL.iter().map(|c| c.label_key()));
         for key in keys {
             for translations in [&*GERMAN, &*ENGLISH] {
@@ -634,7 +731,9 @@ mod tests {
     fn every_command_appears_exactly_once_in_the_layout() {
         let mut seen: Vec<MenuCommand> = LAYOUT
             .iter()
-            .flat_map(|(_, entries)| entries.iter().flatten().copied())
+            .map(|(_, entries)| *entries)
+            .chain(NESTED.iter().map(|(_, _, entries)| *entries))
+            .flat_map(|entries| entries.iter().flatten().copied())
             .collect();
         seen.sort();
         let mut all = MenuCommand::ALL.to_vec();
@@ -677,6 +776,23 @@ mod tests {
             .position(|entry| *entry == Some(MenuCommand::AiFocus))
             .unwrap();
         assert_eq!(view[index - 1], Some(MenuCommand::MeshOpen));
+    }
+
+    #[test]
+    fn a_menu_inside_a_menu_opens_while_one_of_its_items_works() {
+        for (outer, _, entries) in NESTED {
+            assert!(LAYOUT.iter().any(|(key, _)| *key == outer), "{outer}");
+            assert!(!any_enabled(entries, &MenuState::default()));
+            let mut state = MenuState::default();
+            state.set(BTreeMap::from([(
+                entries[0].unwrap(),
+                MenuItemState {
+                    enabled: true,
+                    shortcut: None,
+                },
+            )]));
+            assert!(any_enabled(entries, &state));
+        }
     }
 
     #[test]

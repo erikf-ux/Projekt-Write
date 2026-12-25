@@ -4,6 +4,7 @@ import { translate } from '@/i18n';
 import type { CommandId } from '@/modules/commands/types';
 import {
   BLOCK_COMMANDS,
+  TABLE_COMMANDS,
   buildEditorMenu,
   type EditorMenuContext,
   type EditorMenuSources,
@@ -24,14 +25,18 @@ const actions = {
   removeLink: vi.fn(),
 };
 
-/** Every formatting command applies, bold is on; `missing` do not apply. */
+/**
+ * Every formatting command applies, bold is on; `missing` do not apply, and
+ * those of a table only with the cursor in one (`inTable`).
+ */
 function sources(
   missing: CommandId[] = [],
   objects: EditorMenuSources['objectCommands'] = [],
+  inTable = false,
 ): EditorMenuSources {
   return {
     command: (id) =>
-      missing.includes(id)
+      missing.includes(id) || (!inTable && TABLE_COMMANDS.flat().includes(id))
         ? null
         : {
             id,
@@ -102,6 +107,35 @@ describe('context menu of the writing surface (ADR 0032)', () => {
       '|',
       'blockFormat[format.paragraph,format.heading1,format.heading2,format.bulletList,format.orderedList,format.taskList,format.blockquote]',
     ]);
+  });
+
+  it('offers rows and columns in the submenu "Tabelle" with the cursor in a table', () => {
+    const cursor = { ...RICH, selection: false };
+    const table = item(buildEditorMenu(cursor, sources([], [], true), actions, t), 'table');
+    expect(table.label).toBe('Tabelle');
+    expect(shape(table.submenu ?? [])).toEqual([
+      'table.rowAbove',
+      'table.rowBelow',
+      'table.columnLeft',
+      'table.columnRight',
+      '|',
+      'table.headerRow',
+      '|',
+      'table.rowDelete',
+      'table.columnDelete',
+      'table.delete',
+    ]);
+    item(table.submenu ?? [], 'table.rowBelow').onSelect();
+    expect(actions.run).toHaveBeenCalledWith('table.rowBelow');
+    // In a Markdown document the header row is fixed: no empty group.
+    const markdown = item(
+      buildEditorMenu(cursor, sources(['table.headerRow'], [], true), actions, t),
+      'table',
+    );
+    expect(shape(markdown.submenu ?? []).filter((id) => id === '|')).toHaveLength(1);
+    expect(shape(buildEditorMenu({ ...cursor, editable: false }, sources([], [], true), actions, t))).toEqual(
+      ['selectAll'],
+    );
   });
 
   it('offers no formatting in plain text or the Markdown source', () => {

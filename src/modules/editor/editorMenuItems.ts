@@ -80,6 +80,13 @@ export const BLOCK_COMMANDS: readonly CommandId[] = [
   'format.codeBlock',
 ];
 
+/** Work on the table at the cursor, in the submenu "Tabelle", in groups. */
+export const TABLE_COMMANDS: readonly (readonly CommandId[])[] = [
+  ['table.rowAbove', 'table.rowBelow', 'table.columnLeft', 'table.columnRight'],
+  ['table.headerRow'],
+  ['table.rowDelete', 'table.columnDelete', 'table.delete'],
+];
+
 function separator(id: string): ContextMenuEntry {
   return { id: `separator-${id}`, separator: true };
 }
@@ -226,6 +233,18 @@ function formatItems(
       submenu: blocks,
       onSelect: () => undefined,
     });
+  }
+  const table = tidyEntries(
+    TABLE_COMMANDS.flatMap((group, index) => [
+      separator(`table-${String(index)}`),
+      ...group
+        .map((id) => sources.command(id))
+        .filter((command): command is MenuCommand => command !== null)
+        .map((command) => commandItem(command, actions.run)),
+    ]),
+  );
+  if (table.length > 0) {
+    items.push({ id: 'table', label: t('menu.table'), submenu: table, onSelect: () => undefined });
   }
   return items;
 }
