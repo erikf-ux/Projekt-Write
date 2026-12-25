@@ -1,0 +1,106 @@
+# Bericht Phase 24 – Qualitätsdurchgang
+
+Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
+
+- **Anlass:** Freigabe des Auftraggebers vom 24. Dezember 2026: „Setze fort, Verbrenne meine tokens verwende mehrere agenten ua mache es perfekt“.
+- **Plan:** `docs/plan-phase-24.md`.
+- **Arbeitsweise:** mehrere Prüfer nebeneinander, jeder mit eigener Arbeitskopie. Jeder Befund brauchte einen Beleg, bevor er zählte. Andere Prüfer haben die Änderungen danach unabhängig gegengelesen.
+- **Neue Abhängigkeiten:** keine. `windows-sys` nutzt drei weitere Teile derselben Fassung.
+- **Migration der Bibliothek:** keine. PDF- und Office-Dateien liest die App nach dem Update einmal neu für die Suche.
+
+## Ergebnis in Kürze
+
+- **231 belegte Befunde, alle behoben.** 29 davon betrafen Datenverlust, Sicherheit oder Absturz, 68 Funktionen, die nicht taten, was sie anbieten, 134 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
+- **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
+- **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
+- **Tests:** 1.577 Vitest-Tests (vorher 1.070), 881 Rust-Tests (vorher 766), 25 E2E-Specs.
+- **CI:** läuft (siehe unten).
+
+## Was wurde implementiert?
+
+| Bereich                         | Befunde | Die wichtigsten Behebungen                                                                                                                                                                                                    |
+| ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Dokumente und Wiederherstellung | 29      | Eingaben während Speichern, Schließen und Beenden bleiben erhalten; Entwürfe auch für externe Dateien; die Historie enthält den Stand vor der ersten Änderung                                                                 |
+| Schreibfläche                   | 25      | Einfügen aus Word und Excel, Tabellen ändern, Aufgabenlisten, Suchen und Ersetzen ab dem Cursor, `Tab` in Textdateien                                                                                                         |
+| Markdown, Formate, Export       | 19      | Kein Textverlust bei Tabellen, Kommentaren und Link-Definitionen; der Export der Bibliothek zeigt Fortschritt, nennt Verluste und lässt sich abbrechen                                                                        |
+| Code-Editor und externe Dateien | 24      | Änderungen von außen werden sicher erkannt; „Speichern unter“ fragt vor dem Ersetzen; Tasten wie in VS Code auch auf deutscher Tastatur                                                                                       |
+| Bibliothek und Backup           | 15      | Die Aufbewahrung löscht nur eigene tägliche Backups; Wiederherstellen mischt keinen Text aus der alten Bibliothek ein                                                                                                         |
+| Struktur, Explorer, Suche       | 23      | Umlaute und ß in jeder Schreibweise, getrennte Wörter in PDFs; Rückgängig nimmt Kopien keine Subnetze und Tags mehr                                                                                                           |
+| Medien und Mesh                 | 20      | Import mit problematischen Dateien, PDF-Ansicht, gemeinsames Kontextmenü in Explorer und Galerie; Mesh-Vorschläge finden Texte mit gleichem Thema                                                                             |
+| Sprachprüfung und Autokorrektur | 14      | Eindeutigkeit statt Raten (ADR 0046), Absätze nach ihrer Sprache                                                                                                                                                              |
+| KI-Assistent und Sicherheit     | 16      | Verständliche Meldungen, Kürzungen nur mit Hinweis, sicheres Abbrechen; hineingezogene Links ersetzen die App nicht mehr                                                                                                      |
+| App-Hülle, Bedienung, Aussehen  | 31      | Tastenkürzel wirken nicht hinter Dialogen, der Fokus bleibt, wo er hingehört, Platz auch bei 200 % Zoom, Kontrastmodus von Windows                                                                                            |
+| Gegenlesen der Behebungen       | 15      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
+
+Die Wünsche aus den Phasen 15 bis 23 wurden mitgeprüft. Beim Wischen (F-71) bewegte sich im Einstellungsdialog bei 50, 100, 150 und 200 % nur der Inhalt; Seite, Baum und Text dahinter blieben stehen.
+
+## Messung
+
+Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger Lauf):
+
+| Messung                                               | Wert                     | Ziel                     |
+| ----------------------------------------------------- | ------------------------ | ------------------------ |
+| Kaltstart mit der Referenzbibliothek                  | 1,38 s                   | ≤ 2 s                    |
+| Kaltstart, kleine Bibliothek                          | 0,72 s                   | ≤ 2 s                    |
+| Kaltstart, Tabs der letzten Sitzung                   | 1,43 s                   | ≤ 2 s                    |
+| Tippen, 50.000 Wörter, Sprachprüfung an               | Median 23 ms, 95 % 60 ms | 95 % ≤ 50 ms             |
+| Tippen in der Code-Datei mit 10.001 Zeilen            | Median 25 ms, 95 % 42 ms | 95 % ≤ 50 ms             |
+| Tippen, während PDFs gelesen werden                   | Median 20 ms, 95 % 33 ms | 95 % ≤ 50 ms             |
+| Galerie, zweiter Durchgang                            | Median 40 ms, 95 % 48 ms | Testgrenze 50 ms         |
+| Arbeitsspeicher im Leerlauf, Referenzbibliothek (PSS) | 590 MB                   | ≤ 500 MB (Referenzgerät) |
+| Netzwerk                                              | keine Verbindung         | keine Verbindung         |
+
+- **Galerie:** In einem Lauf lag der zweite Durchgang mit 52 ms über der Testgrenze. Ein Vergleich mit dem Stand vor Phase 24 zeigt: Die App rechnet je Bild gleich lang (rund 3,3 ms, dazu 2,3 ms Layout). Den Rest braucht das Zeichnen ohne Grafikkarte; es schwankte bei beiden Ständen zwischen 27 und 42 ms.
+
+## Welche Tests wurden durchgeführt?
+
+- **`npm run check`:** Prettier, ESLint, Typprüfung, 1.577 Vitest-Tests.
+- **Rust:** rustfmt, Clippy mit und ohne `--features e2e`, 881 Tests, Lizenzliste ohne Abweichung.
+- **E2E lokal (Linux):** 25 von 25 Specs mit Netzwerkaufzeichnung bestanden, keine Verbindung nach außen. In zwei Läufen davor scheiterte je einmal nur die Zeitgrenze der Galerie (51 und 52 statt 50 ms, siehe Messung).
+- **Neue Prüfungen der Phase:**
+  - Zufällige Befehlsfolgen: 3.000 Abläufe aus Speichern, Schließen, Umwandeln, Wiederherstellen, Änderungen von außen und Beenden, ohne Hänger und ohne Textverlust.
+  - Autokorrektur gegen einen Korpus richtiger Wörter und Tippfehler; ein zweiter Korpus mit 210 richtigen Wörtern blieb unverändert.
+  - Bildschirmfotos aller Ansichten in hell und dunkel, Deutsch und Englisch, in mehreren Fenstergrößen und mit 150 und 200 % Zoom.
+- **Geänderte Tests:** Einige alte Tests hielten fehlerhaftes Verhalten fest, zum Beispiel den Abbruch des ganzen Exports bei einer nicht lesbaren Datei. Sie prüfen jetzt das richtige Verhalten. Abgeschwächt wurde kein Test.
+- **CI:** siehe unten.
+
+## Was konnte nicht getestet werden und warum?
+
+- **Windows von Hand:** Der Container ist ein Linux-System. Nur gelesen oder nur von CI geprüft sind: das sichere Beenden von LanguageTool nach einem Absturz der App, der Kontrastmodus in WebView2, die Tasten „Zurück“ und „Aktualisieren“ mancher Tastaturen und das erneute Öffnen einer Datei, die noch in Word offen ist.
+- **Echte Zwischenablage von Word und Excel, Druckdialog, echte KI-Anbieter:** Dafür braucht es die Programme oder einen Schlüssel. Die Schritte stehen in `docs/handtests.md`.
+- **Screenreader:** nicht benutzt. Geprüft sind ARIA-Regeln, Kontraste und die Bedienung per Tastatur.
+- **macOS:** weiterhin zurückgestellt.
+
+## Offene Fehler
+
+Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
+
+- **Autokorrektur:** 162 von 801 geprüften Substantiven bleiben klein, wenn es dasselbe Wort auch klein geschrieben gibt, zum Beispiel „essen“. Das ist Absicht: Die App rät nicht.
+- **Speicher im Leerlauf** mit der Referenzbibliothek: rund 590 MB im Debug-Build, wie in Phase 23. Das Ziel von 500 MB gilt für das Referenzgerät und ist dort noch zu messen.
+- **Fotos aus früheren Importen** behalten gedrehte Maße in den Angaben; das Bild selbst wird richtig gezeigt.
+- **Mesh:** Werden mehrere Elemente auf einmal auf ein Subnetz gezogen, braucht Rückgängig einen Schritt je Element.
+- **Code:** Die Einrückung lässt sich in der Statusleiste nicht umstellen.
+
+## Gefundene Widersprüche und Abweichungen
+
+- **Autokorrektur weicht vom Master-Prompt ab (ADR 0046):** Bedingung 3 in Abschnitt 14 lässt eine Korrektur zu, wenn es genau einen Vorschlag mit einem Schritt Abstand gibt. Das hat auch richtige Wörter ersetzt, die den Wörterbüchern von 2016 fehlen, zum Beispiel `gescannt` durch `gespannt`. Jetzt ändert die App nur noch Ausrutscher der Finger, und im Zweifel nichts.
+  - Der Preis: Von 180 englischen Tippfehlern korrigiert sie 86 statt 98 richtig, dafür keinen falsch (vorher 2).
+- **Zwei alte Annahmen in ADRs korrigiert:** ADR 0014 (Link-Definitionen in Markdown) und ADR 0021 (eine nicht lesbare Datei brach den ganzen Export ab).
+
+## Entscheidungen (ADR)
+
+- **ADR 0046** (neu): Die Autokorrektur ändert ein Wort nur, wenn die Korrektur eindeutig ist.
+- Ergänzt: ADR 0012 (hinter Dialogen wirken nur Zoom und Beenden), 0014 und 0021 (Markdown und Export), 0015 und 0016 (externe Dateien, Entwürfe), 0017, 0020 und 0038 (Struktur und Suche), 0025, 0026, 0032, 0043, 0044 und 0045.
+
+## CI
+
+Der Lauf für diesen Stand steht noch aus.
+
+## Nächster Schritt
+
+Phase 24 ist abgeschlossen. Die Arbeit ruht bis zur Freigabe.
+
+Vorschläge für danach:
+
+1. **Handtests unter Windows** mit dem Installer aus diesem CI-Lauf (`docs/handtests.md`).
+2. **Autokorrektur mit dem Wort davor:** „das zimmer“ würde zu „das Zimmer“, „zimmer“ allein bliebe stehen. Das schließt die größte verbliebene Lücke und braucht eine Entscheidung, weil die Regel mehr ändert als heute.
