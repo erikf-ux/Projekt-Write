@@ -70,7 +70,7 @@ pub async fn insert(
 pub async fn list(pool: &SqlitePool, document_id: &str) -> Result<Vec<VersionRow>, sqlx::Error> {
     sqlx::query(select_versions!(
         "",
-        "WHERE document_id = ?1 ORDER BY created_at DESC, id DESC"
+        "WHERE document_id = ?1 ORDER BY rowid DESC"
     ))
     .bind(document_id)
     .fetch_all(pool)
@@ -80,14 +80,15 @@ pub async fn list(pool: &SqlitePool, document_id: &str) -> Result<Vec<VersionRow
     .collect()
 }
 
-/// The newest version of a document.
+/// The newest version of a document: the one stored last. Its time may be
+/// later than that of the next one after the clock was set back.
 pub async fn latest(
     pool: &SqlitePool,
     document_id: &str,
 ) -> Result<Option<VersionRow>, sqlx::Error> {
     sqlx::query(select_versions!(
         "",
-        "WHERE document_id = ?1 ORDER BY created_at DESC, id DESC LIMIT 1"
+        "WHERE rowid = (SELECT max(rowid) FROM document_history WHERE document_id = ?1)"
     ))
     .bind(document_id)
     .fetch_optional(pool)

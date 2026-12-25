@@ -172,9 +172,9 @@ Abweichungen vom Entwurf: `target_id` hat **keinen** Fremdschlüssel, weil ein L
 
 Regeln in Rust (`services/history.rs`, ADR 0016, Entscheidung 4–7):
 
-- **Entstehen:** `auto` beim Speichern, wenn die neueste Version älter als 10 Minuten ist; `close` beim Schließen eines Tabs und der App; `beforeConversion` vor jedem Umwandeln (scheitert sie, wird nicht umgewandelt); `beforeRestore` vor jeder Wiederherstellung (Version, Entwurf); `named` mit „Version speichern …“.
-- **Keine Doppel:** Gleicht der Inhalt (Prüfsumme) der neuesten Version, entsteht keine Zeile; eine benannte Version gibt dann der neuesten ihren Namen.
-- **Aufbewahrung** (Bibliothekseinstellungen `history.keepAllHours` = 24, `history.dailyDays` = 30, `history.weeklyDays` = 365): alle Versionen der letzten 24 Stunden, danach die neueste je UTC-Tag bis 30 Tage, danach die neueste je ISO-Woche (ab Montag) bis 365 Tage; älteres fällt weg. Benannte Versionen und die neueste Version eines Dokuments bleiben immer. Angewandt nach jeder neuen Version und beim Öffnen der Bibliothek; getestet mit simulierter Zeit (`ManualClock`, `tests/history.rs`).
+- **Entstehen:** `auto` beim Speichern, wenn die neueste Version älter als 10 Minuten ist, und davor der bisherige Inhalt, wenn er in keiner steht (erstes Speichern nach dem Öffnen der Bibliothek oder nach 10 Minuten Pause; `created_at` ist dann der Zeitpunkt, zu dem er gespeichert wurde); `close` beim Schließen eines Tabs und der App; `beforeConversion` vor jedem Umwandeln (scheitert sie, wird nicht umgewandelt); `beforeRestore` vor jeder Wiederherstellung (Version, Entwurf); `named` mit „Version speichern …“.
+- **Keine Doppel:** Gleicht der Inhalt (Prüfsumme) der neuesten Version, entsteht keine Zeile; eine benannte Version gibt dann der neuesten ihren Namen. Die neueste ist die zuletzt eingetragene (`rowid`), nicht die mit der spätesten Uhrzeit.
+- **Aufbewahrung** (Bibliothekseinstellungen `history.keepAllHours` = 24, `history.dailyDays` = 30, `history.weeklyDays` = 365): alle Versionen der letzten 24 Stunden, danach die neueste je UTC-Tag bis 30 Tage, danach die neueste je ISO-Woche (ab Montag) bis 365 Tage; älteres fällt weg. Benannte Versionen, die neueste Version eines Dokuments und die neueste von vor den letzten 24 Stunden bleiben immer. Angewandt nach jeder neuen Version und beim Öffnen der Bibliothek; getestet mit simulierter Zeit (`ManualClock`, `tests/history.rs`).
 - Endgültiges Löschen des Dokuments entfernt seine Versionen (`ON DELETE CASCADE`).
 
 ### `subnets` – vorhanden (Version 7)

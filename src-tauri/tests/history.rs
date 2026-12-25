@@ -9,7 +9,8 @@ use std::sync::Arc;
 use project_write_lib::clock::{Clock, Generators, ManualClock, RandomIds, Timestamp};
 use project_write_lib::services::documents::DocumentFormat;
 use project_write_lib::services::history::VersionKind;
-use project_write_lib::services::library::Library;
+use project_write_lib::services::library::{Library, OpenOptions};
+use project_write_lib::services::pwrite;
 use project_write_lib::services::settings::library::HistoryKeepAllHours;
 
 const MINUTE: i64 = 60 * 1000;
@@ -75,13 +76,157 @@ async fn saving_keeps_one_version_per_ten_minutes_of_editing() {
     f.library.close().await;
 }
 
+/// The texts of all versions, newest first.
+async fn texts(f: &Fixture, id: uuid::Uuid) -> Vec<String> {
+    let history = f.library.documents().history();
+    let mut texts = Vec::new();
+    for version in history.list(id).await.unwrap() {
+        let version = uuid::Uuid::parse_str(&version.id).unwrap();
+        let (_, content) = history.content(version).await.unwrap();
+        texts.push(String::from_utf8(content).unwrap());
+    }
+    texts
+}
+
+#[tokio::test]
+async fn the_state_before_the_first_change_is_kept() {
+    let f = fixture().await;
+    let docs = f.library.documents();
+    // An import, or a copy: no version yet.
+    let imported = docs
+        .create("Arbeit", DocumentFormat::Txt, b"Fuenfzig Seiten\n")
+        .await
+        .unwrap();
+    f.clock.advance(MINUTE);
+    // Everything selected by mistake, one key pressed, and the tab closed.
+    docs.save(imported.id, b"x\n").await.unwrap();
+    docs.record_version(imported.id, VersionKind::Close, None)
+        .await
+        .unwrap();
+    assert_eq!(texts(&f, imported.id).await, ["x\n", "Fuenfzig Seiten\n"]);
+    let versions = docs.history().list(imported.id).await.unwrap();
+    assert_eq!(kinds(&versions), [VersionKind::Close, VersionKind::Auto]);
+    // It has the time at which the state was saved.
+    assert_eq!(versions[1].created_at, "2026-11-05T09:00:00.000Z");
+
+    // Two years later the same happens to a document nobody had touched.
+    let untouched = docs
+        .create("Alt", DocumentFormat::Txt, b"Zwanzig Seiten\n")
+        .await
+        .unwrap();
+    f.clock.advance(2 * 365 * DAY);
+    docs.save(untouched.id, b"y\n").await.unwrap();
+    assert_eq!(texts(&f, untouched.id).await, ["y\n", "Zwanzig Seiten\n"]);
+
+    // An empty new document has nothing worth a version.
+    let blank = docs
+        .create("Neu", DocumentFormat::Md, b" \n")
+        .await
+        .unwrap();
+    docs.save(blank.id, b"Text\n").await.unwrap();
+    assert_eq!(texts(&f, blank.id).await, ["Text\n"]);
+    let rich = docs
+        .create_pwrite("Neu", "de-DE", pwrite::empty_content())
+        .await
+        .unwrap();
+    let content = serde_json::json!({ "type": "doc", "content": [
+        { "type": "paragraph", "content": [{ "type": "text", "text": "Text" }] }
+    ] });
+    docs.save_pwrite(rich.id, content).await.unwrap();
+    assert_eq!(texts(&f, rich.id).await.len(), 1);
+    f.library.close().await;
+}
+
+#[tokio::test]
+async fn the_last_state_of_an_earlier_session_is_kept() {
+    let mut f = fixture().await;
+    let docs = f.library.documents();
+    let id = docs
+        .create("Roman", DocumentFormat::Md, b"")
+        .await
+        .unwrap()
+        .id;
+    docs.save(id, b"Anfang\n").await.unwrap();
+    f.clock.advance(4 * MINUTE);
+    docs.save(id, b"Anfang, vier Minuten Arbeit\n")
+        .await
+        .unwrap();
+    // The app dies without closing the tab and starts again at once.
+    let path = f.library.path().to_path_buf();
+    let generators = Generators::new(f.clock.clone(), Arc::new(RandomIds));
+    f.library.close().await;
+    (f.library, _) = Library::open(&path, OpenOptions::default(), generators)
+        .await
+        .unwrap();
+    let docs = f.library.documents();
+    f.clock.advance(MINUTE);
+    docs.save(id, b"x\n").await.unwrap();
+    assert_eq!(
+        texts(&f, id).await,
+        ["Anfang, vier Minuten Arbeit\n", "Anfang\n"]
+    );
+
+    // The same after a night with the tab open: due, so both are kept.
+    f.clock.advance(MINUTE);
+    docs.save(id, b"x, abends\n").await.unwrap();
+    f.clock.advance(12 * 60 * MINUTE);
+    docs.save(id, b"y\n").await.unwrap();
+    assert_eq!(
+        texts(&f, id).await,
+        [
+            "y\n",
+            "x, abends\n",
+            "Anfang, vier Minuten Arbeit\n",
+            "Anfang\n"
+        ]
+    );
+    f.library.close().await;
+}
+
+#[tokio::test]
+async fn versions_go_on_after_the_clock_was_set_back() {
+    let f = fixture().await;
+    let docs = f.library.documents();
+    let id = docs
+        .create("Roman", DocumentFormat::Md, b"")
+        .await
+        .unwrap()
+        .id;
+    // The clock was two hours fast (a second system on the PC, a battery).
+    f.clock.advance(120 * MINUTE);
+    docs.save(id, b"Anfang\n").await.unwrap();
+    f.clock.advance(-120 * MINUTE);
+    for step in 1..=18_i64 {
+        f.clock.advance(5 * MINUTE);
+        docs.save(id, format!("Text {step}\n").as_bytes())
+            .await
+            .unwrap();
+    }
+    // Ninety minutes of writing: one version every ten minutes, the newest first.
+    let kept = texts(&f, id).await;
+    assert_eq!(kept.len(), 10, "{kept:?}");
+    assert_eq!(kept[0], "Text 17\n");
+    assert_eq!(kept[9], "Anfang\n");
+    // Closing without a change stores the last state once.
+    for _ in 0..3 {
+        f.clock.advance(1000);
+        docs.record_version(id, VersionKind::Close, None)
+            .await
+            .unwrap();
+    }
+    let closed = texts(&f, id).await;
+    assert_eq!(closed.len(), 11, "{closed:?}");
+    assert_eq!(closed[0], "Text 18\n");
+    f.library.close().await;
+}
+
 #[tokio::test]
 async fn named_close_and_conversion_versions() {
     let f = fixture().await;
     let docs = f.library.documents();
     let history = docs.history();
     let meta = docs
-        .create("Kapitel", DocumentFormat::Md, b"# Kapitel\n")
+        .create("Kapitel", DocumentFormat::Md, b"")
         .await
         .unwrap();
     // Same content as the newest version: closing adds nothing new.

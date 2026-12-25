@@ -17,9 +17,10 @@
 //! All writes of one library are serialised by a lock, so two saves of the
 //! same document cannot interleave.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -32,9 +33,10 @@ use crate::filesystem::atomic;
 use crate::security::paths::{PathError, SafeRoot};
 use crate::services::extensions;
 use crate::services::formats::FormatEntry;
-use crate::services::history::{History, HistoryError, VersionKind, VersionSummary};
+use crate::services::history::{self, History, HistoryError, VersionKind, VersionSummary};
 use crate::services::pwrite::{self, PwriteFile};
 use crate::services::recovery::{self, Drafts, OwnDrafts};
+use crate::services::session::lock;
 
 /// Largest document content accepted (64 MiB). A 50,000-word text is about
 /// 400 KB; the limit only protects memory.
@@ -218,6 +220,15 @@ pub fn sha256_hex(data: &[u8]) -> String {
     hex
 }
 
+/// Whether a file holds no text, as that of a new document.
+fn is_blank(format: DocumentFormat, content: &[u8]) -> bool {
+    if format.is_rich_text() {
+        return pwrite::parse(content)
+            .is_ok_and(|parsed| *parsed.content() == pwrite::empty_content());
+    }
+    std::str::from_utf8(content).is_ok_and(|text| text.trim().is_empty())
+}
+
 /// Access to the documents of one open library.
 #[derive(Debug, Clone)]
 pub struct DocumentRepository {
@@ -225,7 +236,16 @@ pub struct DocumentRepository {
     database: Database,
     generators: Generators,
     write_lock: Arc<tokio::sync::Mutex<()>>,
-    own_drafts: OwnDrafts,
+    own_work: OwnWork,
+}
+
+/// What was written since the library was opened. Everything older belongs
+/// to an earlier session and must not get lost to this one.
+#[derive(Debug, Clone, Default)]
+pub struct OwnWork {
+    drafts: OwnDrafts,
+    /// When each document was saved last.
+    saves: Arc<Mutex<HashMap<Uuid, Timestamp>>>,
 }
 
 impl DocumentRepository {
@@ -234,14 +254,14 @@ impl DocumentRepository {
         database: Database,
         generators: Generators,
         write_lock: Arc<tokio::sync::Mutex<()>>,
-        own_drafts: OwnDrafts,
+        own_work: OwnWork,
     ) -> Self {
         Self {
             root,
             database,
             generators,
             write_lock,
-            own_drafts,
+            own_work,
         }
     }
 
@@ -471,21 +491,22 @@ impl DocumentRepository {
         let sha = sha256_hex(content);
         let relative = meta.format.relative_path(meta.id);
         let path = self.prepare_path(meta.format, &relative)?;
-        let data = content.to_vec();
-        let recorded = sha == meta.content_sha256 && content.len() as u64 == meta.size_bytes;
-        let written = blocking(move || -> io::Result<bool> {
-            if recorded
-                && atomic::read_limited(&path, MAX_DOCUMENT_BYTES).is_ok_and(|now| now == data)
-            {
-                return Ok(false);
-            }
-            atomic::write_atomic(&path, &data)?;
-            Ok(true)
-        })
-        .await?;
-        if !written {
+        let file = path.clone();
+        let current = blocking(move || atomic::read_limited(&file, MAX_DOCUMENT_BYTES))
+            .await
+            .ok();
+        if sha == meta.content_sha256
+            && content.len() as u64 == meta.size_bytes
+            && current.as_deref() == Some(content)
+        {
             return Ok(SaveOutcome::Unchanged(meta));
         }
+        if let Some(current) = &current {
+            self.keep_earlier_state(&meta, current).await;
+        }
+        let data = content.to_vec();
+        blocking(move || atomic::write_atomic(&path, &data)).await?;
+        lock(&self.own_work.saves).insert(meta.id, self.generators.now());
 
         let size = i64::try_from(content.len()).map_err(|_| DocumentError::TooLarge)?;
         let now = self.generators.now().to_iso();
@@ -509,6 +530,25 @@ impl DocumentRepository {
         }
         let meta = self.get(id).await?.ok_or(DocumentError::NotFound)?;
         Ok(SaveOutcome::Saved(meta))
+    }
+
+    /// Before the first change of a session (or after a break) `current` is
+    /// the last state of an earlier one: it becomes a version, if none holds
+    /// it. A failure must not fail the save.
+    async fn keep_earlier_state(&self, meta: &DocumentMeta, current: &[u8]) {
+        let saved = lock(&self.own_work.saves).get(&meta.id).copied();
+        if saved.is_some_and(|saved| history::is_recent(saved, self.generators.now()))
+            || is_blank(meta.format, current)
+        {
+            return;
+        }
+        if let Err(error) = self
+            .history()
+            .record_earlier(meta.id, meta.format, current, &meta.updated_at)
+            .await
+        {
+            log::warn!("earlier state of {} not stored: {error}", meta.id);
+        }
     }
 
     /// Changes the title. The file is not touched (section 13).
@@ -795,7 +835,7 @@ impl DocumentRepository {
             .root
             .resolve(recovery::RECOVERY_DIR)
             .unwrap_or_else(|_| self.root.path().join(recovery::RECOVERY_DIR));
-        Drafts::new(dir, self.own_drafts.clone())
+        Drafts::new(dir, self.own_work.drafts.clone())
     }
 
     /// Whether `text` (as the editor holds it) is what the document stores.

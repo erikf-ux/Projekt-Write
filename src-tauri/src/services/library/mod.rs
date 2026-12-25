@@ -40,9 +40,8 @@ use crate::database::search as search_rows;
 use crate::database::{Database, DatabaseError, JournalMode, diagnostics};
 use crate::filesystem::location::{self, StorageLocation};
 use crate::security::paths::{self, PathError, SafeRoot};
-use crate::services::documents::DocumentRepository;
+use crate::services::documents::{DocumentRepository, OwnWork};
 use crate::services::media::{self, MediaLibrary};
-use crate::services::recovery::OwnDrafts;
 use crate::services::search::{MergeReport, SearchIndex};
 use crate::services::settings::library::{
     LibrarySettings, SearchUsedBytesAfterMerge, TrashRetentionDays,
@@ -179,8 +178,8 @@ pub struct Library {
     write_lock: Arc<tokio::sync::Mutex<()>>,
     /// Undo journal of structural actions (ADR 0017), for this opening only.
     journal: Arc<std::sync::Mutex<Journal>>,
-    /// The recovery drafts written since the library was opened.
-    drafts: OwnDrafts,
+    /// The drafts and saves since the library was opened.
+    own_work: OwnWork,
     /// Prepared media imports (ADR 0019), for this opening only.
     imports: Arc<std::sync::Mutex<media::import::Batches>>,
     /// Library exports in progress (ADR 0021), for this opening only.
@@ -443,7 +442,7 @@ impl Library {
             generators,
             write_lock: Arc::new(tokio::sync::Mutex::new(())),
             journal: Arc::new(std::sync::Mutex::new(Journal::default())),
-            drafts: OwnDrafts::default(),
+            own_work: OwnWork::default(),
             imports: Arc::new(std::sync::Mutex::new(media::import::Batches::default())),
             exports: crate::services::export::Exports::new_registry(),
             analyses: Arc::default(),
@@ -492,7 +491,7 @@ impl Library {
             self.database.clone(),
             self.generators.clone(),
             self.write_lock.clone(),
-            self.drafts.clone(),
+            self.own_work.clone(),
         )
     }
 

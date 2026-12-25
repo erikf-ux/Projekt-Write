@@ -134,7 +134,9 @@ pub struct RetainedVersion {
 
 /// The versions the rules remove. `versions` in any order. Named versions
 /// and the newest version always stay; per day and per week the newest
-/// unnamed version represents its period.
+/// unnamed version represents its period. The newest one from before the
+/// "keep all" hours stays at any age: a slip in a document that nobody had
+/// touched for years must not take its only good version with it.
 pub fn versions_to_remove(
     versions: &[RetainedVersion],
     now: Timestamp,
@@ -149,6 +151,8 @@ pub fn versions_to_remove(
     let keep_all = i64::from(policy.keep_all_hours) * HOUR;
     let daily = i64::from(policy.daily_days) * DAY;
     let weekly = i64::from(policy.weekly_days) * DAY;
+    let age = |version: &RetainedVersion| now.unix_millis() - version.created_at.unix_millis();
+    let before = sorted.iter().position(|version| age(version) > keep_all);
     let mut days = HashSet::new();
     let mut weeks = HashSet::new();
     let mut remove = Vec::new();
@@ -156,9 +160,8 @@ pub fn versions_to_remove(
         if index == 0 || version.named {
             continue;
         }
-        let millis = version.created_at.unix_millis();
-        let age = now.unix_millis() - millis;
-        let day = millis.div_euclid(DAY);
+        let age = age(version);
+        let day = version.created_at.unix_millis().div_euclid(DAY);
         // Weeks from Monday: 1970-01-01 was a Thursday.
         let week = (day + 3).div_euclid(7);
         let keep = if age <= keep_all {
@@ -168,13 +171,18 @@ pub fn versions_to_remove(
         } else if age <= weekly {
             weeks.insert(week)
         } else {
-            false
+            before == Some(index)
         };
         if !keep {
             remove.push(version.id.clone());
         }
     }
     remove
+}
+
+/// Whether two moments belong to the same stretch of editing.
+pub fn is_recent(then: Timestamp, now: Timestamp) -> bool {
+    (now.unix_millis() - then.unix_millis()).abs() < AUTO_INTERVAL_MILLIS
 }
 
 /// The history of the documents of one library.
@@ -203,6 +211,45 @@ impl History {
         format: DocumentFormat,
         content: &[u8],
     ) -> Result<VersionSummary, HistoryError> {
+        let now = self.generators.now();
+        self.record_at(document_id, kind, name, format, content, now)
+            .await
+    }
+
+    /// Stores what the file held before the first change of a session, with
+    /// the time it was saved at. No other version may hold it: the document
+    /// was imported or copied, or the app ended without closing its tab.
+    pub async fn record_earlier(
+        &self,
+        document_id: Uuid,
+        format: DocumentFormat,
+        content: &[u8],
+        saved_at: &str,
+    ) -> Result<VersionSummary, HistoryError> {
+        let now = self.generators.now();
+        let saved_at = Timestamp::parse_iso(saved_at)
+            .filter(|saved_at| *saved_at <= now)
+            .unwrap_or(now);
+        self.record_at(
+            document_id,
+            VersionKind::Auto,
+            None,
+            format,
+            content,
+            saved_at,
+        )
+        .await
+    }
+
+    async fn record_at(
+        &self,
+        document_id: Uuid,
+        kind: VersionKind,
+        name: Option<&str>,
+        format: DocumentFormat,
+        content: &[u8],
+        created_at: Timestamp,
+    ) -> Result<VersionSummary, HistoryError> {
         let name = match (kind, name) {
             (VersionKind::Named, Some(name)) => Some(validate_name(name)?),
             (VersionKind::Named, None) => return Err(HistoryError::InvalidName("missing")),
@@ -229,7 +276,7 @@ impl History {
             format: format.as_str().to_owned(),
             size_bytes: i64::try_from(content.len()).unwrap_or(i64::MAX),
             content_sha256: sha,
-            created_at: self.generators.now().to_iso(),
+            created_at: created_at.to_iso(),
         };
         rows::insert(self.database.writer(), &row, &compressed, COMPRESSION).await?;
         self.apply_retention(document_id).await?;
@@ -237,7 +284,8 @@ impl History {
     }
 
     /// An automatic version, if the newest version is older than
-    /// [`AUTO_INTERVAL_MILLIS`] (or there is none).
+    /// [`AUTO_INTERVAL_MILLIS`] (or there is none). One from the future
+    /// counts as old: the clock was set back since.
     pub async fn record_auto_if_due(
         &self,
         document_id: Uuid,
@@ -251,9 +299,8 @@ impl History {
         .await?;
         let due = match latest {
             None => true,
-            Some(latest) => Timestamp::parse_iso(&latest.created_at).is_none_or(|created| {
-                self.generators.now().unix_millis() - created.unix_millis() >= AUTO_INTERVAL_MILLIS
-            }),
+            Some(latest) => Timestamp::parse_iso(&latest.created_at)
+                .is_none_or(|created| !is_recent(created, self.generators.now())),
         };
         if !due {
             return Ok(None);
@@ -465,6 +512,27 @@ mod tests {
         let mut removed = versions_to_remove(&versions, now, RetentionPolicy::default());
         removed.sort();
         assert_eq!(removed, ["d2", "d4", "old", "w2"]);
+    }
+
+    #[test]
+    fn the_last_state_before_the_last_24_hours_stays_at_any_age() {
+        let now = at("2026-11-05T12:00:00.000Z");
+        let removed =
+            |versions: &[_]| versions_to_remove(versions, now, RetentionPolicy::default());
+        // Untouched for two years, changed a moment ago.
+        let versions = [
+            version("slip", "2026-11-05T11:59:00.000Z", false),
+            version("old", "2024-10-01T10:00:00.000Z", false),
+            version("older", "2024-09-01T10:00:00.000Z", false),
+        ];
+        assert_eq!(removed(&versions), ["older"]);
+        // Changed for days since then.
+        let versions = [
+            version("today", "2026-11-05T11:59:00.000Z", false),
+            version("yesterday", "2026-11-03T11:59:00.000Z", false),
+            version("old", "2024-10-01T10:00:00.000Z", false),
+        ];
+        assert_eq!(removed(&versions), ["old"]);
     }
 
     #[test]
