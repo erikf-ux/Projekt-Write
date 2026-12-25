@@ -12,7 +12,8 @@
  * where Tab would add rows for ever.
  */
 import { Extension } from '@tiptap/core';
-import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { Fragment, Slice } from '@tiptap/pm/model';
+import { AllSelection, Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state';
 
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock']);
 /** One step back at the start of a line, whatever it was indented with. */
@@ -52,33 +53,65 @@ function selectedLines({ doc, selection }: EditorState): TextLine[] {
   return lines;
 }
 
+/**
+ * Gives the lines new texts, in one step: a step for each line would freeze
+ * the window for seconds with a long text selected. `edited` answers the new
+ * text; only the start of a line changes, and the selection moves with it.
+ */
+function editLines(state: EditorState, edited: (text: string) => string): Transaction {
+  const { tr, doc, schema, selection } = state;
+  const lines = selectedLines(state).map(({ start, text }) => ({ start, text, next: edited(text) }));
+  const [first] = lines;
+  const last = lines.at(-1);
+  if (!first || !last || lines.every(({ text, next }) => text === next)) {
+    return tr;
+  }
+  const end = last.start + last.text.length;
+  if (schema.nodes['line']) {
+    const nodes = lines.map(({ start, next }) =>
+      doc.resolve(start).parent.copy(Fragment.from(next === '' ? [] : [schema.text(next)])),
+    );
+    tr.replace(first.start, end, new Slice(Fragment.from(nodes), 1, 1));
+  } else {
+    tr.insertText(lines.map(({ next }) => next).join('\n'), first.start, end);
+  }
+  const moved = (position: number): number => {
+    let change = 0;
+    for (const { start, text, next } of lines) {
+      // At the start of a line it stays there: the whole line stays selected.
+      if (position <= start) {
+        break;
+      }
+      const grown = next.length - text.length;
+      // What was taken away before the position cannot move it off its line.
+      change += Math.max(grown, start - position);
+    }
+    return position + change;
+  };
+  if (selection instanceof AllSelection) {
+    return tr.setSelection(new AllSelection(tr.doc));
+  }
+  return tr.setSelection(TextSelection.create(tr.doc, moved(selection.anchor), moved(selection.head)));
+}
+
 function indent(state: EditorState, tab: string): Transaction {
-  const { tr } = state;
   const { from, to, empty } = state.selection;
-  const lines = selectedLines(state);
-  const [line] = lines;
+  const [line] = selectedLines(state);
   // Like any typed character it replaces a part of a line, but not a whole one.
   const end = line ? line.start + line.text.length : 0;
   if (line && (empty || (to <= end && (from > line.start || to < end)))) {
-    return tr.insertText(tab, from, to);
+    return state.tr.insertText(tab, from, to);
   }
   // An empty line needs no indentation; it would only be space at its end.
-  for (const { start } of lines.filter(({ text }) => text !== '').reverse()) {
-    tr.insertText(tab, start);
-  }
-  return tr;
+  return editLines(state, (text) => (text === '' ? '' : tab + text));
 }
 
 function outdent(state: EditorState, tab: string): Transaction {
-  const { tr, selection } = state;
-  const { $from, from, empty } = selection;
+  const { $from, from, empty } = state.selection;
   if (empty && $from.parent.textBetween(0, $from.parentOffset).endsWith(tab)) {
-    return tr.delete(from - tab.length, from);
+    return state.tr.delete(from - tab.length, from);
   }
-  for (const { start, text } of selectedLines(state).reverse()) {
-    tr.delete(start, start + (INDENTATION.exec(text)?.[0].length ?? 0));
-  }
-  return tr;
+  return editLines(state, (text) => text.replace(INDENTATION, ''));
 }
 
 export const TabKey = Extension.create({
