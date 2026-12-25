@@ -523,8 +523,10 @@ export function createAppCommands(): CommandDefinition[] {
       },
       run: async () => {
         const { active } = workspace();
-        if (active) {
-          await workspace().save(active);
+        if (active && !(await workspace().save(active)) && workspace().open[active]?.external?.outside) {
+          // The question about the change from outside was postponed; saving
+          // needs its answer.
+          workspace().deferOutside(active, false);
         }
       },
     },

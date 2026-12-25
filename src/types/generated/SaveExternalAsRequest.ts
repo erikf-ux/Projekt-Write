@@ -9,4 +9,9 @@ export type SaveExternalAsRequest = { id: string,
 /**
  * Title of the dialog, in the language of the interface.
  */
-title: string, text: string, encoding: TextEncoding, lineEnding: LineEnding, };
+title: string, text: string, encoding: TextEncoding, lineEnding: LineEnding, 
+/**
+ * The user confirmed that the file named by `FILE_EXISTS` is replaced:
+ * writes to the target chosen before, without a second dialog.
+ */
+replace?: boolean, };

@@ -1724,6 +1724,176 @@ fn external_files_keep_encoding_line_endings_and_unchanged_bytes() {
     app.shut_down();
 }
 
+/// Opens a file as "Datei öffnen …" does and reads it; its id.
+fn read_external(app: &TestApp, path: &Path) -> String {
+    let id = open_external(app, path)["id"].as_str().unwrap().to_owned();
+    call(app, "external_read", json!({ "id": id })).unwrap();
+    id
+}
+
+fn save_external(app: &TestApp, id: &str, text: &str) -> Result<Value, Value> {
+    call(
+        app,
+        "external_save",
+        json!({ "id": id, "text": text, "encoding": "utf8", "lineEnding": "lf", "overwrite": false }),
+    )
+}
+
+/// "Speichern unter" with `target` as the answer of the dialog.
+fn save_external_as(app: &TestApp, id: &str, target: &Path, text: &str) -> Result<Value, Value> {
+    app.picker.push(Some(target.to_path_buf()));
+    call(
+        app,
+        "external_save_as",
+        json!({ "id": id, "title": "Speichern unter", "text": text, "encoding": "utf8", "lineEnding": "lf" }),
+    )
+}
+
+/// The dialog asks before it replaces the name as typed. The app adds the
+/// extension afterwards, so it has to ask about that file itself.
+#[test]
+fn save_as_asks_before_the_added_extension_hits_an_existing_file() {
+    let app = app();
+    for (old, new, typed) in [
+        ("entwurf.md", "kapitel.md", "kapitel"),
+        ("neu.py", "helfer.py", "helfer"),
+    ] {
+        let path = user_file(&app, old, b"alt\n");
+        let precious = user_file(&app, new, b"wichtig\n");
+        let typed = app.path(&format!("Eigene Dateien/{typed}"));
+        let id = read_external(&app, &path);
+        let error = save_external_as(&app, &id, &typed, "neu\n").unwrap_err();
+        assert_error_code(&error, "FILE_EXISTS");
+        assert_eq!(error["details"]["name"], new);
+        assert_eq!(std::fs::read(&precious).unwrap(), b"wichtig\n");
+
+        // "Ersetzen": written without a second dialog.
+        let dialogs = app.picker.file_requests().len();
+        let replace = json!({ "id": id, "title": "Speichern unter", "text": "neu\n", "encoding": "utf8", "lineEnding": "lf", "replace": true });
+        let info = call(&app, "external_save_as", replace.clone()).unwrap();
+        assert_eq!(info["name"], new);
+        assert_eq!(app.picker.file_requests().len(), dialogs);
+        assert_eq!(std::fs::read(&precious).unwrap(), b"neu\n");
+        // The confirmation counts once.
+        let error = call(&app, "external_save_as", replace).unwrap_err();
+        assert_error_code(&error, "FILE_UNKNOWN");
+    }
+    app.shut_down();
+}
+
+/// The other tab learns of the new content like of a change by any other
+/// program, and its unsaved text can still be saved.
+#[test]
+fn save_as_over_a_file_of_another_tab_leaves_that_tab_usable() {
+    let app = app();
+    let first = read_external(&app, &user_file(&app, "a.py", b"a = 1\n"));
+    let b = user_file(&app, "b.py", b"b = 1\n");
+    let second = read_external(&app, &b);
+    save_external_as(&app, &first, &b, "a = 1\n").unwrap();
+    let check = call(&app, "external_check", json!({ "id": second })).unwrap();
+    assert_eq!(check["status"], "changed");
+    let error = save_external(&app, &second, "b = 2\n").unwrap_err();
+    assert_error_code(&error, "FILE_CHANGED");
+    let copy = app.path("Eigene Dateien/c.py");
+    save_external_as(&app, &second, &copy, "b = 2\n").unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), b"b = 2\n");
+    assert_eq!(std::fs::read(&b).unwrap(), b"a = 1\n");
+    app.shut_down();
+}
+
+/// "Speichern unter" onto a symbolic link writes the file behind it, as
+/// saving through the link does.
+#[cfg(unix)]
+#[test]
+fn save_as_onto_a_link_keeps_the_link() {
+    let app = app();
+    let real = user_file(&app, "echt/konfig.ini", b"[a]\n");
+    let link = app.path("Eigene Dateien/konfig.ini");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let id = read_external(&app, &user_file(&app, "neu.ini", b"[b]\n"));
+    save_external_as(&app, &id, &link, "[b]\nx=1\n").unwrap();
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read(&real).unwrap(), b"[b]\nx=1\n");
+    app.shut_down();
+}
+
+/// The temporary file must not need a longer name than the file has.
+#[test]
+fn external_files_with_long_names_can_be_saved() {
+    let app = app();
+    let name = format!("{}.md", "Ergebnisprotokoll ".repeat(13).trim_end());
+    assert!(name.len() > 215 && name.len() < 255, "{}", name.len());
+    let path = user_file(&app, &name, b"Alt\n");
+    let id = read_external(&app, &path);
+    save_external(&app, &id, "Neu\n").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"Neu\n");
+    app.shut_down();
+}
+
+/// An old name that is not valid UTF-8.
+#[cfg(target_os = "linux")]
+#[test]
+fn external_files_whose_name_is_not_unicode_can_be_saved() {
+    use std::os::unix::ffi::OsStrExt;
+    let app = app();
+    let path = user_file(&app, "x.txt", b"")
+        .with_file_name(std::ffi::OsStr::from_bytes(b"Gr\xF6\xDFe.txt"));
+    std::fs::write(&path, b"Alt\n").unwrap();
+    app.picker.push(Some(path.clone()));
+    let info = call(&app, "external_open", json!({ "title": "Öffnen" })).unwrap();
+    let id = info["id"].as_str().unwrap();
+    call(&app, "external_read", json!({ "id": id })).unwrap();
+    save_external(&app, id, "Neu\n").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"Neu\n");
+    app.shut_down();
+}
+
+/// The check runs every two seconds; programs that watch the file take each
+/// opening for writing as a change.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_check_for_changes_does_not_open_the_file_for_writing() {
+    use std::os::unix::ffi::OsStrExt;
+    let app = app();
+    let path = user_file(&app, "main.go", b"package main\n");
+    let id = read_external(&app, &path);
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: plain inotify calls with a valid path and buffer.
+    let read = unsafe {
+        let fd = libc::inotify_init1(libc::IN_NONBLOCK);
+        assert!(fd >= 0);
+        assert!(libc::inotify_add_watch(fd, name.as_ptr(), libc::IN_CLOSE_WRITE) >= 0);
+        for _ in 0..3 {
+            call(&app, "external_check", json!({ "id": id })).unwrap();
+        }
+        let mut buffer = [0u8; 256];
+        let read = libc::read(fd, buffer.as_mut_ptr().cast(), buffer.len());
+        libc::close(fd);
+        read
+    };
+    assert!(read <= 0, "the checks opened the file for writing");
+    app.shut_down();
+}
+
+/// A second tab for the file alone would change the document behind the
+/// back of its own tab.
+#[test]
+fn library_files_chosen_in_the_open_dialog_open_as_their_document() {
+    let app = app_with_library();
+    let id = document_with_a_draft(&app, "md", "Kapitel 1\n", "Kapitel 1\n");
+    let file = document_file(&app, "md", &id);
+    assert!(file.exists());
+    app.picker.push(Some(file));
+    let opened = call(&app, "external_open", json!({ "title": "Öffnen" })).unwrap();
+    assert_eq!(opened, json!({ "libraryId": id }));
+    app.shut_down();
+}
+
 #[test]
 fn external_files_refuse_binary_content_and_foreign_types() {
     let app = app();
@@ -3586,6 +3756,12 @@ fn settings_are_exported_imported_and_reset_through_the_commands() {
         call(&app, "settings_export", json!({ "title": "Exportieren" })).unwrap(),
         false
     );
+
+    // The extension the app adds must not hit a file the dialog did not
+    // ask about.
+    app.picker.push(Some(file.with_extension("")));
+    let error = call(&app, "settings_export", json!({ "title": "Exportieren" })).unwrap_err();
+    assert_error_code(&error, "FILE_EXISTS");
 
     // Change something, then import the file again.
     settings["zoom"] = json!(1.5);

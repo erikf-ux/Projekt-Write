@@ -30,6 +30,12 @@ interface Backend {
   lineEnding: string;
   size: number;
   changedOutside: boolean;
+  /** What the check answers instead, if set. */
+  check: 'unchanged' | 'changed' | 'missing' | null;
+  /** "Speichern unter": the file the added extension leads to. */
+  existing: string | null;
+  /** The chosen file is this document of the library. */
+  libraryId: string | null;
   saveError: { code: string; messageKey: string } | null;
   saves: SaveCall[];
   closed: string[];
@@ -70,6 +76,9 @@ function mockBackend(): Backend {
     lineEnding: 'crlf',
     size: 7,
     changedOutside: false,
+    check: null,
+    existing: null,
+    libraryId: null,
     saveError: null,
     saves: [],
     closed: [],
@@ -79,7 +88,7 @@ function mockBackend(): Backend {
     const request = (args as { request: Record<string, unknown> }).request;
     switch (command) {
       case 'external_open':
-        return info(backend);
+        return backend.libraryId ? { libraryId: backend.libraryId } : info(backend);
       case 'external_read':
         backend.reads += 1;
         backend.changedOutside = false;
@@ -92,7 +101,10 @@ function mockBackend(): Backend {
           newerFormat: false,
         };
       case 'external_check':
-        return { status: backend.changedOutside ? 'changed' : 'unchanged', readOnly: false };
+        return {
+          status: backend.check ?? (backend.changedOutside ? 'changed' : 'unchanged'),
+          readOnly: false,
+        };
       case 'external_keep_mine':
         backend.changedOutside = false;
         return null;
@@ -107,6 +119,13 @@ function mockBackend(): Backend {
         return 'saved';
       }
       case 'external_save_as':
+        if (backend.existing && request['replace'] !== true) {
+          throw {
+            code: 'FILE_EXISTS',
+            messageKey: 'error.fileExists',
+            details: { name: backend.existing },
+          };
+        }
         backend.saves.push(request as unknown as SaveCall);
         return info(backend, 'kopie.txt');
       case 'external_close':
@@ -308,6 +327,59 @@ describe('external files', () => {
     expect(backend.saves[0]).toMatchObject({ text: 'Kopie\n', encoding: 'windows1252' });
   });
 
+  it('asks before the added extension replaces a file, and writes only then', async () => {
+    type(TAB, 'Kopie\n');
+    backend.existing = 'kopie.txt';
+    const cancelled = useWorkspace.getState().saveAs(TAB, 'Speichern unter');
+    await answerPrompt('cancel');
+    expect(await cancelled).toBe(false);
+    expect(backend.saves).toEqual([]);
+    expect(hasUnsavedChanges(tab())).toBe(true);
+    expect(tab().error).toBeNull();
+
+    const replaced = useWorkspace.getState().saveAs(TAB, 'Speichern unter');
+    await vi.waitFor(() => {
+      expect(usePrompt.getState().queue[0]?.request.params).toEqual({ name: 'kopie.txt' });
+    });
+    await answerPrompt('replace');
+    expect(await replaced).toBe(true);
+    expect(backend.saves).toHaveLength(1);
+    expect(tab().title).toBe('kopie.txt');
+  });
+
+  it('opens a file of the library as its document', async () => {
+    backend.libraryId = LIBRARY_ID;
+    expect(await useWorkspace.getState().openFile('Datei öffnen')).toBe(true);
+    expect(useWorkspace.getState().tabs).toEqual([TAB, LIBRARY_ID]);
+  });
+
+  it('ends the question about a missing file when it is back', async () => {
+    backend.check = 'missing';
+    await useWorkspace.getState().checkExternalFiles();
+    expect(tab().external?.outside).toBe('missing');
+    backend.check = 'unchanged';
+    await useWorkspace.getState().checkExternalFiles();
+    expect(tab().external?.outside).toBeNull();
+  });
+
+  it('asks about the change when a missing file is back with other content', async () => {
+    backend.check = 'missing';
+    await useWorkspace.getState().checkExternalFiles();
+    useWorkspace.getState().deferOutside(TAB, true);
+    backend.check = 'changed';
+    await useWorkspace.getState().checkExternalFiles();
+    expect(tab().external).toMatchObject({ outside: 'changed', outsideDeferred: false });
+  });
+
+  it('"Weiter bearbeiten" does not ask again as long as the file is missing', async () => {
+    backend.check = 'missing';
+    await useWorkspace.getState().checkExternalFiles();
+    await useWorkspace.getState().keepMine(TAB);
+    await useWorkspace.getState().checkExternalFiles();
+    expect(tab().external).toMatchObject({ outside: 'missing', outsideDeferred: true });
+    expect(hasUnsavedChanges(tab())).toBe(true);
+  });
+
   it('a new encoding or line ending makes the tab unsaved until written', async () => {
     useWorkspace.getState().setEncoding(TAB, 'utf8');
     expect(hasUnsavedChanges(tab())).toBe(true);
@@ -339,6 +411,19 @@ describe('external files', () => {
     expect(await opening).toBe(false);
     expect(backend.reads).toBe(reads);
     expect(useWorkspace.getState().tabs).toEqual([]);
+  });
+
+  it('asks once for a large file that is opened twice, and gives it one tab', async () => {
+    await useWorkspace.getState().closeTab(TAB);
+    backend.closed = [];
+    backend.size = 12 * 1024 * 1024;
+    const first = useWorkspace.getState().openFile('Datei öffnen');
+    const second = useWorkspace.getState().openFile('Datei öffnen');
+    await answerPrompt('open');
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(usePrompt.getState().queue).toEqual([]);
+    expect(useWorkspace.getState().tabs).toEqual([TAB]);
+    expect(backend.closed).toEqual([]);
   });
 
   it('takes the file into the library in the same tab', async () => {

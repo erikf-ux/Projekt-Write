@@ -53,6 +53,11 @@ pub async fn settings_export(
     };
     if file.extension().is_none() {
         file.set_extension(EXTENSION);
+        // The dialog asked about the name as it was typed, not about this one.
+        if file.exists() {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            return Err(CommandError::new(ErrorCode::FileExists).with_detail("name", name));
+        }
     }
     let ui = &state.ui;
     let config = state.session.dirs().config.clone();

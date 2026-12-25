@@ -33,11 +33,7 @@ pub fn write_atomic(target: &Path, data: &[u8]) -> io::Result<()> {
     let parent = target
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "target has no parent"))?;
-    let name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "target has no file name"))?;
-    let temp = parent.join(temp_name(name));
+    let temp = parent.join(temp_name(target)?);
 
     let result = write_and_replace(&temp, target, parent, data, create_new_private);
     if result.is_err() {
@@ -56,16 +52,12 @@ pub fn write_atomic_keeping_permissions(target: &Path, data: &[u8]) -> io::Resul
     let parent = target
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "target has no parent"))?;
-    let name = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "target has no file name"))?;
+    let temp = parent.join(temp_name(target)?);
     let existing = match fs::metadata(target) {
         Ok(metadata) => Some(metadata.permissions()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    let temp = parent.join(temp_name(name));
     let result = write_and_replace(&temp, target, parent, data, |path| {
         create_new_shared(path, existing)
     });
@@ -94,8 +86,17 @@ fn create_new_shared(path: &Path, permissions: Option<fs::Permissions>) -> io::R
     Ok(file)
 }
 
-fn temp_name(name: &str) -> String {
-    format!(".{name}.{}{TEMP_SUFFIX}", uuid::Uuid::new_v4().simple())
+/// The name of the temporary file, next to `target`. It holds nothing of
+/// the target's name: that may already have the full length a file system
+/// allows, or not be Unicode (old names on Linux).
+fn temp_name(target: &Path) -> io::Result<String> {
+    if target.file_name().is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "target has no file name",
+        ));
+    }
+    Ok(format!(".{}{TEMP_SUFFIX}", uuid::Uuid::new_v4().simple()))
 }
 
 fn write_and_replace(
@@ -252,8 +253,8 @@ mod tests {
 
     #[test]
     fn temp_names_are_recognised() {
-        let name = temp_name("abc.md");
-        assert!(name.starts_with(".abc.md."));
+        let name = temp_name(Path::new("abc.md")).unwrap();
+        assert!(name.starts_with('.'));
         assert!(is_temp_file_name(&name));
         assert!(!is_temp_file_name("abc.md"));
         assert!(!is_temp_file_name(".pwtmp"));

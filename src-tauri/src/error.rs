@@ -115,6 +115,9 @@ pub enum ErrorCode {
     FileChanged,
     /// The external file cannot be written.
     FileReadOnly,
+    /// A file with the name the app completed (an added extension) exists,
+    /// and the dialog did not ask about it (`details.name`).
+    FileExists,
     /// The chosen encoding cannot represent a character of the text.
     FileUnencodable,
     /// No version with this id (removed by the retention rules?).
@@ -240,7 +243,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 106] = [
+    pub const ALL: [ErrorCode; 107] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -288,6 +291,7 @@ impl ErrorCode {
         ErrorCode::FileMissing,
         ErrorCode::FileChanged,
         ErrorCode::FileReadOnly,
+        ErrorCode::FileExists,
         ErrorCode::FileUnencodable,
         ErrorCode::VersionNotFound,
         ErrorCode::VersionDamaged,
@@ -399,6 +403,7 @@ impl ErrorCode {
             ErrorCode::FileMissing => "error.fileMissing",
             ErrorCode::FileChanged => "error.fileChanged",
             ErrorCode::FileReadOnly => "error.fileReadOnly",
+            ErrorCode::FileExists => "error.fileExists",
             ErrorCode::FileUnencodable => "error.fileUnencodable",
             ErrorCode::VersionNotFound => "error.versionNotFound",
             ErrorCode::VersionDamaged => "error.versionDamaged",

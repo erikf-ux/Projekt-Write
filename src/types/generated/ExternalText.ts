@@ -11,7 +11,8 @@ export type ExternalText = {
  */
 text: string, encoding: TextEncoding, lineEnding: LineEnding, 
 /**
- * The file mixes line endings; saving makes them uniform.
+ * The file mixes line endings or has a lone CR; saving makes them
+ * uniform.
  */
 mixedLineEndings: boolean, 
 /**

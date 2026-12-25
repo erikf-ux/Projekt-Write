@@ -119,6 +119,11 @@ pub struct SaveExternalAsRequest {
     pub text: String,
     pub encoding: TextEncoding,
     pub line_ending: LineEnding,
+    /// The user confirmed that the file named by `FILE_EXISTS` is replaced:
+    /// writes to the target chosen before, without a second dialog.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub replace: bool,
 }
 
 impl Validate for SaveExternalAsRequest {
@@ -163,12 +168,37 @@ async fn blocking<T: Send + 'static>(
         .map_err(external_error)
 }
 
+/// The document of the open library that lies at `path`, if any. A library
+/// file opens as its document: a second tab for the file alone would change
+/// it behind the back of the first one (ADR 0015, decision 15).
+async fn library_document(state: &State<'_, AppState>, path: PathBuf) -> Option<String> {
+    state
+        .session
+        .with_documents(|documents| async move { Ok(documents.document_at(&path).await) })
+        .await
+        .ok()
+        .flatten()
+        .map(|meta| meta.id.hyphenated().to_string())
+}
+
+/// A file the user chose: a document of the library or an external file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(untagged)]
+#[ts(export)]
+pub enum OpenedFile {
+    #[serde(rename_all = "camelCase")]
+    Library {
+        library_id: String,
+    },
+    External(ExternalFileInfo),
+}
+
 /// Shows the open dialog; `None` if the user cancels.
 #[tauri::command]
 pub async fn external_open(
     state: State<'_, AppState>,
     request: Input<OpenExternalRequest>,
-) -> Result<Option<ExternalFileInfo>, CommandError> {
+) -> Result<Option<OpenedFile>, CommandError> {
     let request = request.into_inner();
     let locale = state.ui.locale();
     let formats = &state.extensions.document_formats;
@@ -182,9 +212,12 @@ pub async fn external_open(
     let Ok(Some(path)) = answer.await else {
         return Ok(None);
     };
+    if let Some(library_id) = library_document(&state, path.clone()).await {
+        return Ok(Some(OpenedFile::Library { library_id }));
+    }
     let info = blocking(&state.external, move |external| external.register(&path)).await?;
     log::info!("external file {} opened", info.id);
-    Ok(Some(info))
+    Ok(Some(OpenedFile::External(info)))
 }
 
 /// "Neue Code-Datei …" (ADR 0044, decision 10): shows the save dialog with
@@ -263,7 +296,9 @@ pub async fn external_save(
 }
 
 /// "Speichern unter": shows the save dialog and writes the new file; the
-/// id then stands for it. `None` if the user cancels.
+/// id then stands for it. `None` if the user cancels. `FILE_EXISTS` if the
+/// completed name belongs to a file the dialog did not ask about; the same
+/// request with `replace` then writes it.
 #[tauri::command]
 pub async fn external_save_as(
     state: State<'_, AppState>,
@@ -272,30 +307,38 @@ pub async fn external_save_as(
     let request = request.into_inner();
     let id = request.id;
     let current = state.external.path(&id).map_err(external_error)?;
-    let (format, language) =
-        crate::services::external::kind_of_path(&current).map_err(external_error)?;
-    let locale = state.ui.locale();
-    let filter = match language {
-        Some(language) => language_filter(language),
-        None => format_filter(format, locale),
-    };
-    let pick = FilePickRequest {
-        title: request.title,
-        start_in: current.parent().map(PathBuf::from),
-        file_name: current
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned()),
-        filters: vec![filter],
-    };
-    let answer = state.files.pick_file(FileDialog::Save, pick);
-    let Ok(Some(target)) = answer.await else {
-        return Ok(None);
+    let target = if request.replace {
+        state
+            .external
+            .take_unconfirmed(&id)
+            .ok_or_else(|| CommandError::new(ErrorCode::FileUnknown))?
+    } else {
+        let (format, language) =
+            crate::services::external::kind_of_path(&current).map_err(external_error)?;
+        let locale = state.ui.locale();
+        let filter = match language {
+            Some(language) => language_filter(language),
+            None => format_filter(format, locale),
+        };
+        let pick = FilePickRequest {
+            title: request.title,
+            start_in: current.parent().map(PathBuf::from),
+            file_name: current
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned()),
+            filters: vec![filter],
+        };
+        let answer = state.files.pick_file(FileDialog::Save, pick);
+        let Ok(Some(target)) = answer.await else {
+            return Ok(None);
+        };
+        target
     };
     let save = SaveRequest {
         text: request.text,
         encoding: request.encoding,
         line_ending: request.line_ending,
-        overwrite: true,
+        overwrite: request.replace,
     };
     let info = blocking(&state.external, move |external| {
         external.save_as(&id, &target, &save)
@@ -376,13 +419,18 @@ pub async fn external_recent(
 pub async fn external_open_recent(
     state: State<'_, AppState>,
     request: Input<ExternalFileRequest>,
-) -> Result<ExternalFileInfo, CommandError> {
+) -> Result<OpenedFile, CommandError> {
     let recent = request.into_inner().id;
-    blocking(&state.external, move |external| {
-        let path = external.recent_path(&recent)?;
-        external.register(&path)
+    let path = blocking(&state.external, move |external| {
+        external.recent_path(&recent)
     })
-    .await
+    .await?;
+    if let Some(library_id) = library_document(&state, path.clone()).await {
+        return Ok(OpenedFile::Library { library_id });
+    }
+    blocking(&state.external, move |external| external.register(&path))
+        .await
+        .map(OpenedFile::External)
 }
 
 /// Removes an entry from "Zuletzt verwendet".
@@ -432,17 +480,8 @@ pub async fn open_requests_take(
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let probe = path.clone();
-        let library = state
-            .session
-            .with_documents(|documents| async move { Ok(documents.document_at(&probe).await) })
-            .await
-            .ok()
-            .flatten();
-        if let Some(meta) = library {
-            targets.push(OpenTarget::Library {
-                id: meta.id.hyphenated().to_string(),
-            });
+        if let Some(id) = library_document(&state, path.clone()).await {
+            targets.push(OpenTarget::Library { id });
             continue;
         }
         match blocking(&state.external, move |external| external.register(&path)).await {
@@ -549,6 +588,9 @@ pub(crate) fn external_error(error: ExternalError) -> CommandError {
         ExternalError::NewerFormat => CommandError::new(ErrorCode::DocumentReadOnly),
         ExternalError::Changed => CommandError::new(ErrorCode::FileChanged),
         ExternalError::ReadOnly => CommandError::new(ErrorCode::FileReadOnly),
+        ExternalError::Exists(name) => {
+            CommandError::new(ErrorCode::FileExists).with_detail("name", name)
+        }
         ExternalError::Unencodable(code) => {
             let character = char::from_u32(code).map(String::from).unwrap_or_default();
             CommandError::new(ErrorCode::FileUnencodable)

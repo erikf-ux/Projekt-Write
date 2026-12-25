@@ -55,6 +55,7 @@ import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import type { ExternalFileInfo } from '@/types/generated/ExternalFileInfo';
 import type { ExternalText } from '@/types/generated/ExternalText';
 import type { LineEnding } from '@/types/generated/LineEnding';
+import type { OpenedFile } from '@/types/generated/OpenedFile';
 import type { RecentFileEntry } from '@/types/generated/RecentFileEntry';
 import type { TextEncoding } from '@/types/generated/TextEncoding';
 import type { TextFormat } from '@/types/generated/TextFormat';
@@ -309,6 +310,8 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const saving = new Map<string, Promise<boolean>>();
 const sources = new Map<string, DocumentSource>();
 /** Counts saves of external tabs, so a check that crossed a save is ignored. */
+/** "Große Datei öffnen?" of a tab that does not exist yet, while it waits. */
+const largeFileQuestions = new Map<string, Promise<'open' | 'cancel'>>();
 const saveEpochs = new Map<string, number>();
 const draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Tabs that may have a draft in Rust (written, or restored from one). */
@@ -893,6 +896,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     void call('external_close', { id: fileId });
   };
 
+  /** Opens what the user chose; a file of the library opens as its document. */
+  const openChosen = (file: OpenedFile): Promise<boolean> =>
+    'libraryId' in file ? get().openDocument(file.libraryId) : get().openExternal(file);
+
   /** Adds a view tab (or shows it again); `activate: false` puts it behind the others. */
   const openView = (id: string, view: ViewTab, options?: OpenOptions) => {
     const activate = options?.activate ?? true;
@@ -1308,7 +1315,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         set({ lastError: result.error });
         return false;
       }
-      return result.value ? get().openExternal(result.value) : false;
+      return result.value ? openChosen(result.value) : false;
     },
 
     newCodeFile: async (dialogTitle) => {
@@ -1358,20 +1365,29 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         return true;
       }
       if (info.large) {
-        const answer = await ask({
-          titleKey: 'external.large.title',
-          textKey: 'external.large.text',
-          params: { name: info.name, size: megabytes(info.size) },
-          choices: [
-            { id: 'open', labelKey: 'external.large.open', tone: 'primary' },
-            { id: 'cancel', labelKey: 'external.large.cancel' },
-          ],
-          cancel: 'cancel',
-          testId: 'large-file-prompt',
-        });
+        // Opened again while the question waits: the same question counts.
+        const question =
+          largeFileQuestions.get(tab) ??
+          ask({
+            titleKey: 'external.large.title',
+            textKey: 'external.large.text',
+            params: { name: info.name, size: megabytes(info.size) },
+            choices: [
+              { id: 'open', labelKey: 'external.large.open', tone: 'primary' },
+              { id: 'cancel', labelKey: 'external.large.cancel' },
+            ],
+            cancel: 'cancel',
+            testId: 'large-file-prompt',
+          });
+        largeFileQuestions.set(tab, question);
+        const answer = await question;
+        largeFileQuestions.delete(tab);
         if (answer !== 'open') {
           closeExternalFile(info.id);
           return false;
+        }
+        if (get().open[tab]) {
+          return get().openExternal(info, draft, options);
         }
       }
       const opened: OpenDocument = {
@@ -1408,7 +1424,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     openRecentFile: async (recentId, name) => {
       const result = await call('external_open_recent', { id: recentId });
       if (result.ok) {
-        return get().openExternal(result.value);
+        return openChosen(result.value);
       }
       if (result.error.code === 'FILE_MISSING' || result.error.code === 'FILE_UNKNOWN') {
         const answer = await ask({
@@ -1462,13 +1478,32 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       const { encoding, lineEnding } = external;
       const revision = document.revision;
       saveEpochs.set(id, (saveEpochs.get(id) ?? 0) + 1);
-      const result = await call('external_save_as', {
+      const wanted = {
         id: external.fileId,
         title: dialogTitle,
         text: request.text,
         encoding,
         lineEnding,
-      });
+      };
+      let result = await call('external_save_as', wanted);
+      if (!result.ok && result.error.code === 'FILE_EXISTS') {
+        // Rust added the extension: the dialog asked about another name.
+        const answer = await ask({
+          titleKey: 'external.replace.title',
+          textKey: 'external.replace.text',
+          params: { name: result.error.details?.['name'] ?? '' },
+          choices: [
+            { id: 'cancel', labelKey: 'external.replace.cancel' },
+            { id: 'replace', labelKey: 'external.replace.replace', tone: 'danger' },
+          ],
+          cancel: 'cancel',
+          testId: 'replace-prompt',
+        });
+        if (answer === 'cancel') {
+          return false;
+        }
+        result = await call('external_save_as', { ...wanted, replace: true });
+      }
       if (!result.ok) {
         patch(id, { state: 'error', error: result.error });
         return false;
@@ -1559,7 +1594,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           return false;
         }
       }
-      patchExternal(id, { outside: null, outsideDeferred: false, differsFromFile: true });
+      if (external.outside === 'missing') {
+        // The file is still gone: without the note, the next check in two
+        // seconds would ask the same question again.
+        patchExternal(id, { outsideDeferred: true, differsFromFile: true });
+      } else {
+        patchExternal(id, { outside: null, outsideDeferred: false, differsFromFile: true });
+      }
       touchExternal(id);
       return true;
     },
@@ -1588,18 +1629,30 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       for (const id of get().tabs) {
         const document = get().open[id];
         const external = document?.external;
-        if (!document?.loaded || !external || external.outside || saving.has(id)) {
+        // A missing file is asked for again: programs that delete and create
+        // it while saving, a branch that comes back.
+        if (!document?.loaded || !external || external.outside === 'changed' || saving.has(id)) {
           continue;
         }
         const epoch = saveEpochs.get(id) ?? 0;
         const result = await call('external_check', { id: external.fileId });
         const now = get().open[id]?.external;
-        if (!result.ok || !now || now.outside || saving.has(id) || (saveEpochs.get(id) ?? 0) !== epoch) {
+        if (
+          !result.ok ||
+          !now ||
+          now.outside !== external.outside ||
+          saving.has(id) ||
+          (saveEpochs.get(id) ?? 0) !== epoch
+        ) {
           continue;
         }
         const { status, readOnly } = result.value;
         if (status !== 'unchanged') {
-          patchExternal(id, { outside: status });
+          if (status !== now.outside) {
+            patchExternal(id, { outside: status, outsideDeferred: false });
+          }
+        } else if (now.outside) {
+          patchExternal(id, { outside: null, outsideDeferred: false });
         } else if (readOnly !== now.fileReadOnly && !document.readOnly) {
           patchExternal(id, { fileReadOnly: readOnly });
         }

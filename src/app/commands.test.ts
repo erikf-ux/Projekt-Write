@@ -186,6 +186,36 @@ describe('command availability (the palette shows only working commands)', () =>
     closeSession(session.id);
   });
 
+  it('asks the postponed question about a change from outside when saving', async () => {
+    openDocument('ext:a', 'pending');
+    const base = useWorkspace.getState().open['ext:a'];
+    if (!base) {
+      throw new Error('tab missing');
+    }
+    const external = {
+      fileId: 'a',
+      name: 'a.txt',
+      folder: '/x',
+      language: null,
+      encoding: 'utf8' as const,
+      lineEnding: 'lf' as const,
+      savedEncoding: 'utf8' as const,
+      savedLineEnding: 'lf' as const,
+      mixedLineEndings: false,
+      fileReadOnly: false,
+      outside: 'missing' as const,
+      outsideDeferred: true,
+      differsFromFile: true,
+    };
+    const save = vi.fn(() => Promise.resolve(false));
+    const real = useWorkspace.getState().save;
+    useWorkspace.setState({ open: { 'ext:a': { ...base, external } }, save });
+    await commands.find((command) => command.id === 'document.save')?.run();
+    useWorkspace.setState({ save: real });
+    expect(save).toHaveBeenCalledWith('ext:a');
+    expect(useWorkspace.getState().open['ext:a']?.external?.outsideDeferred).toBe(false);
+  });
+
   it('hides settings that are already in effect', () => {
     expect(available()).not.toContain('zoom.reset');
     expect(available()).not.toContain('theme.system');

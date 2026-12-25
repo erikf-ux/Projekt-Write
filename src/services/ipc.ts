@@ -65,6 +65,7 @@ import type { ExternalText } from '@/types/generated/ExternalText';
 import type { FileCheck } from '@/types/generated/FileCheck';
 import type { ImportExternalRequest } from '@/types/generated/ImportExternalRequest';
 import type { OpenExternalRequest } from '@/types/generated/OpenExternalRequest';
+import type { OpenedFile } from '@/types/generated/OpenedFile';
 import type { OpenTarget } from '@/types/generated/OpenTarget';
 import type { RecentFileEntry } from '@/types/generated/RecentFileEntry';
 import type { SaveExternalAsRequest } from '@/types/generated/SaveExternalAsRequest';
@@ -326,7 +327,7 @@ export interface Commands {
   document_import: { request: ImportDocumentRequest; response: ImportResult };
   theme_import: { request: ImportThemeRequest; response: UiState };
   theme_remove: { request: RemoveThemeRequest; response: UiState };
-  external_open: { request: OpenExternalRequest; response: ExternalFileInfo | null };
+  external_open: { request: OpenExternalRequest; response: OpenedFile | null };
   external_new_code: { request: OpenExternalRequest; response: ExternalFileInfo | null };
   external_read: { request: ExternalFileRequest; response: ExternalText };
   external_check: { request: ExternalFileRequest; response: FileCheck };
@@ -336,7 +337,7 @@ export interface Commands {
   external_close: { request: ExternalFileRequest; response: null };
   external_import: { request: ImportExternalRequest; response: ImportResult };
   external_recent: { request: EmptyRequest; response: RecentFileEntry[] };
-  external_open_recent: { request: ExternalFileRequest; response: ExternalFileInfo };
+  external_open_recent: { request: ExternalFileRequest; response: OpenedFile };
   external_forget_recent: { request: ExternalFileRequest; response: RecentFileEntry[] };
   open_requests_take: { request: EmptyRequest; response: OpenTarget[] };
   settings_export: { request: DialogTitleRequest; response: boolean };
@@ -420,6 +421,7 @@ const errorCodes: Record<ErrorCode, true> = {
   FILE_MISSING: true,
   FILE_CHANGED: true,
   FILE_READ_ONLY: true,
+  FILE_EXISTS: true,
   FILE_UNENCODABLE: true,
   VERSION_NOT_FOUND: true,
   VERSION_DAMAGED: true,

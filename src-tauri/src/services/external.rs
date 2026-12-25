@@ -63,6 +63,10 @@ pub enum ExternalError {
     Changed,
     #[error("the file cannot be written")]
     ReadOnly,
+    /// "Speichern unter" added the extension, and a file has the name that
+    /// came out: the save dialog did not ask about it.
+    #[error("a file with the completed name exists")]
+    Exists(String),
     #[error("character U+{0:04X} cannot be written in this encoding")]
     Unencodable(u32),
     #[error("too many open files")]
@@ -113,7 +117,8 @@ pub struct ExternalText {
     pub text: String,
     pub encoding: TextEncoding,
     pub line_ending: LineEnding,
-    /// The file mixes line endings; saving makes them uniform.
+    /// The file mixes line endings or has a lone CR; saving makes them
+    /// uniform.
     pub mixed_line_endings: bool,
     /// The file cannot be written (permissions or a newer `.pwrite`).
     pub read_only: bool,
@@ -206,11 +211,17 @@ struct OpenFile {
     format: DocumentFormat,
     language: Option<CodeLanguage>,
     loaded: Option<Loaded>,
+    /// The last answer of [`writable`] and what it holds for.
+    access: Option<(AccessKey, bool)>,
 }
 
 /// The external files of this session.
 pub struct ExternalFiles {
     open: Mutex<HashMap<String, OpenFile>>,
+    /// The id and the choice of the last "Speichern unter" that ended in
+    /// [`ExternalError::Exists`]. The user confirms it without a second
+    /// dialog, and the frontend never names a path.
+    unconfirmed: Mutex<Option<(String, PathBuf)>>,
     settings: Arc<Mutex<AppSettingsStore>>,
     generators: Generators,
 }
@@ -219,6 +230,7 @@ impl ExternalFiles {
     pub fn new(settings: Arc<Mutex<AppSettingsStore>>, generators: Generators) -> Self {
         Self {
             open: Mutex::new(HashMap::new()),
+            unconfirmed: Mutex::new(None),
             settings,
             generators,
         }
@@ -257,6 +269,7 @@ impl ExternalFiles {
                             format,
                             language,
                             loaded: None,
+                            access: None,
                         },
                     );
                     id
@@ -330,24 +343,49 @@ impl ExternalFiles {
                 newer_format: false,
             };
             let mixed = decoded.mixed_line_endings;
+            let read_only = !self.is_writable(id, &path);
             return self.store_loaded(id, loaded, |loaded| ExternalText {
                 text: decoded.text,
                 encoding: loaded.encoding,
                 line_ending: loaded.line_ending,
                 mixed_line_endings: mixed,
-                read_only: !writable(&path),
+                read_only,
                 newer_format: false,
             });
         };
         let newer_format = loaded.newer_format;
+        let read_only = newer_format || !self.is_writable(id, &path);
         self.store_loaded(id, loaded, |loaded| ExternalText {
             text,
             encoding: loaded.encoding,
             line_ending: loaded.line_ending,
             mixed_line_endings: false,
-            read_only: newer_format || !writable(&path),
+            read_only,
             newer_format,
         })
+    }
+
+    /// Whether the file can be written. The answer is kept until the file or
+    /// its permissions change: the check for changes runs every two seconds,
+    /// and other programs that watch the file (a development server, a
+    /// synchronisation) see each opening for writing as a change.
+    fn is_writable(&self, id: &str, path: &Path) -> bool {
+        let key = access_key(path);
+        let known = lock(&self.open).get(id).and_then(|file| file.access);
+        if let (Some(key), Some((known, answer))) = (key, known)
+            && key == known
+        {
+            return answer;
+        }
+        let answer = writable(path);
+        self.remember_access(id, path, answer);
+        answer
+    }
+
+    fn remember_access(&self, id: &str, path: &Path, answer: bool) {
+        if let Some(file) = lock(&self.open).get_mut(id) {
+            file.access = access_key(path).map(|key| (key, answer));
+        }
     }
 
     fn store_loaded<T>(
@@ -378,7 +416,7 @@ impl ExternalFiles {
         };
         let read_only = match status {
             FileStatus::Missing => false,
-            _ => self.is_newer(id) || !writable(&path),
+            _ => self.is_newer(id) || !self.is_writable(id, &path),
         };
         Ok(FileCheck { status, read_only })
     }
@@ -435,6 +473,7 @@ impl ExternalFiles {
         let stamp = stamp_after_write(&path, &data)?;
         let mut open = lock(&self.open);
         let file = open.get_mut(id).ok_or(ExternalError::Unknown)?;
+        file.access = access_key(&path).map(|key| (key, true));
         file.loaded = Some(Loaded {
             stamp,
             encoding,
@@ -448,8 +487,9 @@ impl ExternalFiles {
 
     /// "Speichern unter": writes the text to `target` (chosen in the save
     /// dialog); the id then stands for the new file. A missing or foreign
-    /// extension gets the one of the format. A `.pwrite` copy gets a new
-    /// envelope id.
+    /// extension gets the one of the format; if a file has that name, it is
+    /// only replaced with `overwrite`, because the dialog asked about the
+    /// name as it was typed. A `.pwrite` copy gets a new envelope id.
     pub fn save_as(
         &self,
         id: &str,
@@ -470,10 +510,16 @@ impl ExternalFiles {
         if loaded.newer_format {
             return Err(ExternalError::NewerFormat);
         }
+        let chosen = target;
         let (target, language) = match language {
-            Some(_) => with_code_extension(target, &current),
-            None => (with_extension_of(target, format), None),
+            Some(_) => with_code_extension(chosen, &current),
+            None => (with_extension_of(chosen, format), None),
         };
+        *lock(&self.unconfirmed) = None;
+        if !request.overwrite && target != chosen && fs::symlink_metadata(&target).is_ok() {
+            *lock(&self.unconfirmed) = Some((id.to_owned(), chosen.to_path_buf()));
+            return Err(ExternalError::Exists(file_name(&target)));
+        }
         let text = normalise(&request.text);
         let encoding = effective_encoding(format, request.encoding);
         let line_ending = effective_line_ending(format, request.line_ending);
@@ -485,15 +531,21 @@ impl ExternalFiles {
             envelope.updated_at = now;
         }
         let (data, envelope) = self.encode(format, &text, encoding, line_ending, &copy)?;
+        // Through a link, like saving: the file behind it is written and the
+        // link stays.
+        let target = fs::canonicalize(&target).unwrap_or(target);
         atomic::write_atomic_keeping_permissions(&target, &data)?;
         let path = fs::canonicalize(&target)?;
         let stamp = stamp_after_write(&path, &data)?;
         {
             let mut open = lock(&self.open);
-            // The file may already be open under another id; that id goes.
-            open.retain(|other, file| other == id || file.path != path);
+            // The file may already be open under another id. That tab stays:
+            // it learns of the new content like of a change by any other
+            // program, and its text can still be saved.
             let file = open.get_mut(id).ok_or(ExternalError::Unknown)?;
             file.path.clone_from(&path);
+            // Written just now: no need to ask by opening it.
+            file.access = access_key(&path).map(|key| (key, true));
             file.language = language;
             file.loaded = Some(Loaded {
                 stamp,
@@ -512,6 +564,15 @@ impl ExternalFiles {
             language,
             data.len() as u64,
         ))
+    }
+
+    /// The target of the last "Speichern unter" of this file that waits for
+    /// the answer to "Ersetzen?"; it counts once.
+    pub fn take_unconfirmed(&self, id: &str) -> Option<PathBuf> {
+        lock(&self.unconfirmed)
+            .take()
+            .filter(|(file, _)| file == id)
+            .map(|(_, target)| target)
     }
 
     /// The content for "In Bibliothek aufnehmen": the text the user sees,
@@ -553,7 +614,9 @@ impl ExternalFiles {
             return Err(ExternalError::UnsupportedType);
         };
         if !self.is_open(target) {
-            atomic::write_atomic_keeping_permissions(target, b"")?;
+            // Through a link, like saving.
+            let file = fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf());
+            atomic::write_atomic_keeping_permissions(&file, b"")?;
         }
         self.register(target)
     }
@@ -830,6 +893,26 @@ fn parse_content(text: &str) -> Result<Value, ExternalError> {
 /// truncating) succeeds. Permission bits alone do not tell (owner, ACLs).
 fn writable(path: &Path) -> bool {
     OpenOptions::new().write(true).open(path).is_ok()
+}
+
+/// What decides whether a file can be written, without opening it: on Unix
+/// the change time moves with every new content, mode, owner and access list.
+/// Elsewhere there is no such mark, and opening disturbs nobody.
+#[cfg(unix)]
+type AccessKey = (u64, i64, i64);
+#[cfg(not(unix))]
+type AccessKey = ();
+
+#[cfg(unix)]
+fn access_key(path: &Path) -> Option<AccessKey> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = fs::metadata(path).ok()?;
+    Some((metadata.ino(), metadata.ctime(), metadata.ctime_nsec()))
+}
+
+#[cfg(not(unix))]
+fn access_key(_path: &Path) -> Option<AccessKey> {
+    None
 }
 
 fn read_with_stamp(path: &Path) -> Result<(Vec<u8>, Stamp), ExternalError> {

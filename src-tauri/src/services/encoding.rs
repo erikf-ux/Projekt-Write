@@ -248,7 +248,8 @@ fn encode_windows_1252(text: &str) -> Result<Vec<u8>, EncodingError> {
 }
 
 /// CR LF and lone CR become LF; returns the line ending most lines use and
-/// whether the file mixed them.
+/// whether saving changes line endings: the file mixes them, or it has a
+/// lone CR (old Mac files), which the app does not write.
 fn normalise_line_endings(text: &str) -> (String, LineEnding, bool) {
     let mut out = String::with_capacity(text.len());
     let (mut crlf, mut lf, mut cr) = (0usize, 0usize, 0usize);
@@ -277,7 +278,7 @@ fn normalise_line_endings(text: &str) -> (String, LineEnding, bool) {
         LineEnding::Lf
     };
     let kinds = [crlf, lf, cr].iter().filter(|count| **count > 0).count();
-    (out, line_ending, kinds > 1)
+    (out, line_ending, kinds > 1 || cr > 0)
 }
 
 #[cfg(test)]
@@ -322,6 +323,15 @@ mod tests {
         let decoded = decode(&bytes).unwrap();
         assert_eq!(decoded.encoding, TextEncoding::Windows1252);
         assert_eq!(decoded.text, "Größe – 5 €");
+    }
+
+    /// Saving writes LF, so it has to be announced like a mix.
+    #[test]
+    fn lone_cr_is_reported_because_it_does_not_come_back() {
+        let decoded = decode(b"eins\rzwei\rdrei\r").unwrap();
+        assert_eq!(decoded.text, "eins\nzwei\ndrei\n");
+        assert_eq!(decoded.line_ending, LineEnding::Lf);
+        assert!(decoded.mixed_line_endings);
     }
 
     #[test]

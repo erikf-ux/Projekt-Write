@@ -324,7 +324,7 @@ Umgesetzt in Phase 6 (ADR 0016, Entscheidung 2 und 3):
 | ------------------------ | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Anlegen                  | Datei atomar schreiben → Zeile einfügen                                          | Datei ohne Zeile: beim Öffnen gemeldet, nicht gelöscht                            |
 | Speichern                | Datei atomar ersetzen → `size_bytes`/`content_sha256`/`updated_at` aktualisieren | Neue Datei, alte Prüfsumme: das nächste Lesen erkennt es und korrigiert die Zeile |
-| Abbruch                  | Temporärdatei `.<name>.<zufall>.pwtmp` bleibt liegen                             | Beim Öffnen entfernt; das Ziel ist unversehrt                                     |
+| Abbruch                  | Temporärdatei `.<zufall>.pwtmp` bleibt liegen                                    | Beim Öffnen entfernt; das Ziel ist unversehrt                                     |
 | Endgültig löschen        | Zeile löschen → Datei löschen → Entwurf löschen                                  | Datei ohne Zeile: beim Öffnen gemeldet                                            |
 | Version wiederherstellen | Aktuellen Stand als Version `beforeRestore` → Datei speichern                    | Neue Version, alte Datei: der Stand vor dem Wiederherstellen ist erhalten         |
 
