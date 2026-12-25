@@ -20,6 +20,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { call } from '@/services/ipc';
+import type { AutocorrectRequest } from '@/types/generated/AutocorrectRequest';
 import type { CheckedText } from '@/types/generated/CheckedText';
 import type { Finding } from '@/types/generated/Finding';
 import type { Span } from '@/types/generated/Span';
@@ -324,6 +325,9 @@ function spanOf(
   return 'text';
 }
 
+/** What Rust is asked about a finished word. */
+type Question = Omit<AutocorrectRequest, 'documentId'>;
+
 class Checker {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -530,10 +534,11 @@ class Checker {
   }
 
   /**
-   * A word was finished at `end` (before the typed character), or may be
-   * (`maybe`): then it is asked after a pause, if the text has not gone on.
+   * A word was finished at `end`, before the typed character. A `sign` that
+   * is being typed there may also go on as part of an address: then the word
+   * is asked after a pause, if the text has not gone on.
    */
-  wordFinished(state: EditorState, end: number, maybe = false): void {
+  wordFinished(state: EditorState, end: number, sign = ''): void {
     this.stopWaiting();
     const settings = checkSettings();
     if (!this.options.enabled || !settings.enabled || !settings.autocorrect) {
@@ -553,10 +558,11 @@ class Checker {
     if (!block) {
       return;
     }
-    const found = finishedWord(block.text, end - $end.start());
+    const typed = block.text.slice(0, end - $end.start()) + sign;
+    const found = finishedWord(typed, typed.length);
     // The shortest word the autocorrect changes: `uhr` for `Uhr` (Rust
     // MIN_LENGTH_CAPITAL, F-72). The rule itself runs in Rust.
-    if (!found || found.word.length < 3 || insideOpenCode(block.text, found.start)) {
+    if (!found || found.word.length < 3 || insideOpenCode(typed, found.start)) {
       return;
     }
     const part = block.parts.find((p) => p.offset <= found.start && found.start < p.offset + p.text.length);
@@ -567,17 +573,22 @@ class Checker {
       word: found.word,
     };
     this.nextId += 1;
-    const span = spanOf(state, pending.from, part, this.options.documentId);
+    const question: Question = {
+      word: found.word,
+      dot: found.dot,
+      ...(part?.language ? { language: part.language } : {}),
+      span: spanOf(state, pending.from, part, this.options.documentId),
+    };
     queueMicrotask(() => {
       this.dispatchMeta({ kind: 'pending', pending });
-      if (!maybe) {
-        void this.ask(pending, span, part?.language ?? null);
+      if (!sign) {
+        void this.ask(pending, question);
         return;
       }
       const timer = setTimeout(() => {
         this.waiting = null;
         if (this.endsAfterSign(pending.id)) {
-          void this.ask(pending, span, part?.language ?? null);
+          void this.ask(pending, question);
         } else {
           this.dispatchMeta({ kind: 'drop', id: pending.id });
         }
@@ -598,12 +609,10 @@ class Checker {
     return /^[.:'’]+(?:\s|$)/.test(rest);
   }
 
-  private async ask(pending: Pending, span: Span, language: string | null): Promise<void> {
+  private async ask(pending: Pending, question: Question): Promise<void> {
     const result = await call('language_autocorrect', {
       ...(this.options.documentId ? { documentId: this.options.documentId } : {}),
-      word: pending.word,
-      ...(language ? { language } : {}),
-      span,
+      ...question,
     });
     if (this.isDestroyed()) {
       return;
@@ -712,7 +721,7 @@ export const LanguageCheck = Extension.create<LanguageCheckOptions>({
             if (WORD_END.test(text)) {
               checker.wordFinished(view.state, from);
             } else if (MAYBE_WORD_END.test(text)) {
-              checker.wordFinished(view.state, from, true);
+              checker.wordFinished(view.state, from, text);
             }
             return false;
           },

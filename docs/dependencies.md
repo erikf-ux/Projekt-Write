@@ -142,10 +142,17 @@ Optional für Entwickler unter Linux: `mingw-w64` und das Rust-Ziel `x86_64-pc-w
 
 Größte Icongröße ist 256 × 256 px (Vorgabe des Auftraggebers, 2. November 2026). Die Vorlage wird dafür nur verkleinert, nie vergrößert. Enthaltene Größen: PNG 32, 128 und 256 px; `icon.ico` 16, 24, 32, 48, 64 und 256 px; `icon.icns` 16 bis 256 px (ohne 512 und 1024 px). Zeigt macOS das Icon größer als 256 px an (z. B. sehr große Finder-Symbole), vergrößert das System es selbst.
 
+## Wörterbücher
+
+| Datei                                                                           | Herkunft                                                                                                                       | Lizenz                 |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| `src-tauri/dictionaries/<Tag>/` für `de-DE`, `de-AT`, `de-CH`, `en-US`, `en-GB` | igerman98, SCOWL und libreoffice-dictionaries, unverändert (ADR 0024)                                                          | je Ordner in `LICENSE` |
+| `src-tauri/dictionaries/additional/de.txt` und `en.txt`                         | Eigene Arbeit für Project Write (ADR 0046): Namen, Orte, neue Wörter, Abkürzungen, Zusammensetzungen; keine fremden Wortlisten | wie die App            |
+
 ## Lizenzen
 
 - Vollständige Liste aller ausgelieferten Komponenten: `THIRD-PARTY-LICENSES`, erzeugt mit `node scripts/third-party-licenses.mjs`. CI prüft, dass die Datei aktuell ist.
-- Phase 1 liefert keine Wörterbücher aus.
+- Die Wörterbücher sind Datenpakete mit eigenen Lizenztexten (Abschnitt „Wörterbücher“).
 - **Hinweis für D4:** Über Tauri (HTML-/CSS-Parser in `tauri-utils`) kommen fünf Crates unter **MPL-2.0**: `cssparser`, `cssparser-macros`, `dtoa-short`, `selectors`, `option-ext`. MPL-2.0 ist eine schwache Copyleft-Lizenz auf Dateiebene: Bleiben die Dateien unverändert, genügt der Hinweis auf den Quellcode. Kein Konflikt mit einem proprietären oder freien Lizenzmodell bekannt, aber vor Phase 14 mit D4 zu bestätigen.
 - `cargo deny` erlaubt: MIT, Apache-2.0, Apache-2.0 WITH LLVM-exception, BSD-3-Clause, ISC, Unicode-3.0, Zlib, MPL-2.0 (`src-tauri/deny.toml`).
 - **Phase 23:** `THIRD-PARTY-LICENSES` zählt alle Zielplattformen und nennt deshalb `webpki-root-certs` 1.0.12 unter **CDLA-Permissive-2.0** (die Wurzelzertifikate von Mozilla als Daten). `rustls-platform-verifier` braucht das Crate nur für WebAssembly (`wasm32`); kein Desktop-Build übersetzt oder liefert es. `cargo deny` erlaubt die Lizenz deshalb nur für dieses eine Crate (`exceptions` in `src-tauri/deny.toml`).

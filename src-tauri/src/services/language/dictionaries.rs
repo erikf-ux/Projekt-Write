@@ -6,17 +6,22 @@
 //! language dictionaries as `.aff` and `.dic`; they are kept in the app
 //! folder (`dictionaries/<tag>/`) and win over a bundled one of the same
 //! tag. A dictionary is loaded on first use and kept.
+//!
+//! Right words the dictionaries do not know yet stand in additional lists
+//! of our own (`dictionaries/additional/<language>.txt`, ADR 0046). They are
+//! added to each dictionary of their language.
 
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::Serialize;
 use spellbook::Dictionary;
 use ts_rs::TS;
 
 use super::engine::EngineError;
+use super::listed::{AdditionalWords, ListedWords};
 use crate::filesystem::atomic::write_atomic;
 
 /// Largest affix and word files an import takes.
@@ -80,33 +85,41 @@ pub fn base_language(tag: &str) -> &str {
     tag.split(['-', '_']).next().unwrap_or(tag)
 }
 
+/// The folder of the additional words beside the bundled dictionaries.
+const ADDITIONAL: &str = "additional";
+
+fn bad(tag: &str, error: &dyn std::fmt::Display) -> EngineError {
+    EngineError::BadDictionary(tag.to_owned(), error.to_string())
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The value of a tag, made on first use. Nothing is locked while it is
+/// made: two callers at once make it twice, the first one stays.
+fn cached<T>(
+    cache: &Mutex<HashMap<String, Arc<T>>>,
+    tag: &str,
+    make: impl FnOnce() -> Result<T, EngineError>,
+) -> Result<Arc<T>, EngineError> {
+    if let Some(found) = lock(cache).get(tag) {
+        return Ok(Arc::clone(found));
+    }
+    let made = Arc::new(make()?);
+    Ok(Arc::clone(
+        lock(cache).entry(tag.to_owned()).or_insert(made),
+    ))
+}
+
 pub struct DictionaryStore {
     bundled: Option<PathBuf>,
     added: PathBuf,
     loaded: Mutex<HashMap<String, Arc<Dictionary>>>,
-    /// The letters of each loaded language (`TRY` of the affix file).
-    alphabets: Mutex<HashMap<String, Arc<Vec<char>>>>,
-}
-
-/// The letters of a language from the `TRY` line of its affix file, with
-/// their capitals; a–z and A–Z without one.
-fn alphabet_of(aff: &str) -> Vec<char> {
-    let declared = aff
-        .lines()
-        .find_map(|line| line.strip_prefix("TRY "))
-        .unwrap_or("abcdefghijklmnopqrstuvwxyz");
-    let mut letters: Vec<char> = Vec::new();
-    for c in declared.chars().filter(|c| c.is_alphabetic()) {
-        for variant in std::iter::once(c)
-            .chain(c.to_uppercase())
-            .chain(c.to_lowercase())
-        {
-            if !letters.contains(&variant) {
-                letters.push(variant);
-            }
-        }
-    }
-    letters
+    /// Loaded with the first question of the autocorrect or for suggestions.
+    listed: Mutex<HashMap<String, Arc<ListedWords>>>,
 }
 
 impl DictionaryStore {
@@ -117,7 +130,7 @@ impl DictionaryStore {
             bundled,
             added,
             loaded: Mutex::new(HashMap::new()),
-            alphabets: Mutex::new(HashMap::new()),
+            listed: Mutex::new(HashMap::new()),
         }
     }
 
@@ -197,66 +210,49 @@ impl DictionaryStore {
         })
     }
 
-    /// The loaded dictionary of a tag (see [`Self::resolve`]); loads it
-    /// on first use, which takes a moment: never call it on the input path.
-    pub fn get(&self, tag: &str) -> Result<Arc<Dictionary>, EngineError> {
-        if let Some(found) = self.cached(tag) {
-            return Ok(found);
-        }
+    /// The affix file and the word file of a tag, and its additional words.
+    fn read(&self, tag: &str) -> Result<(String, String, AdditionalWords), EngineError> {
         let (aff, dic) = self
             .location(tag)
             .ok_or_else(|| EngineError::NoDictionary(tag.to_owned()))?;
-        let read = |path: &Path| {
-            fs::read_to_string(path)
-                .map_err(|error| EngineError::BadDictionary(tag.to_owned(), error.to_string()))
-        };
-        let aff_text = read(&aff)?;
-        let dictionary = Dictionary::new(&aff_text, &read(&dic)?)
-            .map_err(|error| EngineError::BadDictionary(tag.to_owned(), error.to_string()))?;
-        let dictionary = Arc::new(dictionary);
-        {
-            let mut alphabets = self
-                .alphabets
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            alphabets.insert(tag.to_owned(), Arc::new(alphabet_of(&aff_text)));
-        }
-        let mut loaded = self
-            .loaded
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        Ok(Arc::clone(
-            loaded.entry(tag.to_owned()).or_insert(dictionary),
-        ))
+        let read = |path: &Path| fs::read_to_string(path).map_err(|error| bad(tag, &error));
+        // Most languages have no additional words.
+        let additional = self
+            .bundled
+            .as_deref()
+            .map(|bundled| bundled.join(ADDITIONAL))
+            .and_then(|folder| {
+                fs::read_to_string(folder.join(format!("{}.txt", base_language(tag)))).ok()
+            })
+            .map(|text| AdditionalWords::parse(&text, tag))
+            .unwrap_or_default();
+        Ok((read(&aff)?, read(&dic)?, additional))
     }
 
-    /// The letters of a language (loads its dictionary if needed).
-    pub fn alphabet(&self, tag: &str) -> Result<Arc<Vec<char>>, EngineError> {
-        self.get(tag)?;
-        let alphabets = self
-            .alphabets
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        Ok(alphabets
-            .get(tag)
-            .cloned()
-            .unwrap_or_else(|| Arc::new(alphabet_of(""))))
+    /// The loaded dictionary of a tag (see [`Self::resolve`]); loads it
+    /// on first use, which takes a moment: never call it on the input path.
+    pub fn get(&self, tag: &str) -> Result<Arc<Dictionary>, EngineError> {
+        cached(&self.loaded, tag, || {
+            let (aff, dic, additional) = self.read(tag)?;
+            let mut dictionary = Dictionary::new(&aff, &dic).map_err(|error| bad(tag, &error))?;
+            for word in additional.iter() {
+                dictionary.add(word).map_err(|error| bad(tag, &error))?;
+            }
+            Ok(dictionary)
+        })
     }
 
-    fn cached(&self, tag: &str) -> Option<Arc<Dictionary>> {
-        let loaded = self
-            .loaded
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        loaded.get(tag).cloned()
+    /// The listed words of a tag, loaded like [`Self::get`].
+    pub fn listed(&self, tag: &str) -> Result<Arc<ListedWords>, EngineError> {
+        cached(&self.listed, tag, || {
+            let (aff, dic, additional) = self.read(tag)?;
+            ListedWords::new(tag, &aff, &dic, &additional).map_err(|error| bad(tag, &error))
+        })
     }
 
     fn forget(&self, tag: &str) {
-        let mut loaded = self
-            .loaded
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        loaded.remove(tag);
+        lock(&self.loaded).remove(tag);
+        lock(&self.listed).remove(tag);
     }
 
     /// Adds a language dictionary from a Hunspell pair. Both files are read

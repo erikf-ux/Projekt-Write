@@ -328,6 +328,9 @@ pub struct AutocorrectRequest {
     #[ts(optional)]
     pub document_id: Option<String>,
     pub word: String,
+    /// A single full stop follows the word: it may be an abbreviation.
+    #[serde(default)]
+    pub dot: bool,
     /// The language of the section; none: the document's.
     #[serde(default)]
     #[ts(optional)]
@@ -389,6 +392,7 @@ pub async fn language_autocorrect(
     let answer = tauri::async_runtime::spawn_blocking(move || {
         let candidate = Candidate {
             word: request.word.trim(),
+            dot: request.dot,
             enabled,
             span: request.span,
         };

@@ -13,6 +13,7 @@ pub mod dictionaries;
 pub mod engine;
 pub mod engines;
 pub mod languagetool;
+pub mod listed;
 pub mod own;
 pub mod rules;
 pub mod sentences;
@@ -22,12 +23,14 @@ pub mod tokens;
 use std::sync::Arc;
 
 use serde::Serialize;
+use spellbook::Dictionary;
 use ts_rs::TS;
 
 use self::autocorrect::{Blocked, Candidate, Lexicon, Span};
 use self::dictionaries::{DictionaryStore, LanguageDictionary};
 use self::engine::{EngineError, FindingKind, OwnWords, RawFinding};
 use self::engines::{AddOns, CheckRun};
+use self::listed::{ListedWords, Listing};
 use self::spelling::{MAX_SUGGESTIONS, SpellingEngine, is_correct, order_suggestions};
 use crate::services::extensions;
 
@@ -108,40 +111,69 @@ pub struct LanguageService {
     spelling: SpellingEngine,
 }
 
+/// The other languages whose words turn up in a text of this one: `Shirts` in
+/// a German text, `theatre` in an American one. Asked only before a slip is
+/// corrected, so their dictionaries are loaded late.
+fn familiar(tag: &str) -> &'static [&'static str] {
+    match tag {
+        "en-US" => &["en-GB", "de-DE"],
+        _ if dictionaries::base_language(tag) == "de" => &["en-US"],
+        _ => &["en-US", "de-DE"],
+    }
+}
+
 /// The dictionaries and own words of one check, for the autocorrect rule.
 struct Words<'a> {
     service: &'a LanguageService,
     languages: &'a [String],
     own: &'a OwnWords,
+    /// The dictionary of the first language, the one of the section.
+    tag: String,
+    dictionary: Arc<Dictionary>,
+    listed: Arc<ListedWords>,
 }
 
 impl Lexicon for Words<'_> {
-    fn is_correct(&self, word: &str) -> bool {
+    fn is_correct(&self, word: &str, dot: bool) -> bool {
         self.languages.iter().any(|language| {
             self.service
                 .spelling
-                .check_word(word, language, self.own)
+                .check_word(word, dot, language, self.own)
                 .unwrap_or(true)
         })
     }
 
-    /// The candidates one step away, found deterministically (not the
-    /// suggestion list of the engine, which can differ between runs).
-    fn suggestions(&self, word: &str) -> Vec<String> {
-        let Some(language) = self.languages.first() else {
-            return Vec::new();
-        };
-        let Some(tag) = self.service.store.resolve(language) else {
-            return Vec::new();
-        };
-        let (Ok(dictionary), Ok(alphabet)) = (
-            self.service.store.get(&tag),
-            self.service.store.alphabet(&tag),
-        ) else {
-            return Vec::new();
-        };
-        let german = dictionaries::base_language(&tag) == "de";
-        spelling::close_words(&dictionary, self.own, word, &alphabet, german)
+    fn accepts(&self, word: &str) -> bool {
+        is_correct(&self.dictionary, self.own, word, false)
+    }
+
+    fn is_foreign(&self, word: &str) -> bool {
+        let none = OwnWords::default();
+        familiar(&self.tag).iter().any(|tag| {
+            self.service
+                .spelling
+                .check_word(word, false, tag, &none)
+                .unwrap_or(false)
+        })
+    }
+
+    fn listing(&self, word: &str) -> Option<Listing> {
+        // An own word written small also counts at the start of a sentence;
+        // that does not make it a noun.
+        let own = |word: &str| self.own.contains(word);
+        let small = word.to_lowercase();
+        if own(word) && (small == word || !own(&small)) {
+            return Some(Listing::Word);
+        }
+        self.listed.listing(word)
+    }
+
+    fn letters(&self) -> &[char] {
+        self.listed.letters()
+    }
+
+    fn language(&self) -> &str {
+        &self.tag
     }
 }
 
@@ -211,10 +243,18 @@ impl LanguageService {
             .resolve(language)
             .ok_or_else(|| EngineError::NoDictionary(language.to_owned()))?;
         let dictionary = self.store.get(&tag)?;
+        let listed = self.store.listed(&tag)?;
         let word = engine::normalize(word);
         let mut found = Vec::new();
         dictionary.suggest(&word, &mut found);
-        Ok(order_suggestions(&word, &tag, &dictionary, own, found))
+        Ok(order_suggestions(
+            &word,
+            &tag,
+            &dictionary,
+            &listed,
+            own,
+            found,
+        ))
     }
 
     /// At most five suggestions for a word (section 14).
@@ -254,17 +294,22 @@ impl LanguageService {
         own: &OwnWords,
         rejected: &dyn Fn(&str, &str) -> bool,
     ) -> Result<String, Blocked> {
-        if languages
-            .iter()
-            .all(|language| self.store.resolve(language).is_none())
-        {
-            // No dictionary: nothing is known to be wrong.
+        // Without a dictionary for the section nothing is known to be wrong.
+        let section = languages.first().and_then(|language| {
+            let tag = self.store.resolve(language)?;
+            let dictionary = self.store.get(&tag).ok()?;
+            Some((dictionary, self.store.listed(&tag).ok()?, tag))
+        });
+        let Some((dictionary, listed, tag)) = section else {
             return Err(Blocked::Correct);
-        }
+        };
         let words = Words {
             service: self,
             languages,
             own,
+            tag,
+            dictionary,
+            listed,
         };
         autocorrect::correction(candidate, &words, rejected)
     }

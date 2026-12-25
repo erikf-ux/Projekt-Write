@@ -12,7 +12,8 @@ const DOC = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
 interface Calls {
   checked: { text: string; language?: string }[];
-  autocorrect: { word: string; span: string }[];
+  /** `dot` only where a full stop follows. */
+  autocorrect: { word: string; span: string; dot?: true }[];
   rejected: { word: string; correction: string }[];
 }
 
@@ -109,7 +110,8 @@ beforeEach(() => {
       }
       case 'language_autocorrect': {
         const word = String(request['word']);
-        calls.autocorrect.push({ word, span: String(request['span']) });
+        const dot = request['dot'] === true ? { dot: true as const } : {};
+        calls.autocorrect.push({ word, span: String(request['span']), ...dot });
         const correction = corrections[word] ?? null;
         return { correction, blockedBy: correction ? null : 3 };
       }
@@ -278,7 +280,7 @@ describe('autocorrect', () => {
     await vi.advanceTimersByTimeAsync(WORD_PAUSE_MS + 10);
     expect(calls.autocorrect).toEqual([
       { word: 'uhr', span: 'text' },
-      { word: 'Fesnter', span: 'quote' },
+      { word: 'Fesnter', span: 'quote', dot: true },
     ]);
     target.destroy();
   });
@@ -377,6 +379,12 @@ describe('which words the autocorrect is asked about', () => {
     await vi.advanceTimersByTimeAsync(WORD_PAUSE_MS * 2);
     expect(target.state.doc.textContent).toBe('Ein Baum. Ein Haus.');
     expect(calls.autocorrect.filter((c) => c.word === 'haus')).toHaveLength(1);
+  });
+
+  it('tells whether a full stop follows: `abzgl.` is an abbreviation', async () => {
+    await write(target, 'Preis abzgl. Rabatt usw... und Zug.');
+    await vi.advanceTimersByTimeAsync(WORD_PAUSE_MS);
+    expect(calls.autocorrect.filter((c) => c.dot).map((c) => c.word)).toEqual(['abzgl', 'Zug']);
   });
 
   it('takes the correction back when the full stop turns out to be inside an address', async () => {
