@@ -14,7 +14,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 - **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
 - **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
 - **Tests:** 1.580 Vitest-Tests (vorher 1.070), 883 Rust-Tests (vorher 766), 25 E2E-Specs.
-- **CI:** Lauf 166 unter Linux grün, unter Windows ein Test rot (Import, siehe unten). Lauf 167 prüft die Korrektur.
+- **CI:** Lauf 167 auf Linux und Windows grün. Danach kam noch LIE-1 hinzu; Lauf 168 prüft diese Behebung.
 
 ## Was wurde implementiert?
 
@@ -64,7 +64,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
   - Autokorrektur gegen einen Korpus richtiger Wörter und Tippfehler; ein zweiter Korpus mit 210 richtigen Wörtern blieb unverändert.
   - Bildschirmfotos aller Ansichten in hell und dunkel, Deutsch und Englisch, in mehreren Fenstergrößen und mit 150 und 200 % Zoom.
 - **Geänderte Tests:** Einige alte Tests hielten fehlerhaftes Verhalten fest, zum Beispiel den Abbruch des ganzen Exports bei einer nicht lesbaren Datei. Sie prüfen jetzt das richtige Verhalten. Abgeschwächt wurde kein Test.
-- **CI:** Lauf 166 unter Linux grün, Lauf 167 folgt (siehe unten).
+- **CI:** Lauf 167 auf Linux und Windows grün, Lauf 168 folgt (siehe unten).
 
 ## Was konnte nicht getestet werden und warum?
 
@@ -101,6 +101,7 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 | 164  | Sperre einer eben geschlossenen Bibliothek (REV-16)                                                                                                       | Clippy: Vergleich, der nur unter Windows immer wahr ist                                         |
 | 165  | Fußzeile der Startseite (REV-18); ein Test, der schon bei der Zwischenmeldung einer Wiederherstellung weiterging; Galerie einmal 54 statt höchstens 50 ms | Anfrage an eine fremde Adresse (REV-17); Fußzeile (REV-18); Import einer Textdatei ohne Meldung |
 | 166  | grün, 25 von 25 E2E-Specs                                                                                                                                 | Derselbe Test zum Import; sonst grün                                                            |
+| 167  | grün, 25 von 25 E2E-Specs                                                                                                                                 | grün, beide Durchläufe, keine Verbindung nach außen gesehen                                     |
 
 - Behoben sind die Befunde und der Test, der zu früh weiterging. Clippy läuft seit Lauf 164 auch im Container für Windows, bevor ein Stand in die CI geht.
 - **Beim Vergleich der Messwerte von Lauf 165** fiel auf, dass große Dokumente unter Linux 4 s zum Öffnen brauchten (REV-19). Das ist behoben.
@@ -109,16 +110,16 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 
 Messwerte der CI im Vergleich (Lauf 163 war der Abschluss von Phase 23; die Rechner der CI sind von Lauf zu Lauf unterschiedlich schnell):
 
-| Messung                          | Linux 163        | Linux 166        | Windows 163      | Windows 166      |
+| Messung                          | Linux 163        | Linux 167        | Windows 163      | Windows 167      |
 | -------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- |
-| Kaltstart mit 10.000 Dokumenten  | 1.820 ms         | 1.847 ms         | 1.784 ms         | 1.108 ms         |
-| 50.000 Wörter öffnen (drei Mal)  | 385, 298, 329 ms | 412, 357, 368 ms | 262, 235, 244 ms | 168, 160, 157 ms |
-| Tippen in 50.000 Wörtern, 95 %   | 42 ms            | 46 ms            | 20,6 ms          | 18,1 ms          |
-| Galerie, zweiter Durchgang, 95 % | 39 ms            | 43 ms            | 18,8 ms          | 17,6 ms          |
-| Mesh, Zoom, 95 %                 | 21 ms            | 24 ms            | 16,7 ms          | 16,4 ms          |
-| Arbeitsspeicher nach allem       | 1.964 MB         | 1.970 MB         | 379 MB           | 357 MB           |
+| Kaltstart mit 10.000 Dokumenten  | 1.820 ms         | 1.165 ms         | 1.784 ms         | 1.308 ms         |
+| 50.000 Wörter öffnen (drei Mal)  | 385, 298, 329 ms | 266, 223, 250 ms | 262, 235, 244 ms | 148, 143, 141 ms |
+| Tippen in 50.000 Wörtern, 95 %   | 42 ms            | 33 ms            | 20,6 ms          | 18,7 ms          |
+| Galerie, zweiter Durchgang, 95 % | 39 ms            | 32 ms            | 18,8 ms          | 17,0 ms          |
+| Mesh, Zoom, 95 %                 | 21 ms            | 18 ms            | 16,7 ms          | 16,6 ms          |
+| Arbeitsspeicher nach allem       | 1.964 MB         | 1.959 MB         | 379 MB           | 334 MB           |
 
-Unter Windows ist alles gleich schnell oder schneller, unter Linux sind die Werte bis zu 20 % höher. Alle Zeiten in der Tabelle halten ihr Ziel.
+Kein Wert ist schlechter als in Phase 23. Ein Teil des Gewinns kann an schnelleren Rechnern der CI liegen. Alle Zeiten in der Tabelle halten ihr Ziel.
 
 ## Nächster Schritt
 
