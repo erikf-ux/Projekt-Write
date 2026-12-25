@@ -554,8 +554,10 @@ pub fn parse_models(provider: AiProvider, body: &[u8]) -> Result<Vec<String>, No
     Ok(models)
 }
 
-/// The error for a response with status `status` (not 2xx). Only the
-/// provider's machine-readable error code is looked at, never its message.
+/// The error for a response with status `status` (not 2xx). It is recognised
+/// by the machine-readable fields first; where a provider gives several
+/// reasons the same type, by its documented sentence. That sentence is never
+/// shown or logged: it can repeat parts of the key or of the request.
 pub fn status_error(
     provider: AiProvider,
     kind: AiRequestKind,
@@ -563,34 +565,70 @@ pub fn status_error(
     body: &[u8],
 ) -> ErrorCode {
     let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    let error = &value["error"];
+    if let Some(code) = known_error(provider, status, &value["error"]) {
+        return code;
+    }
     match status {
         401 => ErrorCode::AiKeyInvalid,
+        402 => ErrorCode::AiNoCredit,
         403 => ErrorCode::AiAccessDenied,
         404 if kind == AiRequestKind::Answer => ErrorCode::AiModelUnknown,
-        408 => ErrorCode::AiTimeout,
+        408 | 504 => ErrorCode::AiTimeout,
         413 => ErrorCode::AiRequestTooLarge,
         429 => ErrorCode::AiLimitReached,
         500..=599 => ErrorCode::AiProviderUnavailable,
-        400 | 422 => {
-            let key_invalid = provider == AiProvider::Gemini
-                && error["details"].as_array().is_some_and(|details| {
-                    details
-                        .iter()
-                        .any(|detail| detail["reason"] == "API_KEY_INVALID")
-                });
-            let too_large = (provider == AiProvider::Openai
-                && error["code"] == "context_length_exceeded")
-                || (provider == AiProvider::Claude && error["type"] == "request_too_large");
-            if key_invalid {
-                ErrorCode::AiKeyInvalid
-            } else if too_large {
-                ErrorCode::AiRequestTooLarge
+        _ => ErrorCode::AiRequestRejected,
+    }
+}
+
+/// The reasons the status alone does not tell.
+fn known_error(provider: AiProvider, status: u16, error: &Value) -> Option<ErrorCode> {
+    let message = error["message"].as_str().unwrap_or_default().to_lowercase();
+    let says = |part: &str| message.contains(part);
+    match provider {
+        AiProvider::Claude => {
+            // All of them but the billing error are `invalid_request_error`.
+            if error["type"] == "billing_error"
+                || (status == 400 && says("credit balance is too low"))
+                || (status == 400 && says("reached your specified") && says("usage limits"))
+            {
+                Some(ErrorCode::AiNoCredit)
+            } else if status == 400 && says("anthropic-workspace-id") {
+                Some(ErrorCode::AiKeyWithoutWorkspace)
+            } else if status == 400 && says("must have data retention") {
+                Some(ErrorCode::AiRetentionRequired)
+            } else if error["type"] == "request_too_large"
+                || (status == 400 && says("prompt is too long"))
+            {
+                Some(ErrorCode::AiRequestTooLarge)
             } else {
-                ErrorCode::AiRequestRejected
+                None
             }
         }
-        _ => ErrorCode::AiRequestRejected,
+        AiProvider::Openai => match error["code"].as_str() {
+            Some("insufficient_quota" | "billing_hard_limit_reached") => {
+                Some(ErrorCode::AiNoCredit)
+            }
+            Some("context_length_exceeded") => Some(ErrorCode::AiRequestTooLarge),
+            Some("unsupported_country_region_territory") => Some(ErrorCode::AiNotAvailable),
+            _ => None,
+        },
+        AiProvider::Gemini => {
+            let reason = |name: &str| {
+                error["details"]
+                    .as_array()
+                    .is_some_and(|details| details.iter().any(|detail| detail["reason"] == name))
+            };
+            if reason("API_KEY_INVALID") || (status == 403 && says("reported as leaked")) {
+                Some(ErrorCode::AiKeyInvalid)
+            } else if status == 400 && error["status"] == "FAILED_PRECONDITION" {
+                Some(ErrorCode::AiNotAvailable)
+            } else if status == 400 && says("exceeds the maximum number of tokens") {
+                Some(ErrorCode::AiRequestTooLarge)
+            } else {
+                None
+            }
+        }
     }
 }
 
@@ -944,5 +982,133 @@ mod tests {
             status_error(AiProvider::Claude, answer, 302, b""),
             ErrorCode::AiRequestRejected
         );
+    }
+
+    #[test]
+    fn everyday_refusals_are_told_apart() {
+        use ErrorCode::*;
+        let claude = |status, kind: &str, message: &str| {
+            let body = serde_json::json!({
+                "type": "error", "error": { "type": kind, "message": message },
+            });
+            (AiProvider::Claude, status, body)
+        };
+        let invalid = "invalid_request_error";
+        let cases = [
+            (
+                claude(
+                    400,
+                    invalid,
+                    "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+                ),
+                AiNoCredit,
+            ),
+            (claude(402, "billing_error", "x"), AiNoCredit),
+            (
+                claude(
+                    400,
+                    invalid,
+                    "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+                ),
+                AiNoCredit,
+            ),
+            (
+                claude(
+                    400,
+                    invalid,
+                    "This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use.",
+                ),
+                AiKeyWithoutWorkspace,
+            ),
+            (
+                claude(
+                    400,
+                    invalid,
+                    "prompt is too long: 1204334 tokens > 1000000 maximum",
+                ),
+                AiRequestTooLarge,
+            ),
+            (
+                claude(
+                    400,
+                    invalid,
+                    "In order to access this model, your organization or workspace must have data retention enabled.",
+                ),
+                AiRetentionRequired,
+            ),
+            (
+                claude(
+                    400,
+                    invalid,
+                    "messages: text content blocks must be non-empty",
+                ),
+                AiRequestRejected,
+            ),
+            (
+                (
+                    AiProvider::Openai,
+                    429,
+                    serde_json::json!({ "error": { "code": "insufficient_quota", "type": "insufficient_quota" } }),
+                ),
+                AiNoCredit,
+            ),
+            (
+                (
+                    AiProvider::Openai,
+                    429,
+                    serde_json::json!({ "error": { "code": "rate_limit_exceeded" } }),
+                ),
+                AiLimitReached,
+            ),
+            (
+                (
+                    AiProvider::Openai,
+                    403,
+                    serde_json::json!({ "error": { "code": "unsupported_country_region_territory" } }),
+                ),
+                AiNotAvailable,
+            ),
+            (
+                (
+                    AiProvider::Gemini,
+                    400,
+                    serde_json::json!({ "error": { "status": "FAILED_PRECONDITION", "message": "User location is not supported for the API use." } }),
+                ),
+                AiNotAvailable,
+            ),
+            (
+                (
+                    AiProvider::Gemini,
+                    403,
+                    serde_json::json!({ "error": { "status": "PERMISSION_DENIED", "message": "Your API key was reported as leaked. Please use another API key." } }),
+                ),
+                AiKeyInvalid,
+            ),
+            (
+                (
+                    AiProvider::Gemini,
+                    400,
+                    serde_json::json!({ "error": { "status": "INVALID_ARGUMENT", "message": "The input token count (1200000) exceeds the maximum number of tokens allowed (1048576)." } }),
+                ),
+                AiRequestTooLarge,
+            ),
+            (
+                (
+                    AiProvider::Gemini,
+                    504,
+                    serde_json::json!({ "error": { "status": "DEADLINE_EXCEEDED" } }),
+                ),
+                AiTimeout,
+            ),
+        ];
+        for ((provider, status, body), expected) in cases {
+            let body = serde_json::to_vec(&body).unwrap();
+            assert_eq!(
+                status_error(provider, AiRequestKind::Answer, status, &body),
+                expected,
+                "{}",
+                String::from_utf8_lossy(&body)
+            );
+        }
     }
 }

@@ -223,6 +223,14 @@ pub enum ErrorCode {
     AiAccessDenied,
     /// A limit of the provider is reached: too many requests or no credit left (`details.status`).
     AiLimitReached,
+    /// The account has no credit, or its spend limit is reached (`details.status`).
+    AiNoCredit,
+    /// The key belongs to a whole organisation and names no workspace (`details.status`).
+    AiKeyWithoutWorkspace,
+    /// The provider offers the model only while it may keep the requests for a time (`details.status`).
+    AiRetentionRequired,
+    /// The provider does not offer the service in this country or without billing (`details.status`).
+    AiNotAvailable,
     /// The provider does not know the model (`details.status`).
     AiModelUnknown,
     /// The request is too large for the model (`details.status`).
@@ -245,7 +253,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 108] = [
+    pub const ALL: [ErrorCode; 112] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -345,6 +353,10 @@ impl ErrorCode {
         ErrorCode::AiKeyInvalid,
         ErrorCode::AiAccessDenied,
         ErrorCode::AiLimitReached,
+        ErrorCode::AiNoCredit,
+        ErrorCode::AiKeyWithoutWorkspace,
+        ErrorCode::AiRetentionRequired,
+        ErrorCode::AiNotAvailable,
         ErrorCode::AiModelUnknown,
         ErrorCode::AiRequestTooLarge,
         ErrorCode::AiRequestRejected,
@@ -458,6 +470,10 @@ impl ErrorCode {
             ErrorCode::AiKeyInvalid => "error.aiKeyInvalid",
             ErrorCode::AiAccessDenied => "error.aiAccessDenied",
             ErrorCode::AiLimitReached => "error.aiLimitReached",
+            ErrorCode::AiNoCredit => "error.aiNoCredit",
+            ErrorCode::AiKeyWithoutWorkspace => "error.aiKeyWithoutWorkspace",
+            ErrorCode::AiRetentionRequired => "error.aiRetentionRequired",
+            ErrorCode::AiNotAvailable => "error.aiNotAvailable",
             ErrorCode::AiModelUnknown => "error.aiModelUnknown",
             ErrorCode::AiRequestTooLarge => "error.aiRequestTooLarge",
             ErrorCode::AiRequestRejected => "error.aiRequestRejected",
