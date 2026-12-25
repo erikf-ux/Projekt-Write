@@ -5,6 +5,7 @@ import { SCRIPT_RUN_MARK } from './app/readyMark';
 import { createAppCommands } from './app/commands';
 import { createFormatCommands } from './app/formatCommands';
 import { cancelStrayDrops } from './components/dropGuard';
+import { refuseOtherPages } from './components/navigationGuard';
 import { registerBuiltins } from './extensions/builtin';
 import { sealRegistries } from './extensions/registries';
 import { registerCommands } from './modules/commands/registry';
@@ -27,6 +28,7 @@ preventPageZoom(window);
 
 // A dropped link or file never replaces the app with its page.
 cancelStrayDrops(window);
+refuseOtherPages(window);
 
 // Apply the colour tokens before the first render to avoid a flash; the
 // saved theme follows as soon as the settings are loaded.

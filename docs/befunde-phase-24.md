@@ -304,6 +304,8 @@ Andere Prüfer haben die Behebungen am Ende noch einmal unabhängig gelesen. Die
 | REV-14 | 3     | Das Feld zum Umbenennen erscheint nach einem Tabwechsel wieder und nimmt dem Text die Schreibmarke                                                                           | behoben |
 | REV-15 | 2     | Mit einem Mesh-Tab im Hintergrund stockt das Tippen in großen Bibliotheken (0,27 s statt 0,02 s je Taste), weil der verborgene Mesh weiter zeichnet; aufgefallen im E2E-Lauf | behoben |
 | REV-16 | 3     | Eine eben geschlossene Bibliothek gilt als „in einer anderen Instanz geöffnet“, wenn im selben Moment ein Programm startet (CI-Lauf 164, Linux)                              | behoben |
+| REV-17 | 2     | Unter Windows geht beim verhinderten Wechsel zu einer fremden Seite trotzdem eine Anfrage an deren Adresse hinaus (CI-Lauf 165); die Seite selbst wurde nie gezeigt          | behoben |
+| REV-18 | 4     | Auf Bildschirmen mit 768 Pixeln Höhe liegt die Fußzeile der Startseite unter dem Rand, weil der neue Hinweis zur Autokorrektur Platz braucht (CI-Lauf 165)                   | behoben |
 
 ## Noch nicht geprüft
 

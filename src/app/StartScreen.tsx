@@ -62,11 +62,11 @@ export function StartScreen() {
   return (
     <main
       aria-labelledby="app-title"
-      className="flex h-full flex-col items-center overflow-y-auto bg-surface px-6 py-6 text-fg"
+      className="flex h-full flex-col items-center overflow-y-auto bg-surface px-6 py-4 text-fg"
     >
       {/* Scrolls itself in a small window: the page does not (F-71). */}
       <div className="my-auto w-full max-w-[560px]">
-        <header className="mb-8 flex items-center gap-4">
+        <header className="mb-5 flex items-center gap-4">
           <Logo className="size-12 shrink-0" />
           <div>
             <h1 id="app-title" className="text-[24px] leading-tight font-semibold">
@@ -81,7 +81,7 @@ export function StartScreen() {
 
         <section
           aria-labelledby="checks-title"
-          className="rounded-pw bg-sidebar p-4"
+          className="rounded-pw bg-sidebar px-4 py-3"
           data-testid="system-check"
         >
           <h2 id="checks-title" className="text-ui mb-2 font-semibold tracking-wide text-muted uppercase">
@@ -210,7 +210,7 @@ function LanguageChoice() {
   return (
     <section
       aria-labelledby="first-start-language"
-      className="mb-4 rounded-pw bg-sidebar p-4"
+      className="mb-4 rounded-pw bg-sidebar px-4 py-3"
       data-testid="first-start-language"
     >
       <h2 id="first-start-language" className="text-ui mb-2 font-semibold tracking-wide text-muted uppercase">

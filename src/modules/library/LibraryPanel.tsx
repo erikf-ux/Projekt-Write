@@ -201,7 +201,7 @@ export function LibraryPanel() {
   return (
     <section
       aria-labelledby="library-title"
-      className="mb-4 rounded-pw bg-sidebar p-4"
+      className="mb-4 rounded-pw bg-sidebar px-4 py-3"
       data-testid="library"
       data-state={status?.state ?? 'loading'}
       aria-busy={busy}
