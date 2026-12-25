@@ -515,6 +515,7 @@
   "shortcuts.reset": "Standard",
   "shortcuts.resetLabel": "Tastenkürzel für „{command}“ auf den Standard setzen",
   "shortcuts.search": "Suchen",
+  "shortcuts.tabHint": "In Textdateien, in der Quelltextansicht und in Code rückt Tab ein, Umschalt+Tab nimmt es zurück. Esc und danach Tab verlässt den Text.",
   "shortcuts.taken": "{chord} ist bereits belegt: {commands}.",
   "sidebar.resize": "Breite der Seitenleiste",
   "start.checks.allPassed": "Alles bereit.",

@@ -58,6 +58,7 @@ describe('built-in extensions', () => {
       'plain-text',
       'find',
       'language-check',
+      'tab-key',
     ]);
     expect(fresh.documentFormats.list().map((format) => format.id)).toEqual(['txt', 'md', 'pwrite']);
     expect(fresh.exporters.list().map((exporter) => exporter.id)).toEqual([
@@ -159,12 +160,12 @@ describe('editor features', () => {
     ]);
   });
 
-  it('give the editors the schema, then find, then the language check', () => {
+  it('give the editors the schema, then find, the language check and the Tab key', () => {
     const rich = editorExtensions('markdown', { documentId: 'doc-1', source: false });
-    expect(names(rich)).toEqual([...MARKDOWN_BEFORE, 'findAndReplace', 'languageCheck']);
+    expect(names(rich)).toEqual([...MARKDOWN_BEFORE, 'findAndReplace', 'languageCheck', 'tabKey']);
     expect(names(schemaExtensions('plain'))).toEqual(PLAIN_BEFORE);
     const plain = editorExtensions('plain', { documentId: null, source: false });
-    expect(names(plain)).toEqual([...PLAIN_BEFORE, 'findAndReplace', 'languageCheck']);
+    expect(names(plain)).toEqual([...PLAIN_BEFORE, 'findAndReplace', 'languageCheck', 'tabKey']);
   });
 
   it('switch the language check off in the Markdown source view only', () => {

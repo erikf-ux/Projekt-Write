@@ -515,6 +515,7 @@
   "shortcuts.reset": "Default",
   "shortcuts.resetLabel": "Reset the shortcut of “{command}”",
   "shortcuts.search": "Search",
+  "shortcuts.tabHint": "In text files, the source view and code, Tab indents and Shift+Tab takes it back. Esc and then Tab leaves the text.",
   "shortcuts.taken": "{chord} is already used: {commands}.",
   "sidebar.resize": "Width of the side bar",
   "start.checks.allPassed": "Everything is ready.",

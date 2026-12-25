@@ -12,6 +12,7 @@ import { lazy } from 'react';
 import type { EditorFeature } from '@/modules/editor/features';
 import { markdownFormat, plainTextFormat, pwriteFormat } from '@/modules/editor/formats';
 import { plainExtensions } from '@/modules/editor/plain/schema';
+import { TabKey } from '@/modules/editor/tabKey';
 import {
   coreTextExtensions,
   entityExtensions,
@@ -74,6 +75,13 @@ const EDITOR_FEATURES: readonly EditorFeature[] = [
     schemas: ['markdown', 'plain'],
     editorOnly: true,
     extensions: ({ documentId, source }) => [LanguageCheck.configure({ documentId, enabled: !source })],
+  },
+  {
+    // Tab as text in plain text, the Markdown source and code blocks.
+    id: 'tab-key',
+    schemas: ['markdown', 'plain'],
+    editorOnly: true,
+    extensions: () => [TabKey],
   },
 ];
 

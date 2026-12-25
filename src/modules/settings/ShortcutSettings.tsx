@@ -172,6 +172,8 @@ export function ShortcutSettings({
           }}
         />
       </label>
+      {/* Whoever works with the keyboard must learn the way out (WCAG 2.1.2). */}
+      <p className="text-ui mb-3 text-muted">{t('shortcuts.tabHint')}</p>
       <table className="text-ui w-full border-collapse">
         <thead>
           <tr className="text-left text-muted">

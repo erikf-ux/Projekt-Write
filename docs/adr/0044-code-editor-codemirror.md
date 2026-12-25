@@ -87,7 +87,7 @@ Tiptap kann Code nur als Block ohne Zeilennummern, Faltung, mehrere Cursor und S
     - Rust legt die leere Datei atomar an. Bestätigt der Nutzer im Dialog das Ersetzen einer vorhandenen Datei, wird sie ersetzt.
     - Danach öffnet die Datei wie jede externe Datei.
 11. **Barrierefreiheit.**
-    - `Tab` rückt im Editor ein. `Esc` und danach `Tab` verlässt ihn; so bleibt die Tastatur nicht gefangen.
+    - `Tab` rückt im Editor ein. `Esc` und danach `Tab` verlässt ihn; so bleibt die Tastatur nicht gefangen. In der Schreibfläche gilt dasselbe (ADR 0014, Punkt 10); die Einstellungen nennen es bei den Tastenkürzeln.
     - Der Editor trägt eine Bezeichnung mit dem Dateinamen.
 
 ## Verworfene Alternativen
