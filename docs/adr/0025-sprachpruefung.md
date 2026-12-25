@@ -71,7 +71,7 @@ Die Tipplatenz darf 50 ms (95 %) nicht überschreiten (Abschnitt 4). Prüfwerk u
 - **Wahl je Absatz**, in dieser Reihenfolge:
   1. markierter Abschnitt;
   2. Erkennung;
-  3. die Sprache des vorigen Absatzes, nur bei kurzen Absätzen;
+  3. die Sprache des vorigen Absatzes, nur bei kurzen Absätzen; am Anfang des Dokuments (Titel) die des ersten längeren Absatzes danach (Phase 24);
   4. Sprachprofil des Dokuments;
   5. Standardsprache aus den Einstellungen.
 - **Erkennung:** `whatlang` 0.18.0. Ein Absatz braucht mindestens 40 Buchstaben und eine Sicherheit von mindestens 0,6. `is_reliable` von `whatlang` lehnte zu viele englische Absätze ab. Erkannt wird nur eine Sprache, für die ein Wörterbuch da ist.
