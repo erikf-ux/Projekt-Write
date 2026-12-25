@@ -26,6 +26,7 @@ import { buildEditorMenu, type EditorMenuContext, type MenuCommand } from './edi
 import { linkKind, openLink } from './links';
 import { insertPlainText } from './paste';
 import { removeLink } from './schema/linkEditing';
+import { selectedRanges } from './selection';
 import { getSession, linkAt } from './session';
 import { hasHeaderRow } from './tables';
 
@@ -116,8 +117,7 @@ function copySelection(view: EditorView, cut: boolean): void {
   if (runClipboardCommand(cut ? 'cut' : 'copy')) {
     return;
   }
-  const { from, to } = view.state.selection;
-  const text = view.state.doc.textBetween(from, to, '\n\n', '\n');
+  const { text } = view.serializeForClipboard(view.state.selection.content());
   void writeClipboardText(text).then((written) => {
     if (!written) {
       notice('editor.menu.clipboardBlocked');
@@ -218,7 +218,8 @@ function placeSelection(view: EditorView, x: number, y: number): number | null {
   }
   const { state } = view;
   const { selection } = state;
-  if (!selection.empty && found.pos >= selection.from && found.pos <= selection.to) {
+  const inside = selectedRanges(selection).some(({ from, to }) => found.pos >= from && found.pos <= to);
+  if (!selection.empty && inside) {
     return found.pos;
   }
   const object = found.inside >= 0 ? state.doc.nodeAt(found.inside) : null;

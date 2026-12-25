@@ -18,9 +18,9 @@ const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsL
 const INDENTATION = /^(?:\t| {1,2})/;
 
 /** What Tab writes at the selection, or null where it is not text. */
-function tabText({ selection }: EditorState): string | null {
+function tabText({ schema, selection }: EditorState): string | null {
   const { $from, $to } = selection;
-  if ($from.parent.type.name === 'line' && $to.parent.type.name === 'line') {
+  if (schema.nodes['line']) {
     return '\t';
   }
   return $from.parent.type.spec.code === true && $from.sameParent($to) ? '  ' : null;
@@ -57,7 +57,8 @@ function indent(state: EditorState, tab: string): Transaction {
   if (lines.length < 2) {
     return tr.insertText(tab, selection.from, selection.to);
   }
-  for (const { start } of lines.reverse()) {
+  // An empty line needs no indentation; it would only be space at its end.
+  for (const { start } of lines.filter(({ text }) => text !== '').reverse()) {
     tr.insertText(tab, start);
   }
   return tr;

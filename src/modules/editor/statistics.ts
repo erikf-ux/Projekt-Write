@@ -90,7 +90,7 @@ function add(a: TextStatistics, b: TextStatistics): TextStatistics {
 }
 
 /** Hard breaks are line breaks; images and raw HTML are not text. */
-function leafText(leaf: ProseMirrorNode): string {
+export function leafText(leaf: ProseMirrorNode): string {
   return leaf.type.name === 'hardBreak' ? '\n' : '';
 }
 
@@ -102,6 +102,13 @@ function asParagraph(text: string): TextStatistics {
 /** The text of a footnote definition without its `[^id]:` marker. */
 function footnoteText(raw: string): string {
   return raw.replace(/^\[\^[^\]\s]+\]:/, '');
+}
+
+/** Raw Markdown is no text, except a footnote. */
+function rawStatistics(node: ProseMirrorNode): TextStatistics {
+  return node.attrs['kind'] === 'footnote'
+    ? asParagraph(footnoteText(String(node.attrs['raw'])))
+    : EMPTY_STATISTICS;
 }
 
 /**
@@ -121,8 +128,7 @@ export function richStatistics(
     if (node.isTextblock) {
       result = asParagraph(node.textBetween(0, node.content.size, undefined, leafText));
     } else if (node.type.name === 'rawBlock') {
-      result =
-        node.attrs['kind'] === 'footnote' ? asParagraph(footnoteText(String(node.attrs['raw']))) : result;
+      result = rawStatistics(node);
     } else {
       node.forEach((child) => {
         result = add(result, visit(child));
@@ -155,28 +161,36 @@ export function plainStatistics(
   return result;
 }
 
-/** Statistics of the selected text (`from`–`to` in the document). */
+/**
+ * Statistics of the selected text. It has one range, several table cells
+ * have one each (`selectedRanges`).
+ */
 export function selectionStatistics(
   document: ProseMirrorNode,
-  from: number,
-  to: number,
+  ranges: readonly { from: number; to: number }[],
   plain: boolean,
 ): TextStatistics {
   let result = EMPTY_STATISTICS;
   let previousEmpty = true;
-  document.nodesBetween(from, to, (node, position) => {
-    if (!node.isTextblock) {
-      return true;
-    }
-    const start = Math.max(from, position + 1) - position - 1;
-    const end = Math.min(to, position + 1 + node.content.size) - position - 1;
-    const counts = countText(node.textBetween(start, end, undefined, leafText));
-    const empty = counts.charactersWithoutSpaces === 0;
-    const paragraphs = plain ? (!empty && previousEmpty ? 1 : 0) : empty ? 0 : 1;
-    previousEmpty = empty;
-    result = add(result, { ...counts, paragraphs });
-    return false;
-  });
+  for (const { from, to } of ranges) {
+    document.nodesBetween(from, to, (node, position) => {
+      if (node.type.name === 'rawBlock') {
+        result = add(result, rawStatistics(node));
+        return false;
+      }
+      if (!node.isTextblock) {
+        return true;
+      }
+      const start = Math.max(from, position + 1) - position - 1;
+      const end = Math.min(to, position + 1 + node.content.size) - position - 1;
+      const counts = countText(node.textBetween(start, end, undefined, leafText));
+      const empty = counts.charactersWithoutSpaces === 0;
+      const paragraphs = plain ? (!empty && previousEmpty ? 1 : 0) : empty ? 0 : 1;
+      previousEmpty = empty;
+      result = add(result, { ...counts, paragraphs });
+      return false;
+    });
+  }
   return result;
 }
 

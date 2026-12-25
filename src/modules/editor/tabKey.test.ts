@@ -86,6 +86,16 @@ describe('Tab', () => {
     expect(session.text()).toBe('- eins\n- zwei\n- drei\n');
   });
 
+  it('indents everything selected, but no empty line', () => {
+    const session = open('txt', 'eins\n\nzwei\n');
+    session.editor.commands.selectAll();
+    expect(press(session, 'Tab')).toBe(true);
+    expect(session.text()).toBe('\teins\n\n\tzwei\n');
+    session.editor.commands.selectAll();
+    press(session, 'Tab', true);
+    expect(session.text()).toBe('eins\n\nzwei\n');
+  });
+
   it('takes back an indentation with spaces from anywhere in the line', () => {
     const session = open('txt', 'eins\n    zwei\n');
     session.editor.commands.setTextSelection(before(session, 'wei'));

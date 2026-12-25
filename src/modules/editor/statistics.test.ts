@@ -164,14 +164,16 @@ describe('document statistics', () => {
     // From "Absatz" in the first paragraph to "Zweiter" in the second.
     const from = 1 + 'Erster '.length;
     const to = editor.state.doc.child(0).nodeSize + 1 + 'Zweiter'.length;
-    expect(selectionStatistics(editor.state.doc, from, to, false)).toEqual({
+    expect(selectionStatistics(editor.state.doc, [{ from, to }], false)).toEqual({
       words: 3,
       characters: 19,
       charactersWithoutSpaces: 18,
       paragraphs: 2,
     });
     const plain = plainEditor('a b\n\nc d');
-    expect(selectionStatistics(plain.state.doc, 0, plain.state.doc.content.size, true).paragraphs).toBe(2);
+    expect(
+      selectionStatistics(plain.state.doc, [{ from: 0, to: plain.state.doc.content.size }], true).paragraphs,
+    ).toBe(2);
   });
 });
 

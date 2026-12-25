@@ -11,6 +11,7 @@
  */
 import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeSelection, Plugin, Selection, type EditorState, type Transaction } from '@tiptap/pm/state';
+import { selectedRanges } from '../selection';
 import { isWebAddress, webAddressHref } from './typingRules';
 
 /** The address of what a person writes: `www.…` and e-mail addresses are completed. */
@@ -76,9 +77,11 @@ function linkHere(state: EditorState): FoundLink | null {
 /** The address to show for the selection: the link there or the first one in it, else ''. */
 export function selectedLink(state: EditorState): string {
   let href = linkHere(state)?.href ?? null;
-  state.doc.nodesBetween(state.selection.from, state.selection.to, (node) => {
-    href ??= linkOf(node);
-  });
+  for (const { from, to } of selectedRanges(state.selection)) {
+    state.doc.nodesBetween(from, to, (node) => {
+      href ??= linkOf(node);
+    });
+  }
   return href ?? '';
 }
 
@@ -95,9 +98,10 @@ function pictures(doc: ProseMirrorNode, from: number, to: number): number[] {
 
 /** Selected text is left with the cursor behind it; a selected picture stays selected. */
 function leave(tr: Transaction, { selection }: EditorState): Transaction {
+  const end = selectedRanges(selection).at(-1)?.to ?? selection.to;
   return selection.empty || selection instanceof NodeSelection
     ? tr
-    : tr.setSelection(Selection.near(tr.doc.resolve(selection.to), -1));
+    : tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
 }
 
 /**
@@ -109,19 +113,20 @@ export function setLink(state: EditorState, address: string): Transaction {
   const href = linkAddress(address);
   const link = schema.marks['link'];
   const found = linkHere(state);
-  const { from, to } = found ?? selection;
-  if (from === to) {
+  if (!found && selection.empty) {
     const marks = state.storedMarks ?? selection.$from.marks();
     const allowed = link !== undefined && selection.$from.parent.type.allowsMarkType(link);
     const written = schema.text(address.trim(), allowed ? link.create({ href }).addToSet(marks) : marks);
     return tr.replaceSelectionWith(written, false);
   }
-  for (const position of pictures(state.doc, from, to)) {
-    tr.setNodeAttribute(position, 'href', href);
-  }
-  // Only a picture: its own address says it all.
-  if (link && (found ? found.mark !== null : !isPicture(selection))) {
-    tr.addMark(from, to, link.create({ ...found?.mark?.attrs, href }));
+  for (const { from, to } of found ? [found] : selectedRanges(selection)) {
+    for (const position of pictures(state.doc, from, to)) {
+      tr.setNodeAttribute(position, 'href', href);
+    }
+    // Only a picture: its own address says it all.
+    if (link && (found ? found.mark !== null : !isPicture(selection))) {
+      tr.addMark(from, to, link.create({ ...found?.mark?.attrs, href }));
+    }
   }
   return leave(tr, state);
 }
@@ -133,12 +138,17 @@ function isPicture(selection: Selection): boolean {
 /** Removes the link at the cursor, or every link in the selection. */
 export function removeLink(state: EditorState): Transaction {
   const { tr, selection, schema } = state;
-  const { from, to } = linkHere(state) ?? selection;
-  for (const position of pictures(state.doc, from, to)) {
-    tr.setNodeAttribute(position, 'href', null).setNodeAttribute(position, 'linkTitle', null);
+  const found = linkHere(state);
+  for (const { from, to } of found ? [found] : selectedRanges(selection)) {
+    for (const position of pictures(state.doc, from, to)) {
+      tr.setNodeAttribute(position, 'href', null).setNodeAttribute(position, 'linkTitle', null);
+    }
+    const link = schema.marks['link'];
+    if (link) {
+      tr.removeMark(from, to, link);
+    }
   }
-  const link = schema.marks['link'];
-  return leave(link ? tr.removeMark(from, to, link) : tr, state);
+  return leave(tr, state);
 }
 
 /** An address pasted over selected text (or a picture) becomes its link. */

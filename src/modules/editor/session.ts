@@ -32,6 +32,7 @@ import { linkOf } from './schema/linkEditing';
 import { PDF_REFERENCE } from './schema/pdfReference';
 import { editorExtensions, type EditorSchema } from './features';
 import { formatAdapter, type DocumentFormatAdapter, type OpenedText } from './formats';
+import { selectedRanges, selectedText } from './selection';
 import { plainStatistics, richStatistics, selectionStatistics, type TextStatistics } from './statistics';
 import { useStatistics } from './statisticsStore';
 import { MarkdownTables, noteTableCursor } from './tables';
@@ -221,7 +222,7 @@ export class EditorSession implements TextSession {
     const plain = editor === this.plain;
     const { doc, selection } = editor.state;
     const document = plain ? plainStatistics(doc, this.counted) : richStatistics(doc, this.counted);
-    const selected = selection.empty ? null : selectionStatistics(doc, selection.from, selection.to, plain);
+    const selected = selection.empty ? null : selectionStatistics(doc, selectedRanges(selection), plain);
     useStatistics.getState().set(this.id, { document, selection: selected });
   }
 
@@ -256,8 +257,7 @@ export class EditorSession implements TextSession {
   }
 
   selectedText(): string {
-    const { from, to, empty } = this.editor.state.selection;
-    return empty ? '' : this.editor.state.doc.textBetween(from, to, '\n');
+    return selectedText(this.editor.state);
   }
 
   /** Follows the editor of the current view (the find bar subscribes again after a view switch). */
