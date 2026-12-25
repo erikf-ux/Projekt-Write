@@ -115,6 +115,12 @@ function showError(error: CommandError) {
 /** Document lists and the trash reload when a step changed them. */
 let reloadDocuments: () => Promise<void> = () => Promise.resolve();
 
+/**
+ * Saves the open documents before a step that can put one of them into the
+ * trash, where nothing is saved any more. False: one cannot be saved.
+ */
+let saveDocuments: () => Promise<boolean> = () => Promise.resolve(true);
+
 /** Media lists reload after undoing a trash or archive step of a medium. */
 let reloadMedia: () => Promise<void> = () => Promise.resolve();
 
@@ -146,6 +152,11 @@ export function setDocumentReloader(reload: () => Promise<void>): void {
   reloadDocuments = reload;
 }
 
+/** Set by the workspace (it owns the tabs). */
+export function setDocumentSaver(save: () => Promise<boolean>): void {
+  saveDocuments = save;
+}
+
 export const useStructure = create<StructureStore>((set, get) => {
   /** Runs a changing command and takes over its answer. */
   const step = async (result: Promise<CommandResult<StructureUpdate>>, notify = true) => {
@@ -161,6 +172,10 @@ export const useStructure = create<StructureStore>((set, get) => {
   };
 
   const replay = async (undo: boolean): Promise<CommandError | null> => {
+    const next = undo ? get().history.undo : get().history.redo;
+    if (next && DOCUMENT_STATE_ACTIONS.includes(next.action) && !(await saveDocuments())) {
+      return null;
+    }
     const result = await call(undo ? 'structure_undo' : 'structure_redo', {});
     if (!result.ok) {
       showError(result.error);

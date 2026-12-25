@@ -45,7 +45,7 @@ import {
 import { useHistory } from '@/modules/history/historyStore';
 import { useMedia } from '@/modules/media/mediaStore';
 import { useUi } from '@/modules/settings/uiStore';
-import { setDocumentReloader, useStructure } from '@/modules/structure/structureStore';
+import { setDocumentReloader, setDocumentSaver, useStructure } from '@/modules/structure/structureStore';
 import { documentsFromColumns } from './documentColumns';
 import { call, type CommandResult } from '@/services/ipc';
 import type { CodeLanguage } from '@/types/generated/CodeLanguage';
@@ -266,6 +266,10 @@ interface WorkspaceStore {
   /** Documents in the trash (stage 3), most recently deleted first. */
   trash: DocumentSummary[];
   refreshTrash: () => Promise<void>;
+  /** Saves the open documents of the library; the first that fails says why. */
+  saveLibraryTabs: () => Promise<boolean>;
+  /** Closes the tabs of documents that a structural step put into the trash. */
+  closeTrashedTabs: () => Promise<void>;
   /** Moves a document to the trash; its tab closes after saving. */
   deleteDocument: (id: string) => Promise<boolean>;
   /** Takes a document out of the trash (stage 3). */
@@ -1738,6 +1742,30 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
     },
 
+    saveLibraryTabs: async () => {
+      for (const id of get().tabs) {
+        const document = get().open[id];
+        if (document && !document.external && !(await flushOrTell(id))) {
+          return false;
+        }
+      }
+      return true;
+    },
+
+    closeTrashedTabs: async () => {
+      const trashed = new Set(get().trash.map(({ id }) => id));
+      for (const id of get().tabs.filter((tab) => trashed.has(tab))) {
+        const document = get().open[id];
+        if (document && hasUnsavedChanges(document)) {
+          // Typed after the tab was saved: in the trash only a draft can keep
+          // it. The next start offers it, so it is not discarded here.
+          await writeDraft(id);
+          drafted.delete(id);
+        }
+        void removeTab(id);
+      }
+    },
+
     deleteDocument: async (id) => {
       const document = get().open[id];
       if (document) {
@@ -1976,4 +2004,6 @@ export function freeTitle(base: string, documents: readonly DocumentSummary[]): 
 setDocumentReloader(async () => {
   await useWorkspace.getState().refresh();
   await useWorkspace.getState().refreshTrash();
+  await useWorkspace.getState().closeTrashedTabs();
 });
+setDocumentSaver(() => useWorkspace.getState().saveLibraryTabs());
