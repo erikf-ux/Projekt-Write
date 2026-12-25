@@ -432,6 +432,35 @@ describe('the library menu of the native menu bar (Phase 17)', () => {
     stop();
   });
 
+  it('enables formatting once the writing surface of the tab is there', async () => {
+    const sent: Record<string, { enabled: boolean }>[] = [];
+    mockIPC((command, payload) => {
+      if (command === 'ui_menu_state') {
+        sent.push((payload as { request: { items: Record<string, { enabled: boolean }> } }).request.items);
+      }
+      return null;
+    });
+    openDocument('a');
+    const stop = syncNativeMenu();
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['format.bold']?.enabled).toBe(false);
+    });
+    openSession({
+      id: 'a',
+      format: 'md',
+      text: 'Text',
+      label: 'a',
+      editable: true,
+      onChange: () => undefined,
+      onBlur: () => undefined,
+    });
+    await vi.waitFor(() => {
+      expect(sent.at(-1)?.['format.bold']?.enabled).toBe(true);
+    });
+    stop();
+    closeSession('a');
+  });
+
   it('opens the menu "Tabelle" while the cursor is in a table', async () => {
     const sent: Record<string, { enabled: boolean }>[] = [];
     mockIPC((command, payload) => {
