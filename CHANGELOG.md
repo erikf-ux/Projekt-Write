@@ -105,7 +105,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Beschriftungen im Mesh haben einen Rand in der Farbe der Fläche und bleiben vor Linien lesbar.
 - Im Versionsvergleich laufen lange Zeilen unter ihrem Text weiter, nicht unter der Zeilennummer.
 
-**Medien und Mesh**
+#### Medien und Mesh
 
 - Titel und Beschreibung eines Mediums werden auch beim Schließen des Tabs gespeichert.
 - Ein Verweis auf eine PDF-Seite springt jedes Mal dorthin; ein PDF behält beim Tabwechsel seine Stelle; sehr große Seiten bleiben nicht mehr leer; Bild auf/ab blättert erst am Seitenende.
