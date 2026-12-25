@@ -487,6 +487,67 @@ async fn every_step_is_undone_and_redone_in_order() {
     f.library.close().await;
 }
 
+/// A copy takes over subnets and tags without a step of its own.
+#[tokio::test]
+async fn undo_and_redo_leave_a_copy_its_subnets_and_tags() {
+    let f = fixture().await;
+    let structure = f.library.structure();
+    let documents = f.library.documents();
+    let doc = documents
+        .create("Original", DocumentFormat::Md, b"x\n")
+        .await
+        .unwrap();
+    let copy = async |title: &str| {
+        let copy = documents.copy(doc.id, title).await.unwrap();
+        structure.copy_to(doc.id, copy.id).await.unwrap();
+        copy.id.to_string()
+    };
+
+    // Taking the tag back from the original is no reason for the copy to
+    // lose it.
+    structure.tag_document(doc.id, "Entwurf").await.unwrap();
+    let tagged = copy("Kopie 1").await;
+    let with_tag = structure.document(&tagged).await.unwrap();
+    assert_eq!(with_tag.tag_ids.len(), 1);
+    structure.undo().await.unwrap();
+    assert!(
+        structure
+            .document(&doc.id.to_string())
+            .await
+            .unwrap()
+            .tag_ids
+            .is_empty()
+    );
+    assert_eq!(structure.document(&tagged).await.unwrap(), with_tag);
+    structure.redo().await.unwrap();
+    assert_eq!(structure.document(&tagged).await.unwrap(), with_tag);
+
+    // Without its subnet the copy cannot be in it, but redo brings it back.
+    let a = subnet(&structure, "A", None).await;
+    structure.assign(doc.id, a).await.unwrap();
+    let placed = copy("Kopie 2").await;
+    let in_subnet = structure.document(&placed).await.unwrap();
+    assert_eq!(in_subnet.subnet_ids, [a.to_string()]);
+    let undone = [
+        structure.undo().await.unwrap().unwrap(),
+        structure.undo().await.unwrap().unwrap(),
+    ];
+    // The interface learns about the copy as well.
+    assert!(undone[1].elements.iter().any(|e| e.id == placed));
+    assert!(
+        structure
+            .document(&placed)
+            .await
+            .unwrap()
+            .subnet_ids
+            .is_empty()
+    );
+    structure.redo().await.unwrap();
+    structure.redo().await.unwrap();
+    assert_eq!(structure.document(&placed).await.unwrap(), in_subnet);
+    f.library.close().await;
+}
+
 #[tokio::test]
 async fn a_step_that_no_longer_fits_is_refused() {
     let f = fixture().await;
