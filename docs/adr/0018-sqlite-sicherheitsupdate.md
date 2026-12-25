@@ -46,4 +46,4 @@ SQLx 0.9.1 lässt `libsqlite3-sys` ab 0.30.1 bis unter 0.41 zu. Die App nutzt je
 
 Dringend wurde der Wechsel durch einen Fehler in 0.9.0 (LIE-1): Nimmt SQLite eine Transaktion selbst zurück, etwa bei vollem Datenträger, zählt SQLx 0.9.0 sie weiter als offen. Jede folgende Transaktion ist dann nur ein Sicherungspunkt und wird nie abgeschlossen. `src-tauri/tests/auto_rollback.rs` prüft das.
 
-Der Ordner `src-tauri/vendor/sqlx-sqlite/` wird nicht mehr gebraucht. Ihn zu löschen ist noch offen (`docs/status.md`).
+Der Ordner `src-tauri/vendor/sqlx-sqlite/` ist mit Zustimmung des Auftraggebers gelöscht.

@@ -5,7 +5,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 - **Anlass:** Freigabe des Auftraggebers vom 24. Dezember 2026: „Setze fort, Verbrenne meine tokens verwende mehrere agenten ua mache es perfekt“.
 - **Plan:** `docs/plan-phase-24.md`.
 - **Arbeitsweise:** mehrere Prüfer nebeneinander, jeder mit eigener Arbeitskopie. Jeder Befund brauchte einen Beleg, bevor er zählte. Andere Prüfer haben die Änderungen danach unabhängig gegengelesen.
-- **Neue Abhängigkeiten:** keine. SQLx steigt von 0.9.0 auf 0.9.1, die gepatchte Kopie von `sqlx-sqlite` wird nicht mehr benutzt (ADR 0018); SQLite bleibt bei 3.54.1. `windows-sys` nutzt drei weitere Teile derselben Fassung.
+- **Neue Abhängigkeiten:** keine. SQLx steigt von 0.9.0 auf 0.9.1, die gepatchte Kopie von `sqlx-sqlite` ist gelöscht (ADR 0018); SQLite bleibt bei 3.54.1. `windows-sys` nutzt drei weitere Teile derselben Fassung.
 - **Migration der Bibliothek:** keine. PDF- und Office-Dateien liest die App nach dem Update einmal neu für die Suche.
 
 ## Ergebnis in Kürze

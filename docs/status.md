@@ -298,7 +298,6 @@ CI: Lauf 112 grün (Abschluss Phase 10). Phase 11: Lauf 113 rot (F-54), 114 rot 
 - Native Menüklicks sind in CI nicht bedienbar; der Weg Menü → Kanal → Befehl ist in Rust und TypeScript getestet, der Klick selbst nicht.
 - Mesh-Lasttest (ADR 0022) auf dem Referenzgerät mit GPU wiederholen. Verfehlt das Mesh dort 30 Bilder pro Sekunde, kommt ein Canvas- oder WebGL-Renderer hinter `modules/mesh/renderer.ts`, mit neuer ADR.
 - Explorer-Messung (F-28) auf dem Referenzgerät wiederholen (Release-Build, Hardware-Rendering); danach die Regressionsgrenzen im E2E-Test durch die Zielwerte ersetzen.
-- Ordner `src-tauri/vendor/sqlx-sqlite/` löschen: Seit SQLx 0.9.1 (Phase 24, LIE-1) bindet ihn nichts mehr ein (ADR 0018, F-32).
 - Harter Abbruch durch Stromausfall oder Systemabsturz: geprüft ist der Prozessabbruch (`SIGKILL`, `taskkill /F`); ob das Betriebssystem den Entwurf vor einem Stromausfall auf die Platte schreibt, hängt am Dateisystem (atomares Schreiben mit `fsync`, Abschnitt 6).
 - LanguageTool mit einer echten Installation (Java 17, LanguageTool 6.x) unter Windows und Linux von Hand prüfen; in CI ist es nicht installiert (ADR 0026). Variante 1 (Herunterladen nach Bestätigung, mit fester Prüfsumme) bei Bedarf nachrüsten.
 - Lizenz des Wörterbuchs en-GB (SCOWL oder LGPL) und die Weitergabe der GPL-Wörterbücher mit D4 klären (ADR 0024).
