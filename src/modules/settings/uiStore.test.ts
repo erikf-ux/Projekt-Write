@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UiState } from '@/types/generated/UiState';
 import { applyThemeSetting, nextZoom, useUi } from './uiStore';
 import { DEFAULT_PRINT_SETTINGS } from '@/modules/export/printTemplate';
@@ -95,5 +95,54 @@ describe('update', () => {
     useUi.setState({ state });
     expect(await useUi.getState().update({ language: 'en' })).toBe(true);
     expect(useUi.getState().state?.locale).toBe('en');
+  });
+
+  it('keeps every one of several quick changes', async () => {
+    const sent: UiState['settings'][] = [];
+    const answers: (() => void)[] = [];
+    mockIPC((_command, args) => {
+      const { settings } = (args as { request: { settings: UiState['settings'] } }).request;
+      sent.push(settings);
+      return new Promise((resolve) => {
+        answers.push(() => {
+          resolve({ ...state, settings });
+        });
+      });
+    });
+    const answer = async (index: number) => {
+      await vi.waitFor(() => {
+        expect(answers.length).toBeGreaterThan(index);
+      });
+      answers[index]?.();
+    };
+    useUi.setState({ state });
+    const first = useUi.getState().update({ zoom: 1.1 });
+    const second = useUi.getState().update({ lineWidth: 120 });
+    const third = useUi.getState().update({ zoom: 1.25 });
+    await answer(0);
+    await first;
+    // The first answer knows nothing of what came after it.
+    expect(useUi.getState().state?.settings).toMatchObject({ zoom: 1.25, lineWidth: 120 });
+    await answer(1);
+    await answer(2);
+    await Promise.all([second, third]);
+    expect(sent.at(-1)).toMatchObject({ zoom: 1.25, lineWidth: 120 });
+    expect(useUi.getState().state?.settings).toMatchObject({ zoom: 1.25, lineWidth: 120 });
+  });
+
+  it('takes back only the change Rust refused', async () => {
+    mockIPC((_command, args) => {
+      const { settings } = (args as { request: { settings: UiState['settings'] } }).request;
+      if (settings.zoom === 9) {
+        throw { code: 'INVALID_INPUT', messageKey: 'error.invalidInput' };
+      }
+      return { ...state, settings };
+    });
+    useUi.setState({ state });
+    const refused = useUi.getState().update({ zoom: 9 });
+    const accepted = useUi.getState().update({ lineWidth: 120 });
+    expect(await refused).toBe(false);
+    expect(await accepted).toBe(true);
+    expect(useUi.getState().state?.settings).toMatchObject({ zoom: state.settings.zoom, lineWidth: 120 });
   });
 });

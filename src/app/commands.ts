@@ -409,13 +409,10 @@ export function createAppCommands(): CommandDefinition[] {
       id: 'explorer.filter',
       category: 'view',
       titleKey: 'command.explorer.filter',
-      isAvailable: libraryOpen,
-      run: () => {
+      isAvailable: () => libraryOpen() && !ui().focusMode,
+      run: async () => {
         useExplorer.getState().showFilter(true);
-        const sidebar = settings()?.sidebar;
-        if (sidebar && !sidebar.visible) {
-          void ui().update({ sidebar: { ...sidebar, visible: true } });
-        }
+        await ui().showSideView('explorer');
         // The field exists once the Explorer has drawn the filter.
         requestAnimationFrame(() => {
           document.querySelector<HTMLInputElement>('[data-testid="explorer-filter-text"]')?.focus();
@@ -465,6 +462,7 @@ export function createAppCommands(): CommandDefinition[] {
       isAvailable: libraryOpen,
       run: () => {
         workspace().openGallery();
+        focusEditor();
       },
     },
     {
@@ -492,6 +490,7 @@ export function createAppCommands(): CommandDefinition[] {
       isAvailable: libraryOpen,
       run: () => {
         workspace().openMesh();
+        focusEditor();
       },
     },
     {
@@ -536,10 +535,8 @@ export function createAppCommands(): CommandDefinition[] {
       titleKey: 'command.document.rename',
       isAvailable: () => activeLibraryDocument() !== null && !ui().focusMode,
       run: async () => {
-        const current = settings();
-        if (current && !current.sidebar.visible) {
-          await ui().update({ sidebar: { ...current.sidebar, visible: true } });
-        }
+        // The field to rename in is a row of the Explorer.
+        await ui().showSideView('explorer');
         workspace().setRenaming(workspace().active);
       },
     },
@@ -591,6 +588,7 @@ export function createAppCommands(): CommandDefinition[] {
         const { active } = workspace();
         if (active) {
           await workspace().closeOthers(active);
+          focusEditor();
         }
       },
     },
@@ -599,7 +597,10 @@ export function createAppCommands(): CommandDefinition[] {
       category: 'tab',
       titleKey: 'command.tab.closeAll',
       isAvailable: () => workspace().tabs.length > 0,
-      run: () => workspace().closeAll(),
+      run: async () => {
+        await workspace().closeAll();
+        focusEditor();
+      },
     },
     {
       id: 'tab.next',
@@ -695,11 +696,7 @@ export function createAppCommands(): CommandDefinition[] {
       titleKey: 'command.explorer.focus',
       isAvailable: () => libraryOpen() && settings() !== null && !ui().focusMode,
       run: async () => {
-        const current = settings();
-        if (current && !current.sidebar.visible) {
-          await ui().update({ sidebar: { ...current.sidebar, visible: true } });
-        }
-        ui().setSideView('explorer');
+        await ui().showSideView('explorer');
         focusExplorer();
       },
     },
@@ -709,11 +706,7 @@ export function createAppCommands(): CommandDefinition[] {
       titleKey: 'command.search.focus',
       isAvailable: () => libraryOpen() && settings() !== null && !ui().focusMode,
       run: async () => {
-        const current = settings();
-        if (current && !current.sidebar.visible) {
-          await ui().update({ sidebar: { ...current.sidebar, visible: true } });
-        }
-        ui().setSideView('search');
+        await ui().showSideView('search');
         useSearch.getState().requestFocus();
       },
     },
@@ -724,11 +717,7 @@ export function createAppCommands(): CommandDefinition[] {
       // Only while the cloud AI is allowed (ADR 0045, decision 1).
       isAvailable: () => libraryOpen() && aiEnabled() && settings() !== null && !ui().focusMode,
       run: async () => {
-        const current = settings();
-        if (current && !current.sidebar.visible) {
-          await ui().update({ sidebar: { ...current.sidebar, visible: true } });
-        }
-        ui().setSideView('ai');
+        await ui().showSideView('ai');
         useAi.getState().requestFocus();
       },
     },

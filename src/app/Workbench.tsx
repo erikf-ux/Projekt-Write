@@ -80,6 +80,7 @@ import { TagManager } from '@/modules/structure/TagManager';
 import { TagsDialog } from '@/modules/structure/TagsDialog';
 import { useExplorer } from '@/modules/documents/explorerStore';
 import { useBindings, useShortcutLabel } from './bindings';
+import { focusAfterClose } from './focus';
 import { markReadyForInput, SESSION_RESTORED_MARK, TREE_LOADED_MARK } from './readyMark';
 import { startPdfTexts, stopPdfTexts } from '@/modules/media/pdfText';
 import { stopWatchingDatabaseCheck, watchDatabaseCheck } from '@/modules/library/databaseCheck';
@@ -370,9 +371,21 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
               onActivate={(id) => {
                 workspace.activate(id);
               }}
-              onClose={(id) => void workspace.closeTab(id)}
-              onCloseOthers={(id) => void workspace.closeOthers(id)}
-              onCloseAll={() => void workspace.closeAll()}
+              onClose={(id, fromKeyboard) => {
+                void workspace.closeTab(id).then(() => {
+                  focusAfterClose(fromKeyboard === true);
+                });
+              }}
+              onCloseOthers={(id) => {
+                void workspace.closeOthers(id).then(() => {
+                  focusAfterClose(false);
+                });
+              }}
+              onCloseAll={() => {
+                void workspace.closeAll().then(() => {
+                  focusAfterClose(false);
+                });
+              }}
               onMove={(id, index) => {
                 workspace.moveTab(id, index);
               }}

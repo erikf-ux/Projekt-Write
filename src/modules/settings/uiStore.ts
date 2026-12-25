@@ -39,6 +39,8 @@ interface UiStore {
   focusMode: boolean;
   sideView: SideView;
   setSideView: (view: SideView) => void;
+  /** Shows one of the views, and the side bar if it is hidden. */
+  showSideView: (view: SideView) => Promise<void>;
   paletteOpen: boolean;
   settingsSection: SettingsSection | null;
   /** The shortcut recorder has the keyboard. */
@@ -85,6 +87,15 @@ export function nextZoom(current: number, direction: 1 | -1): number {
   return [...ZOOM_STEPS].reverse().find((step) => step < current - 1e-9) ?? MIN_ZOOM;
 }
 
+/**
+ * Changes of settings go to Rust one after the other, each on top of what
+ * Rust answered last: two quick steps (Ctrl++ twice, a slider and a
+ * checkbox) would otherwise overwrite each other, on screen or in the file.
+ */
+let saving: Promise<unknown> = Promise.resolve();
+let saved: UiState;
+const waiting: Partial<UiSettings>[] = [];
+
 export const useUi = create<UiStore>((set, get) => ({
   state: null,
   loadError: null,
@@ -92,6 +103,13 @@ export const useUi = create<UiStore>((set, get) => ({
   sideView: 'explorer',
   setSideView: (sideView) => {
     set({ sideView });
+  },
+  showSideView: async (sideView) => {
+    set({ sideView });
+    const sidebar = get().state?.settings.sidebar;
+    if (sidebar && !sidebar.visible) {
+      await get().update({ sidebar: { ...sidebar, visible: true } });
+    }
   },
   paletteOpen: false,
   settingsSection: null,
@@ -119,17 +137,29 @@ export const useUi = create<UiStore>((set, get) => ({
     if (!current) {
       return false;
     }
-    const settings: UiSettings = { ...current.settings, ...change };
-    // Apply at once; revert if Rust refuses.
-    get().applyState({ ...current, settings });
-    const result = await call('ui_update_settings', { settings });
-    if (result.ok) {
-      get().applyState(result.value);
-      return true;
+    if (waiting.length === 0) {
+      saved = current;
     }
-    get().applyState(current);
-    set({ notice: { tone: 'error', key: 'notice.settingsNotSaved', error: result.error } });
-    return false;
+    waiting.push(change);
+    // Apply at once; revert if Rust refuses.
+    get().applyState({ ...current, settings: { ...current.settings, ...change } });
+    const turn = saving.then(async () => {
+      const result = await call('ui_update_settings', { settings: { ...saved.settings, ...change } });
+      waiting.shift();
+      saved = result.ok ? result.value : saved;
+      // What changed meanwhile and waits for its own turn stays.
+      get().applyState({
+        ...saved,
+        settings: waiting.reduce<UiSettings>((all, next) => ({ ...all, ...next }), saved.settings),
+      });
+      return result;
+    });
+    saving = turn.catch(() => undefined);
+    const result = await turn;
+    if (!result.ok) {
+      set({ notice: { tone: 'error', key: 'notice.settingsNotSaved', error: result.error } });
+    }
+    return result.ok;
   },
 
   setFocusMode: async (enabled) => {
