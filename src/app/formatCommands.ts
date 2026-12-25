@@ -18,15 +18,18 @@ import { useLibrary } from '@/modules/library/libraryStore';
 
 const libraryOpen = () => useLibrary.getState().status?.state === 'open';
 
+/** The editor of the active tab, if its text can be changed. */
 function activeEditor(): Editor | null {
   const id = useWorkspace.getState().active;
-  return id ? (getSession(id)?.editor ?? null) : null;
+  const editor = id ? getSession(id)?.editor : null;
+  // A document of a newer version of the app is read-only, for commands too.
+  return editor?.isEditable === true && libraryOpen() ? editor : null;
 }
 
 /** The rich editor of the active tab, if it can be edited. */
 function richEditor(): Editor | null {
   const document = activeDocument(useWorkspace.getState());
-  if (document?.loaded !== true || document.view !== 'rich' || !libraryOpen()) {
+  if (document?.loaded !== true || document.view !== 'rich') {
     return null;
   }
   return activeEditor();
@@ -121,7 +124,7 @@ export function createFormatCommands(): CommandDefinition[] {
       id: 'edit.undo',
       category: 'edit',
       titleKey: 'command.edit.undo',
-      isAvailable: () => activeEditor() !== null && libraryOpen(),
+      isAvailable: () => activeEditor() !== null,
       run: () => {
         activeEditor()?.chain().focus().undo().run();
       },
@@ -130,7 +133,7 @@ export function createFormatCommands(): CommandDefinition[] {
       id: 'edit.redo',
       category: 'edit',
       titleKey: 'command.edit.redo',
-      isAvailable: () => activeEditor() !== null && libraryOpen(),
+      isAvailable: () => activeEditor() !== null,
       run: () => {
         activeEditor()?.chain().focus().redo().run();
       },
