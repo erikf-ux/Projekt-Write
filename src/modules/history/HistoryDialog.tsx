@@ -145,12 +145,12 @@ function History({ documentId }: { documentId: string }) {
     if (!leftVersion) {
       return;
     }
-    if (await useWorkspace.getState().restoreVersion(documentId, leftVersion.id)) {
-      close();
-      if (!document) {
-        // Its file could not be opened before.
-        await useWorkspace.getState().openDocument(documentId);
-      }
+    const restored = await useWorkspace.getState().restoreVersion(documentId, leftVersion.id);
+    // When it did not work a notice says why; it would lie behind the dialog.
+    close();
+    if (restored && !document) {
+      // Its file could not be opened before.
+      await useWorkspace.getState().openDocument(documentId);
     }
   };
 
@@ -320,7 +320,7 @@ function NameForm({ documentId }: { documentId: string }) {
   };
   const save = async () => {
     const result = await useWorkspace.getState().saveVersion(documentId, name);
-    if (result === null) {
+    if (typeof result === 'boolean') {
       close();
     } else {
       setError(result);

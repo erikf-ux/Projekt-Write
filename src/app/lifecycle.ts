@@ -1,9 +1,10 @@
 /**
  * Quitting: everything pending is saved first (section 9: autosave "beim
- * Schließen"). If a save fails, the user decides (the change would be
- * lost otherwise). External files with changes ask "Speichern, Verwerfen,
- * Abbrechen" one by one (ADR 0015).
+ * Schließen"). External files with changes ask "Speichern, Verwerfen,
+ * Abbrechen" one by one (ADR 0015). If a document cannot be saved, the user
+ * decides; its text stays as a draft for the next start.
  */
+import { create } from 'zustand';
 import { saveSessionNow } from '@/modules/documents/sessionTabs';
 import { holdInput, useWorkspace } from '@/modules/documents/workspaceStore';
 import { useUi } from '@/modules/settings/uiStore';
@@ -17,14 +18,34 @@ function inputs(): number {
 /** What the user answered with "Verwerfen" at the last request to quit. */
 let discarded = new Map<string, number>();
 
+interface Unsaved {
+  documents: { id: string; title: string }[];
+  /** Their text lies in drafts, which the next start offers. */
+  drafted: boolean;
+}
+
+/** What `ClosePrompt` names: the documents that could not be saved. */
+export const useUnsaved = create<Unsaved>(() => ({ documents: [], drafted: true }));
+
+/** After the questions only documents of the library can be left. */
+function unsavedDocuments(): Unsaved['documents'] {
+  const { tabs, open } = useWorkspace.getState();
+  return tabs.flatMap((id) => {
+    const document = open[id];
+    return document && !document.external && document.state !== 'saved'
+      ? [{ id, title: document.title }]
+      : [];
+  });
+}
+
 export async function requestQuit(): Promise<void> {
   discarded = new Map();
-  let saved: boolean;
+  let drafted: boolean;
   let before: number;
   // Until the window closes the user may go on typing: what came in during
   // the last steps is saved, or asked about, in another round.
   do {
-    saved = await useWorkspace.getState().flushAll();
+    await useWorkspace.getState().flushAll();
     if (!(await useWorkspace.getState().confirmUnsaved(discarded))) {
       await call('ui_close_response', { close: false });
       return;
@@ -34,12 +55,12 @@ export async function requestQuit(): Promise<void> {
     await saveSessionNow();
     // Closing the app closes its tabs: versions "beim Schließen" (stage 4).
     await useWorkspace.getState().recordCloseVersions();
-    if (saved) {
-      // A draft that stays would be offered as crashed work.
-      await useWorkspace.getState().settleDrafts(discarded);
-    }
+    // A draft of saved or discarded text would be offered as crashed work,
+    // that of a text that could not be saved is needed.
+    drafted = await useWorkspace.getState().settleDrafts(discarded);
   } while (inputs() !== before);
-  if (saved) {
+  const documents = unsavedDocuments();
+  if (documents.length === 0) {
     // Nothing is saved from here on, so nothing is taken either.
     const release = holdInput(useWorkspace.getState().tabs);
     const answered = await call('ui_close_response', { close: true });
@@ -48,6 +69,7 @@ export async function requestQuit(): Promise<void> {
     }
     return;
   }
+  useUnsaved.setState({ documents, drafted });
   useUi.setState({ closePrompt: true });
 }
 

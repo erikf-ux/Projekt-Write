@@ -28,6 +28,7 @@
  * them.
  */
 import { create } from 'zustand';
+import { errorText } from '@/components/errorText';
 import { ask } from '@/components/prompt/promptStore';
 import { translate, useLocale, type MessageKey } from '@/i18n';
 import { convertContent, needsConfirmation, type Conversion } from '@/modules/editor/convert';
@@ -278,9 +279,10 @@ interface WorkspaceStore {
   saveDraft: (id: string) => Promise<boolean>;
   /**
    * Before quitting: only what is neither saved nor in `discarded` (see
-   * `confirmUnsaved`) keeps a draft, with the text it has now.
+   * `confirmUnsaved`) keeps a draft, with the text it has now. False: such a
+   * draft could not be written.
    */
-  settleDrafts: (discarded: ReadonlyMap<string, number>) => Promise<void>;
+  settleDrafts: (discarded: ReadonlyMap<string, number>) => Promise<boolean>;
   /**
    * Runs `change`, which gives a library document another text in Rust. What
    * its tab holds is saved first; then the tab shows the new text.
@@ -290,8 +292,11 @@ interface WorkspaceStore {
   restoreVersion: (id: string, versionId: string) => Promise<boolean>;
   /** Reads a library document again and starts its editor anew. */
   reloadLibraryDocument: (id: string) => Promise<boolean>;
-  /** "Version speichern" (saved first); the error, or null. */
-  saveVersion: (id: string, name: string) => Promise<CommandError | null>;
+  /**
+   * "Version speichern" (saved first). An error is for the dialog; `false`:
+   * the document cannot be saved, its tab says why.
+   */
+  saveVersion: (id: string, name: string) => Promise<CommandError | boolean>;
   /** Versions "beim Schließen" of every open library tab (before quitting). */
   recordCloseVersions: () => Promise<void>;
 }
@@ -382,11 +387,22 @@ export function hasUnsavedChanges(document: OpenDocument): boolean {
   return request.kind === 'blocked' || request.text !== document.savedText;
 }
 
+/** Why the text of a tab is not in its file; `null`: nobody has tried. */
+function unsavedReason({ external, error }: OpenDocument): string | null {
+  const t = (key: MessageKey, params?: Record<string, string | number>) =>
+    translate(useLocale.getState().locale, key, params);
+  if (external?.outside) {
+    return t(external.outside === 'changed' ? 'error.fileChanged' : 'error.fileMissing');
+  }
+  return error ? errorText(t, error) : null;
+}
+
 function askUnsaved(document: OpenDocument): Promise<'save' | 'discard' | 'cancel'> {
+  const reason = unsavedReason(document);
   return ask({
     titleKey: 'external.unsaved.title',
-    textKey: 'external.unsaved.text',
-    params: { name: document.title },
+    textKey: reason === null ? 'external.unsaved.text' : 'external.unsaved.failed',
+    params: { name: document.title, ...(reason === null ? {} : { reason }) },
     choices: [
       { id: 'save', labelKey: 'external.unsaved.save', tone: 'primary' },
       { id: 'discard', labelKey: 'external.unsaved.discard', tone: 'danger' },
@@ -689,6 +705,56 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
     }
     return true;
+  };
+
+  /**
+   * As `flush`, for what cannot go on without it: when a tab cannot be
+   * saved, it comes to the front and the user learns why nothing happened.
+   */
+  const flushOrTell = async (id: string): Promise<boolean> => {
+    if (await get().flush(id)) {
+      return true;
+    }
+    const document = get().open[id];
+    if (document) {
+      get().activate(id);
+      if (document.state === 'blocked') {
+        useUi.getState().showNotice({
+          tone: 'error',
+          key: 'document.answerWarning',
+          params: { title: document.title },
+        });
+      }
+      // An error shows itself (`lastError`).
+    }
+    return false;
+  };
+
+  /**
+   * Asks what happens to the changes of a tab. When saving them fails the
+   * question comes back with the reason, so that every tab can be closed;
+   * only a question of its own in the tab goes first. `kept`: the tab stays.
+   */
+  const askAboutChanges = async (id: string): Promise<'saved' | 'discarded' | 'kept'> => {
+    for (let document = get().open[id]; document; document = get().open[id]) {
+      get().activate(id);
+      const answer = await askUnsaved(document);
+      if (answer !== 'save') {
+        return answer === 'discard' ? 'discarded' : 'kept';
+      }
+      if (await settle(id, true)) {
+        return 'saved';
+      }
+      const now = get().open[id];
+      if (now?.external?.outside) {
+        get().deferOutside(id, false);
+        return 'kept';
+      }
+      if (now?.state === 'blocked') {
+        return 'kept';
+      }
+    }
+    return 'saved';
   };
 
   /**
@@ -1071,28 +1137,26 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       closing.add(id);
       const saved = await get().flush(id);
-      if (!closing.delete(id)) {
-        // Closed by another call, or opened again meanwhile.
-        return !get().open[id];
-      }
-      if (!saved) {
-        return false;
-      }
       const document = get().open[id];
-      if (document?.external) {
-        if (hasUnsavedChanges(document)) {
-          get().activate(id);
-          const answer = await askUnsaved(document);
-          if (answer === 'cancel' || (answer === 'save' && !(await settle(id, true)))) {
-            return false;
-          }
+      if (!closing.delete(id) || !document) {
+        // Closed by another call, or opened again meanwhile.
+        return !document;
+      }
+      if (!saved && !document.external && document.state === 'blocked') {
+        return flushOrTell(id);
+      }
+      if (document.external ? hasUnsavedChanges(document) : !saved) {
+        if ((await askAboutChanges(id)) === 'kept') {
+          return false;
         }
+      }
+      if (document.external) {
         await removeExternalTab(id, document.external.fileId);
         return true;
       }
       void removeTab(id);
       // Stage 4: a version "beim Schließen" (Rust skips unchanged content).
-      if (document?.loaded && !document.readOnly) {
+      if (document.loaded && !document.readOnly) {
         void call('document_version_close', { id });
       }
       return true;
@@ -1100,13 +1164,17 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
     closeOthers: async (id) => {
       for (const tab of get().tabs.filter((other) => other !== id)) {
-        await get().closeTab(tab);
+        if (!(await get().closeTab(tab))) {
+          return;
+        }
       }
     },
 
     closeAll: async () => {
       for (const tab of [...get().tabs]) {
-        await get().closeTab(tab);
+        if (!(await get().closeTab(tab))) {
+          return;
+        }
       }
     },
 
@@ -1139,7 +1207,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
     copyDocument: async (id, title) => {
       // The copy takes what is on disk: unsaved text is saved first.
-      if (get().open[id] && !(await get().flush(id))) {
+      if (!(await flushOrTell(id))) {
         return null;
       }
       const result = await call('document_copy', { id, title });
@@ -1233,11 +1301,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           return true;
         }
         // The draft replaces what the tab shows; the file stays as it is.
-        if (hasUnsavedChanges(existing)) {
-          const answer = await askUnsaved(existing);
-          if (answer === 'cancel' || (answer === 'save' && !(await settle(tab, true)))) {
-            return false;
-          }
+        if (hasUnsavedChanges(existing) && (await askAboutChanges(tab)) === 'kept') {
+          return false;
         }
         const now = get().open[tab];
         if (!now?.loaded || now.readOnly) {
@@ -1677,7 +1742,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       const document = get().open[id];
       if (document) {
         // What is open is saved first; a failed save keeps the tab.
-        if (!(await get().flush(id))) {
+        if (!(await flushOrTell(id))) {
           return false;
         }
         void removeTab(id);
@@ -1786,15 +1851,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
     settleDrafts: async (discarded) => {
       const { tabs, open } = get();
-      await Promise.all(
-        tabs.map((id) =>
-          discarded.has(id) && discarded.get(id) === open[id]?.revision ? discardDraft(id) : writeDraft(id),
-        ),
+      const kept = await Promise.all(
+        tabs.map(async (id) => {
+          if (discarded.has(id) && discarded.get(id) === open[id]?.revision) {
+            await discardDraft(id);
+            return true;
+          }
+          return writeDraft(id);
+        }),
       );
+      return kept.every(Boolean);
     },
 
     changeDocument: async (id, change) => {
-      if (!(await get().flush(id))) {
+      if (!(await flushOrTell(id))) {
         return false;
       }
       return replacing(id, async () => {
@@ -1825,15 +1895,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     reloadLibraryDocument: (id) => replacing(id, () => reload(id)),
 
     saveVersion: async (id, name) => {
-      if (get().open[id] && !(await get().flush(id))) {
-        return get().open[id]?.error ?? null;
+      if (!(await flushOrTell(id))) {
+        return false;
       }
       const result = await call('document_version_save', { id, name });
       if (!result.ok) {
         return result.error;
       }
       useUi.getState().showNotice({ tone: 'info', key: 'history.saved', params: { name: name.trim() } });
-      return null;
+      return true;
     },
 
     recordCloseVersions: async () => {
@@ -1870,13 +1940,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         if (!document?.external || discarded?.get(id) === document.revision || !hasUnsavedChanges(document)) {
           continue;
         }
-        get().activate(id);
-        const answer = await askUnsaved(document);
-        if (answer === 'cancel' || (answer === 'save' && !(await settle(id, true)))) {
+        const answer = await askAboutChanges(id);
+        if (answer === 'kept') {
           return false;
         }
-        if (answer === 'discard') {
-          discarded?.set(id, document.revision);
+        const now = get().open[id];
+        if (answer === 'discarded' && now) {
+          discarded?.set(id, now.revision);
         }
       }
       return true;

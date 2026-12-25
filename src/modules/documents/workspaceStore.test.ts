@@ -1,5 +1,6 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usePrompt } from '@/components/prompt/promptStore';
 import type { Loss } from '@/modules/editor/markdown/losses';
 import { AUTOSAVE_DELAY_MS, freeTitle, setDocumentSource, useWorkspace } from './workspaceStore';
 import { documentColumns } from '@/modules/documents/documentColumns';
@@ -146,7 +147,13 @@ describe('workspace', () => {
     await workspace.openDocument(ID_A);
     backend.failSave = true;
     type(ID_A, 'nicht verlieren');
-    expect(await workspace.closeTab(ID_A)).toBe(false);
+    // The question offers "Verwerfen", too; nothing goes without it.
+    const closing = workspace.closeTab(ID_A);
+    await vi.waitFor(() => {
+      expect(usePrompt.getState().queue).toHaveLength(1);
+    });
+    usePrompt.getState().answer('cancel');
+    expect(await closing).toBe(false);
     const document = useWorkspace.getState().open[ID_A];
     expect(document?.state).toBe('error');
     expect(document?.savedText).toBe('Alpha');
