@@ -62,20 +62,29 @@ pub async fn tables_checked_at_start(pool: &SqlitePool) -> Result<Vec<String>, s
     .await
 }
 
+/// The rows of a check of the whole database, on a connection of its own.
+/// FTS5 checks with the segments a connection remembers from its last use
+/// (SQLite 3.54.1). When another connection has written since, an intact
+/// search index looks damaged, and the app would advise restoring a backup.
+async fn check_rows(pool: &SqlitePool, check: &'static str) -> Result<Vec<String>, sqlx::Error> {
+    let mut connection = pool.connect_options().connect().await?;
+    let rows = sqlx::query_scalar(check).fetch_all(&mut connection).await;
+    connection.close().await?;
+    rows
+}
+
 /// `PRAGMA quick_check` (section 18: run at start). `true` means `ok`.
 pub async fn quick_check(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
-    let rows: Vec<String> = sqlx::query_scalar("PRAGMA quick_check")
-        .fetch_all(pool)
-        .await?;
-    Ok(rows.len() == 1 && rows[0] == "ok")
+    let rows = check_rows(pool, "PRAGMA quick_check").await?;
+    if rows != ["ok"] {
+        log::error!("quick_check: {}", rows.join("; "));
+    }
+    Ok(rows == ["ok"])
 }
 
 /// `PRAGMA integrity_check` (section 18: after backup and restore).
 pub async fn integrity_check(pool: &SqlitePool) -> Result<bool, sqlx::Error> {
-    let rows: Vec<String> = sqlx::query_scalar("PRAGMA integrity_check")
-        .fetch_all(pool)
-        .await?;
-    Ok(rows.len() == 1 && rows[0] == "ok")
+    Ok(check_rows(pool, "PRAGMA integrity_check").await? == ["ok"])
 }
 
 /// `PRAGMA integrity_check` on a database file that is not open elsewhere,

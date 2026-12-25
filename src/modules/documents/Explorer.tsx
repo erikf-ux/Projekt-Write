@@ -748,6 +748,9 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
         }
         typeAhead(event.key);
     }
+    if (event.key.length > 1) {
+      typed.current.text = '';
+    }
     event.preventDefault();
     event.stopPropagation();
   };
