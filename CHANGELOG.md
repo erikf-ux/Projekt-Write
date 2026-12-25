@@ -105,6 +105,19 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Beschriftungen im Mesh haben einen Rand in der Farbe der Fläche und bleiben vor Linien lesbar.
 - Im Versionsvergleich laufen lange Zeilen unter ihrem Text weiter, nicht unter der Zeilennummer.
 
+#### Markdown und Export
+
+- Link-Adressen in Aufgabenlisten, Kommentare und ungenutzte Link-Definitionen bleiben beim Speichern einer Markdown-Datei erhalten.
+- Tabellen mit überzähligen Zellen oder unpassender Trennzeile verlieren keinen Text mehr; der Hinweis nennt, was verloren ginge.
+- Fett und Kursiv dürfen sich überschneiden, ohne dass das Speichern anhält. Aufgabenlisten mit Leerzeilen und mehrzeilige Fußnoten bleiben zusammen.
+- Mehr Markdown-Dateien öffnen gleich als Rich Text (eingerückte Codeblöcke, leere Zitate, Code mit `\` am Ende).
+- `.pwrite`-Dateien, die sich nicht anzeigen lassen, sind schreibgeschützt und werden nicht mehr mit einer leeren Seite überschrieben.
+- Beim Export der Bibliothek bricht eine fehlende Datei nicht mehr alles ab. Die Meldung nennt fehlende und vereinfachte Dokumente; der Export zeigt seinen Fortschritt und lässt sich abbrechen.
+- Dokumente und Subnetze mit Namen wie „index“, „Archiv“ oder „Medien“ werden beim Export nicht mehr überschrieben oder vermischt.
+- Der Export als TXT behält PDF-Verweise, Bildbeschreibungen und Fußnoten. Der Markdown-Export fragt, bevor etwas verloren geht.
+- Pakete enthalten die Tags des Dokuments.
+- Aus der Quelltextansicht wird formatierter Text gedruckt.
+
 #### Medien und Mesh
 
 - Titel und Beschreibung eines Mediums werden auch beim Schließen des Tabs gespeichert.
