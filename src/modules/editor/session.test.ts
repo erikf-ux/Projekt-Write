@@ -148,6 +148,58 @@ describe('editor session', () => {
     expect(markdown.saveRequest().kind).toBe('text');
   });
 
+  it('writes formats that overlap without a question, one after the other', () => {
+    const markdown = session('md', 'Das ist ein kleiner Text.\n');
+    markdown.editor.commands.setTextSelection({ from: 5, to: 12 });
+    markdown.editor.commands.toggleBold();
+    markdown.editor.commands.setTextSelection({ from: 9, to: 20 });
+    markdown.editor.commands.toggleItalic();
+    const text = 'Das **ist *ein*** *kleiner* Text.\n';
+    expect(markdown.saveRequest()).toEqual({ kind: 'text', text });
+    expect(session('md', text).view).toBe('rich');
+    // Where the second format starts in a word, the first one gets the gap.
+    const other = session('md', 'Ein **fettes** Wort.\n');
+    other.editor.commands.setTextSelection({ from: 3, to: 7 });
+    other.editor.commands.toggleItalic();
+    expect(other.saveRequest()).toEqual({ kind: 'text', text: 'Ei*n* ***fe*ttes** Wort.\n' });
+    // A link over half of it.
+    const link = session('md', 'Das ist ein kleiner Text.\n');
+    link.editor.commands.setTextSelection({ from: 5, to: 12 });
+    link.editor.commands.setMark('link', { href: 'https://example.org' });
+    link.editor.commands.setTextSelection({ from: 9, to: 20 });
+    link.editor.commands.toggleBold();
+    expect(link.saveRequest()).toEqual({
+      kind: 'text',
+      text: 'Das [ist **ein**](https://example.org) **kleiner** Text.\n',
+    });
+  });
+
+  it('never writes over a rich text it cannot show', () => {
+    // A node this version does not know, a paragraph in a paragraph, no JSON.
+    const unknown = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Wichtig' }] },
+        { type: 'zeichnung', attrs: { id: 'a' } },
+      ],
+    });
+    for (const text of [unknown, '{"type":"doc","content":[{"type":"text","text":"x"}]}', '{']) {
+      const changes = vi.fn();
+      const broken = session('pwrite', text, { onChange: changes });
+      expect(broken.openIssues).toEqual([{ kind: 'invalid' }]);
+      expect(broken.isEditable()).toBe(false);
+      expect(broken.editor.isEditable).toBe(false);
+      // Leaving a mode that holds all tabs does not open it for typing.
+      broken.setEditable(true);
+      expect(broken.isEditable()).toBe(false);
+      expect(broken.editor.isEditable).toBe(false);
+      expect(broken.text()).toBe(text);
+      expect(broken.saveRequest()).toEqual({ kind: 'text', text });
+      expect(broken.conversionSource()).toEqual({ kind: 'text', text });
+      expect(changes).not.toHaveBeenCalled();
+    }
+  });
+
   it('does not warn about blocks the file had and the probe checked', () => {
     // Raw HTML at the start of a paragraph reads back the same here.
     const text = '<span>Hinweis</span> im Text.\n';

@@ -12,10 +12,14 @@
  *    and the YAML front matter must come back byte for byte. If saving
  *    writes the file exactly as it is (a file the app saved), reading it
  *    again gives the same document, so the second reading is skipped.
+ * 4. Every word of the file is in the text that would be saved. The third
+ *    check reads both sides with the same parser, so it cannot see what
+ *    that parser leaves out: a table cell without a column, for example.
  */
 import { getSchema, type JSONContent } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
 import { markdownExtensions } from '../schema/extensions';
+import { decodeEntity } from '../schema/markdownRules';
 import {
   isBlankParagraph,
   isNbspParagraph,
@@ -33,7 +37,9 @@ export type ProbeIssue =
   | { kind: 'invalid' }
   /** Saving would change this top-level block (0-based). */
   | { kind: 'changed'; block: number; type: string }
-  | { kind: 'frontMatter' };
+  | { kind: 'frontMatter' }
+  /** Saving would leave out this word of the file. */
+  | { kind: 'lost'; text: string };
 
 export interface ProbeResult {
   document: MarkdownDocument;
@@ -72,7 +78,56 @@ export function probeMarkdown(markdown: string): ProbeResult {
   if (change !== null) {
     issues.push({ kind: 'changed', ...change });
   }
+  const lost = issues.length === 0 ? lostWord(markdown, saved) : null;
+  if (lost !== null) {
+    issues.push({ kind: 'lost', text: lost });
+  }
   return { document, issues };
+}
+
+/** The number of a list item: items are numbered one after the other. */
+const ITEM_NUMBER = /^(?:[ \t]|>|[-+*][ \t])*\d{1,9}[.)](?=[ \t]|$)/gm;
+
+/** Words of a file the allowed normalizations may leave out. */
+const DROPPED = [
+  // The label of a link definition, and of a link that uses it.
+  /^(?:[ \t]|>|[-+*][ \t])*\[(?:[^[\]\\]|\\.)+\]:/gm,
+  /(?<=\])\[(?:[^[\]\\]|\\.)*\]/g,
+  // An address that is also the text of its link is written once: `<…>`.
+  /(?<=\[([^[\]\s]+)\]\()<?(?:mailto:)?\1\/?>?(?=\))/g,
+  // `<br>` becomes a line break, `<img …>` may become `![…](…)`.
+  /<br\s*\/?>/gi,
+  /<img(?=\s)|\s(?:src|alt|title|width|height|align)(?=\s*=)/gi,
+  // The box of a task: `[X]` becomes `[x]`.
+  /^(?:[ \t]|>|[-+*][ \t])*\[X\](?=[ \t])/gm,
+];
+
+const ENTITY = /&(?:[A-Za-z][A-Za-z0-9]{1,31}|#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6});/g;
+
+function wordsOf(markdown: string): string[] {
+  return (
+    markdown
+      .replace(ITEM_NUMBER, ' ')
+      .replace(ENTITY, decodeEntity)
+      .match(/[\p{L}\p{N}\p{M}]+/gu) ?? []
+  );
+}
+
+/** The first word of `before` that is less often in `after`, or null. */
+export function lostWord(before: string, after: string): string | null {
+  const counts = new Map<string, number>();
+  for (const word of wordsOf(after)) {
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  const kept = DROPPED.reduce((text, dropped) => text.replace(dropped, ' '), before);
+  for (const word of wordsOf(kept)) {
+    const left = counts.get(word) ?? 0;
+    if (left === 0) {
+      return word;
+    }
+    counts.set(word, left - 1);
+  }
+  return null;
 }
 
 /** The first top-level block that differs after the allowed normalizations. */
@@ -127,7 +182,9 @@ interface CanonicalBlock {
  *   become one space.
  * * Whitespace at the boundary of a formatting keeps only the formatting of
  *   both neighbours (Markdown cannot open `**` before a space); whitespace
- *   at the edge of inline code is outside the code.
+ *   at the edge of inline code is outside the code. Bold and italic do not
+ *   show on whitespace: two formats that overlap are written with a gap
+ *   there (adapter: `nestFormats`).
  * * A line break inside inline code is a space.
  * * Mark order and attributes Markdown does not write are ignored.
  */
@@ -210,6 +267,11 @@ function commonMarks(a: string, b: string): string {
   return (b.match(MARK) ?? []).filter((mark) => left.has(mark)).join('');
 }
 
+/** A mark key without bold and italic. */
+function withoutWeight(key: string): string {
+  return (key.match(MARK) ?? []).filter((mark) => !/^\["(?:bold|italic)"/.test(mark)).join('');
+}
+
 function canonicalInline(content: JSONContent[], heading: boolean, inTable: boolean): unknown[] {
   // One piece per character or atom.
   let pieces: Piece[] = [];
@@ -242,7 +304,7 @@ function canonicalInline(content: JSONContent[], heading: boolean, inTable: bool
     if (isLoose(piece) && 'text' in piece) {
       pieces[index] = {
         ...piece,
-        marks: commonMarks(commonMarks(piece.marks, left[index] ?? ''), next ?? ''),
+        marks: withoutWeight(commonMarks(commonMarks(piece.marks, left[index] ?? ''), next ?? '')),
       };
     } else {
       next = piece.marks;

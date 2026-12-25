@@ -16,7 +16,8 @@ import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import { serializeMarkdown } from './markdown/adapter';
 import { findLosses, type Loss } from './markdown/losses';
 import { markdownSchema, probeMarkdown, type ProbeIssue } from './markdown/probe';
-import { pdfReferencesFromLinks } from './schema/pdfReference';
+import { pwriteContent } from './formats';
+import { PDF_REFERENCE } from './schema/pdfReference';
 
 /** What the editor of a tab holds. */
 export type ConversionSource =
@@ -56,12 +57,34 @@ export function paragraphsFromText(text: string): JSONContent {
   return { type: 'doc', content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }] };
 }
 
+/** The text of a node without content: nothing a reader sees goes missing. */
+function readableLeaf(leaf: ProseMirrorNode): string {
+  switch (leaf.type.name) {
+    case 'hardBreak':
+      return '\n';
+    case 'image':
+      return String(leaf.attrs['alt'] ?? '');
+    case PDF_REFERENCE:
+      return String(leaf.attrs['text'] ?? '');
+    case 'rawInline':
+    case 'rawBlock':
+      return String(leaf.attrs['raw'] ?? '');
+    default:
+      return '';
+  }
+}
+
 /** The text of an editor document: blocks separated by a blank line. */
 export function plainTextOf(content: JSONContent): string {
   const node: ProseMirrorNode = markdownSchema().nodeFromJSON(content);
-  return node.textBetween(0, node.content.size, '\n\n', (leaf) =>
-    leaf.type.name === 'hardBreak' ? '\n' : '',
-  );
+  return node.textBetween(0, node.content.size, '\n\n', readableLeaf);
+}
+
+/** A `.pwrite` document the editor cannot read: converting it would lose content. */
+export class UnreadableDocument extends Error {
+  constructor() {
+    super('the content does not fit the editor');
+  }
 }
 
 const NOTHING_LOST = { losses: [], formattingLost: false, frontMatterLost: false, issues: [] };
@@ -82,11 +105,11 @@ function richOf(
     return { content: paragraphsFromText(source.text), frontMatter: '', issues: [] };
   }
   if (from === 'pwrite') {
-    return {
-      content: pdfReferencesFromLinks(JSON.parse(source.text) as JSONContent),
-      frontMatter: '',
-      issues: [],
-    };
+    const content = pwriteContent(source.text);
+    if (content === null) {
+      throw new UnreadableDocument();
+    }
+    return { content, frontMatter: '', issues: [] };
   }
   // Markdown in the source view: the editor reads it as it would open it.
   const probe = probeMarkdown(source.text);

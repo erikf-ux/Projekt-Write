@@ -3,10 +3,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBackup } from '@/modules/backup/backupStore';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { panelElementId } from '@/modules/editor/DocumentEditor';
+import { closeAllSessions, openSession, type EditorSession } from '@/modules/editor/session';
 import { useLibrary } from '@/modules/library/libraryStore';
+import { usePrompt } from '@/components/prompt/promptStore';
 import { useUi } from '@/modules/settings/uiStore';
+import { useStructure } from '@/modules/structure/structureStore';
 import type { UiState } from '@/types/generated/UiState';
-import { exportLibrary, PRINT_ROOT_ID, PRINT_STYLE_ID, printActive, stripScreenMarks } from './exportActions';
+import {
+  exportActive,
+  exportLibrary,
+  exportPackActive,
+  PRINT_ROOT_ID,
+  PRINT_STYLE_ID,
+  printActive,
+  stripScreenMarks,
+} from './exportActions';
 import { usePrintChoice } from './printChoice';
 import { DEFAULT_PRINT_SETTINGS } from './printTemplate';
 
@@ -27,6 +38,18 @@ function activeDocumentInWorkspace() {
     },
     flush: vi.fn(async () => Promise.resolve(true)),
     flushAll: vi.fn(async () => Promise.resolve(true)),
+  });
+}
+
+function openMarkdown(text: string): EditorSession {
+  return openSession({
+    id: ID,
+    format: 'md',
+    text,
+    label: 'Schreibfläche',
+    editable: true,
+    onChange: () => undefined,
+    onBlur: () => undefined,
   });
 }
 
@@ -277,6 +300,39 @@ describe('printing', () => {
     window.dispatchEvent(new Event('afterprint'));
   });
 
+  it('prints the source view of Markdown as rich text, and as it is when that is not possible', async () => {
+    document.body.innerHTML = '';
+    const panel = document.createElement('div');
+    panel.id = panelElementId(ID);
+    document.body.append(panel);
+    let printed = '';
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      printed = document.querySelector(`#${PRINT_ROOT_ID} [data-testid="print-copy"]`)?.innerHTML ?? '';
+    });
+    const show = (text: string) => {
+      closeAllSessions();
+      const session = openMarkdown(text);
+      panel.replaceChildren(session.root);
+      if (session.view === 'rich') {
+        session.toggleView();
+      }
+      expect(session.view).toBe('source');
+      return session;
+    };
+    const session = show('# Hafen\n\nEin **fetter** Satz.\n');
+    expect(await printActive(false)).toBe(true);
+    expect(printed).toContain('<strong>fetter</strong>');
+    expect(printed).not.toContain('**');
+    // The tab itself stays as it was.
+    expect(session.view).toBe('source');
+    expect(session.text()).toBe('# Hafen\n\nEin **fetter** Satz.\n');
+
+    show('| a |\n|---|\n| b | zu viel |\n');
+    expect(await printActive(false)).toBe(true);
+    expect(printed).toContain('zu viel');
+    closeAllSessions();
+  });
+
   it('prints nothing without an open document', async () => {
     useWorkspace.setState({ active: null });
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
@@ -308,7 +364,7 @@ describe('library export', () => {
         case 'export_library_add':
           return null;
         case 'export_library_finish':
-          return { location: '/x/Project Write Export', documents: 4, media: 0 };
+          return { location: '/x/Project Write Export', documents: 4, media: 0, missing: [] };
         case 'export_library_cancel':
           return true;
         default:
@@ -341,20 +397,155 @@ describe('library export', () => {
     expect(useUi.getState().notice?.key).toBe('export.libraryDone');
   });
 
-  it('cancels when a document cannot be read', async () => {
-    mockIPC((command) => {
-      calls.push({ command, args: null });
-      if (command === 'export_library_begin') {
-        return { exportId: 'e2', toConvert: [{ id: ID, title: 'Rich' }], written: 0 };
+  const rich = (...content: unknown[]) => JSON.stringify({ type: 'doc', content });
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+
+  /** A library with three `.pwrite` documents; `texts` answers `document_read`. */
+  function library(texts: Record<string, string | null>, onAdd: () => void = () => undefined) {
+    const added: string[] = [];
+    mockIPC((command, args) => {
+      calls.push({ command, args });
+      const request = (args as { request?: { id?: string } } | undefined)?.request;
+      switch (command) {
+        case 'export_library_begin':
+          return {
+            exportId: 'e2',
+            toConvert: Object.keys(texts).map((id) => ({ id, title: `Titel ${id}` })),
+            written: 0,
+          };
+        case 'document_read': {
+          const text = texts[request?.id ?? ''] ?? null;
+          if (text === null) {
+            throw { code: 'DOCUMENT_NOT_FOUND', messageKey: 'error.documentNotFound' };
+          }
+          return { document: { id: request?.id }, text, readOnly: false };
+        }
+        case 'export_library_add':
+          added.push(request?.id ?? '');
+          onAdd();
+          return null;
+        case 'export_library_finish':
+          return {
+            location: '/x',
+            documents: added.length,
+            media: 0,
+            missing: Object.keys(texts)
+              .filter((id) => !added.includes(id))
+              .map((id) => `Titel ${id}`),
+          };
+        default:
+          return true;
       }
-      if (command === 'document_read') {
-        throw { code: 'DOCUMENT_NOT_FOUND', messageKey: 'error.documentNotFound' };
-      }
-      return true;
+    });
+    return added;
+  }
+
+  it('leaves out only the documents it cannot read and names them', async () => {
+    const added = library({
+      weg: null,
+      kaputt: rich({ type: 'unbekannt' }),
+      gut: rich(paragraph('Hallo')),
+    });
+    expect(await exportLibrary()).toBe(true);
+    expect(added).toEqual(['gut']);
+    expect(calls.map((entry) => entry.command)).not.toContain('export_library_cancel');
+    // It stays until closed, unlike a message that all went well.
+    expect(useUi.getState().notice).toMatchObject({
+      tone: 'error',
+      key: 'export.libraryDone',
+      details: [{ key: 'export.libraryMissing', params: { count: 2, titles: 'Titel weg, Titel kaputt' } }],
+    });
+  });
+
+  it('names the documents Markdown could not hold completely', async () => {
+    const cell = {
+      type: 'tableHeader',
+      attrs: { colspan: 2, rowspan: 1, colwidth: null },
+      content: [paragraph('Kopf')],
+    };
+    library({
+      tabelle: rich({ type: 'table', content: [{ type: 'tableRow', content: [cell] }] }),
+      gut: rich(paragraph('Hallo')),
+    });
+    expect(await exportLibrary()).toBe(true);
+    expect(useUi.getState().notice?.details).toEqual([
+      { key: 'export.librarySimplified', params: { count: 1, titles: 'Titel tabelle' } },
+    ]);
+  });
+
+  it('shows its progress and stops when the user cancels', async () => {
+    const added = library({ a: rich(paragraph('A')), b: rich(paragraph('B')) }, () => {
+      const notice = useUi.getState().notice;
+      expect(notice).toMatchObject({ key: 'export.libraryProgress', params: { done: 0, total: 2 } });
+      notice?.action?.run();
     });
     expect(await exportLibrary()).toBe(false);
-    expect(calls.map((entry) => entry.command)).toContain('export_library_cancel');
-    expect(calls.map((entry) => entry.command)).not.toContain('export_library_finish');
+    expect(added).toEqual(['a']);
+    expect(calls.at(-1)?.command).toBe('export_library_cancel');
+    expect(useUi.getState().notice?.key).toBe('export.cancelled');
+  });
+});
+
+describe('export of a document', () => {
+  let sent: { command: string; request: Record<string, unknown> }[];
+
+  beforeEach(() => {
+    activeDocumentInWorkspace();
+    sent = [];
+    mockIPC((command, args) => {
+      if (command.startsWith('export_')) {
+        sent.push({ command, request: (args as { request: Record<string, unknown> }).request });
+      }
+      return command === 'export_pack' ? 0 : { location: '/x', documents: 1, media: 0, missing: [] };
+    });
+  });
+
+  afterEach(() => {
+    closeAllSessions();
+    clearMocks();
+    useStructure.setState({ tags: [], byElement: {} });
+  });
+
+  it('asks before a Markdown document loses something in its own format', async () => {
+    const session = openMarkdown('Text\n');
+    const cell = {
+      type: 'tableHeader',
+      attrs: { colspan: 2, rowspan: 1, colwidth: null },
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Kopf' }] }],
+    };
+    session.editor.commands.setContent({
+      type: 'doc',
+      content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell] }] }],
+    });
+    for (const format of ['markdown', 'txt'] as const) {
+      const exporting = exportActive(format);
+      await vi.waitFor(() => {
+        expect(usePrompt.getState().queue[0]?.request.testId).toBe('export-loss-prompt');
+      });
+      usePrompt.getState().answer('cancel');
+      expect(await exporting).toBe(false);
+    }
+    expect(sent).toEqual([]);
+    // Agreed to for saving: the file has lost it already.
+    const request = session.saveRequest();
+    session.acceptLosses(request.kind === 'blocked' ? request.losses : []);
+    expect(await exportActive('markdown')).toBe(true);
+    expect(sent[0]?.request['text']).toContain('Kopf');
+  });
+
+  it('gives a package the language and the tags of the document', async () => {
+    openMarkdown('Text\n');
+    useStructure.setState({
+      tags: [
+        { id: 't1', name: 'Reise', createdAt: '', updatedAt: '' },
+        { id: 't2', name: 'Arbeit', createdAt: '', updatedAt: '' },
+      ],
+      byElement: { [ID]: { subnetIds: [], tagIds: ['t1'] } },
+    });
+    expect(await exportPackActive()).toBe(true);
+    const envelope = JSON.parse(String(sent[0]?.request['document'])) as Record<string, unknown>;
+    expect(envelope['language']).toBe('de-DE');
+    expect(envelope['tags']).toEqual(['Reise']);
   });
 });
 

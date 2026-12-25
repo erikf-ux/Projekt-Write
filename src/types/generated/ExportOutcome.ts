@@ -7,4 +7,9 @@ export type ExportOutcome = {
 /**
  * Where it went, for display.
  */
-location: string, documents: number, media: number, };
+location: string, documents: number, media: number, 
+/**
+ * Titles of documents that are not in a library export: their file
+ * could not be read. `index.md` names them too.
+ */
+missing: Array<string>, };

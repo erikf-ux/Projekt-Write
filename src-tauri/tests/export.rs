@@ -10,9 +10,9 @@ use std::path::Path;
 use project_write_lib::clock::Generators;
 use project_write_lib::services::backup;
 use project_write_lib::services::documents::DocumentFormat;
-use project_write_lib::services::export::ExportError;
 use project_write_lib::services::export::exporters::{self, Exporter, ExporterError};
 use project_write_lib::services::export::pack;
+use project_write_lib::services::export::{ExportError, ExportOutcome};
 use project_write_lib::services::extensions;
 use project_write_lib::services::library::Library;
 use project_write_lib::services::media::{Decision, SubnetPlacement};
@@ -307,6 +307,157 @@ async fn the_library_exports_as_a_usable_folder() {
             ExportError::TargetInsideLibrary | ExportError::Path(_) | ExportError::Io(_)
         ))
     ));
+    library.close().await;
+}
+
+/// Exports the library into `parent` and returns the outcome and the folder.
+async fn export_library(library: &Library, parent: &Path) -> (ExportOutcome, std::path::PathBuf) {
+    fs::create_dir_all(parent).unwrap();
+    let exports = library.exports();
+    let plan = exporter(exporters::LIBRARY)
+        .begin_folder(&exports, parent)
+        .await
+        .unwrap();
+    let outcome = exports
+        .finish_library_export(Uuid::try_parse(&plan.export_id).unwrap())
+        .await
+        .unwrap();
+    let folder = fs::read_dir(parent)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .next()
+        .expect("the export folder");
+    (outcome, folder)
+}
+
+#[tokio::test]
+async fn documents_and_subnets_never_take_the_names_the_export_uses_itself() {
+    let dir = common::temp_dir("pw-export-");
+    let library = create(&dir.path().join("lib")).await;
+    let documents = library.documents();
+    for title in ["index", "Index"] {
+        documents
+            .create(title, DocumentFormat::Md, b"Eigener Text")
+            .await
+            .unwrap();
+    }
+    // A subnet called like the folder of the archive or of the media:
+    // "archiv" and "Archiv" are one folder on Windows.
+    for name in ["archiv", "Medien"] {
+        let subnet = library
+            .structure()
+            .create_subnet(name, None, None, "")
+            .await
+            .unwrap()
+            .subject_id
+            .unwrap();
+        let inside = documents
+            .create("Notiz", DocumentFormat::Md, name.as_bytes())
+            .await
+            .unwrap();
+        library
+            .structure()
+            .assign(inside.id, Uuid::try_parse(&subnet).unwrap())
+            .await
+            .unwrap();
+    }
+    let archived = documents
+        .create("Notiz", DocumentFormat::Md, b"im Archiv")
+        .await
+        .unwrap();
+    documents.set_archived(archived.id, true).await.unwrap();
+    // A subnet called like the file of a document next to it.
+    let like_a_file = library
+        .structure()
+        .create_subnet("Offen.md", None, None, "")
+        .await
+        .unwrap()
+        .subject_id
+        .unwrap();
+    documents
+        .create("Offen", DocumentFormat::Md, b"daneben")
+        .await
+        .unwrap();
+    let inside = documents
+        .create("Darin", DocumentFormat::Md, b"darin")
+        .await
+        .unwrap();
+    library
+        .structure()
+        .assign(inside.id, Uuid::try_parse(&like_a_file).unwrap())
+        .await
+        .unwrap();
+
+    let (outcome, folder) = export_library(&library, &dir.path().join("aus")).await;
+    assert_eq!(outcome.documents, 7);
+    let index = fs::read_to_string(folder.join("index.md")).unwrap();
+    assert!(index.starts_with("# Project Write Export"), "{index}");
+    let texts: Vec<String> = links_in(&index)
+        .iter()
+        .map(|link| fs::read_to_string(follow(&folder.join("index.md"), link)).unwrap())
+        .collect();
+    assert_eq!(texts.len(), 7);
+    assert_eq!(
+        texts.iter().filter(|text| *text == "Eigener Text").count(),
+        2
+    );
+    let folders: std::collections::BTreeSet<String> = fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().to_lowercase())
+        .collect();
+    assert_eq!(
+        folders.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["archiv", "archiv (2)", "medien (2)", "offen.md"]
+    );
+    library.close().await;
+}
+
+#[tokio::test]
+async fn a_missing_file_leaves_out_one_document_not_the_whole_export() {
+    let dir = common::temp_dir("pw-export-");
+    let root = dir.path().join("lib");
+    let library = create(&root).await;
+    let documents = library.documents();
+    let image = import_svg(&library, "Weg.svg").await;
+    documents
+        .create(
+            "Da",
+            DocumentFormat::Md,
+            format!("Bild: ![Weg](pwmedia://{image})").as_bytes(),
+        )
+        .await
+        .unwrap();
+    let lost = documents
+        .create("Verloren [1]", DocumentFormat::Md, b"x")
+        .await
+        .unwrap();
+    fs::remove_file(root.join(DocumentFormat::Md.relative_path(lost.id))).unwrap();
+    let mut media = vec![root.join("media")];
+    while let Some(folder) = media.pop() {
+        for entry in fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+        {
+            if entry.is_dir() {
+                media.push(entry);
+            } else {
+                fs::remove_file(entry).unwrap();
+            }
+        }
+    }
+
+    let (outcome, folder) = export_library(&library, &dir.path().join("aus")).await;
+    assert_eq!(outcome.documents, 1);
+    assert_eq!(outcome.missing, ["Verloren [1]"]);
+    assert!(
+        fs::read_to_string(folder.join("Da.md"))
+            .unwrap()
+            .contains(&image.to_string())
+    );
+    let index = fs::read_to_string(folder.join("index.md")).unwrap();
+    assert!(index.contains("- Verloren \\[1\\]\n"), "{index}");
     library.close().await;
 }
 

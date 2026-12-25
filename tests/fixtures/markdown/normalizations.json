@@ -7,13 +7,13 @@
     "codeblock": "Eingerückte Codeblöcke und ~~~ werden ```-Blöcke; der Zaun ist länger als jede Backtick-Folge im Code.",
     "inline-code": "Die Zahl der Backticks und das Füllleerzeichen von Inline-Code; Leerraum am Rand steht außerhalb; Zeilenumbrüche im Inline-Code werden Leerzeichen.",
     "tabelle": "Spaltenbreiten und Trennzeile werden neu ausgerichtet; Leerraum in Zellen wird ein Leerzeichen.",
-    "link": "Referenzlinks werden Inline-Links (Definitionen entfallen); nackte Adressen werden <Adresse>, www.… wird [www.…](http://www.…); Ziele mit Klammern oder Leerzeichen stehen in <…>.",
+    "link": "Referenzlinks werden Inline-Links (benutzte Definitionen entfallen, unbenutzte bleiben); nackte Adressen werden <Adresse>, www.… wird [www.…](http://www.…); Ziele mit Klammern oder Leerzeichen stehen in <…>.",
     "umbruch": "Harte Umbrüche mit \\ oder <br> werden zwei Leerzeichen am Zeilenende (in Überschriften und bei mehreren Umbrüchen hintereinander <br>); harte Umbrüche am Absatzrand entfallen.",
     "zeichen": "Zeichenreferenzen werden Zeichen (&copy; wird ©), außer &nbsp;; ein geschütztes Leerzeichen wird &nbsp;.",
     "escape": "Backslash-Escapes werden ergänzt oder entfernt, wo sich die Bedeutung nicht ändert; in Linktexten stehen [ und ] als &#91; und &#93;.",
     "leerzeilen": "Genau eine Leerzeile zwischen Blöcken, keine am Anfang, ein Zeilenumbruch am Ende; leere Absätze am Anfang und Ende entfallen; CRLF wird LF.",
-    "leerraum": "Leerraum am Rand von Absätzen, Überschriften und Zellen sowie vor und nach Zeilenumbrüchen entfällt; Leerraum am Rand einer Formatierung steht außerhalb.",
-    "zitat": "> steht vor jeder Zeile eines Zitats; verschachtelte Zitate werden durch eine Zeile > getrennt.",
+    "leerraum": "Leerraum am Rand von Absätzen, Überschriften und Zellen sowie vor und nach Zeilenumbrüchen entfällt; Leerraum am Rand einer Formatierung steht außerhalb; überschneiden sich zwei Formatierungen, ist der Leerraum dazwischen weder fett noch kursiv.",
+    "zitat": "> steht vor jeder Zeile eines Zitats; verschachtelte Zitate werden durch eine Zeile > getrennt; ein leeres Zitat wird > &nbsp;.",
     "html": "<img> ohne Größe wird ![Alt](Adresse \"Titel\"); Attribute von <img> in fester Reihenfolge mit doppelten Anführungszeichen."
   },
   "fixtures": {

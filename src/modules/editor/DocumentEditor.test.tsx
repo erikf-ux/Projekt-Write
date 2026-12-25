@@ -8,7 +8,7 @@ import { getCodeSession } from './code/codeSurface';
 
 function openDocument(
   id: string,
-  format: 'md' | 'txt',
+  format: 'md' | 'txt' | 'pwrite',
   text: string,
   extra: Partial<OpenDocument> = {},
 ): OpenDocument {
@@ -22,7 +22,7 @@ function openDocument(
     state: 'saved',
     error: null,
     losses: [],
-    view: format === 'md' ? 'rich' : 'plain',
+    view: format === 'txt' ? 'plain' : 'rich',
     viewIssues: [],
     loaded: true,
     readOnly: false,
@@ -104,6 +104,13 @@ describe('DocumentEditor', () => {
     expect(screen.getByTestId('view-issues')).toHaveTextContent(
       'Absatz 1 käme beim Speichern verändert zurück.',
     );
+  });
+
+  it('says that a rich text it cannot show is read-only', () => {
+    renderEditor([openDocument('a', 'pwrite', '{"type":"doc","content":[{"type":"zeichnung"}]}')], 'a');
+    expect(screen.getByTestId('unreadable-note')).toHaveTextContent('Sie ist schreibgeschützt');
+    expect(screen.queryByTestId('view-issues')).toBeNull();
+    expect(screen.getByTestId('editor')).toHaveAttribute('contenteditable', 'false');
   });
 
   it('warns before losses and offers to save anyway or cancel', () => {

@@ -54,15 +54,33 @@ export function parseMarkdown(markdown: string): MarkdownDocument {
   return { frontMatter, body: { ...normalized, content } };
 }
 
-/** A paragraph holding only a non-breaking space (`&nbsp;`) is an empty paragraph, outside tables. */
-function normalizeParsed(node: JSONContent): JSONContent {
-  if (!Array.isArray(node.content) || node.type === 'table') {
+/**
+ * What was read in the form the schema wants: a paragraph holding only a
+ * non-breaking space (`&nbsp;`) is an empty paragraph, outside tables; an
+ * empty quote (`>`) holds an empty paragraph; a formatting inside the same
+ * formatting (`*a _b_ c*`) is that formatting once.
+ */
+function normalizeParsed(node: JSONContent, inTable = false): JSONContent {
+  if (node.type === 'text') {
+    const marks = node.marks ?? [];
+    const single = marks.filter(
+      (mark, index) => !marks.slice(index + 1).some((other) => other.type === mark.type),
+    );
+    return single.length === marks.length ? node : { ...node, marks: single };
+  }
+  if (!Array.isArray(node.content)) {
     return node;
+  }
+  if (node.type === 'blockquote' && node.content.length === 0) {
+    return { ...node, content: [{ type: 'paragraph', content: [] }] };
+  }
+  if (inTable || node.type === 'table') {
+    return { ...node, content: node.content.map((child) => normalizeParsed(child, true)) };
   }
   if (isNbspParagraph(node)) {
     return { ...node, content: [] };
   }
-  return { ...node, content: node.content.map(normalizeParsed) };
+  return { ...node, content: node.content.map((child) => normalizeParsed(child)) };
 }
 
 export function isNbspParagraph(node: JSONContent): boolean {
@@ -249,6 +267,90 @@ function splitCodeEdges(content: JSONContent[]): JSONContent[] {
   });
 }
 
+const WEIGHTS = ['bold', 'italic'];
+
+function marksOf(node: JSONContent | undefined): string[] {
+  return node?.type === 'text' ? (node.marks ?? []).map((mark) => mark.type) : [];
+}
+
+function withoutMarks(node: JSONContent, types: readonly string[]): JSONContent {
+  const marks = (node.marks ?? []).filter((mark) => !types.includes(mark.type));
+  const plain = { ...node, marks };
+  if (marks.length === 0) {
+    delete (plain as JSONContent).marks;
+  }
+  return plain;
+}
+
+/**
+ * Two formats can overlap in the editor ("**ist *ein** kleiner*"), but not
+ * in Markdown, where one is inside the other. Where the first one ends or
+ * the second one starts there is nearly always a space, and bold or italic
+ * does not show on it: there the text gets a gap in that format, so each
+ * part is written with its own `**` or `*`. (Tiptap would write the rest as
+ * `<em>…</em>`, which reads back as raw HTML.)
+ */
+function nestFormats(content: JSONContent[]): JSONContent[] {
+  const result = [...content];
+  // The place where each open format began, by its index in `result`.
+  const opened = new Map<string, number>();
+  for (let index = 0; index < result.length; index += 1) {
+    const here = marksOf(result[index]);
+    for (const type of [...opened.keys()]) {
+      if (!here.includes(type)) opened.delete(type);
+    }
+    for (const type of here) {
+      if (!opened.has(type)) opened.set(type, index);
+    }
+    const next = marksOf(result[index + 1]);
+    const closing = here.filter((type) => !next.includes(type));
+    const crossed = here.filter(
+      (type) =>
+        next.includes(type) && closing.some((other) => (opened.get(type) ?? 0) > (opened.get(other) ?? 0)),
+    );
+    if (crossed.length === 0) {
+      continue;
+    }
+    // A gap in the second format where the first one ends …
+    if (crossed.every((type) => WEIGHTS.includes(type)) && gapAt(result, index, crossed)) {
+      continue;
+    }
+    // … or in the first format where the second one starts.
+    const start = Math.min(...crossed.map((type) => opened.get(type) ?? 0));
+    const outer = closing.filter((type) => (opened.get(type) ?? 0) < start);
+    if (start > 0 && outer.every((type) => WEIGHTS.includes(type)) && gapAt(result, start - 1, outer)) {
+      // The gap may be a new piece: read on from there.
+      opened.clear();
+      index = -1;
+    }
+  }
+  return result;
+}
+
+/** Takes `types` off the whitespace between piece `at` and the next one; false if there is none. */
+function gapAt(pieces: JSONContent[], at: number, types: readonly string[]): boolean {
+  const before = pieces[at];
+  const after = pieces[at + 1];
+  if (before?.type !== 'text' || after?.type !== 'text') {
+    return false;
+  }
+  const [, head = '', tail = ''] = /^([\s\S]*?)(\s*)$/.exec(before.text ?? '') ?? [];
+  const [, lead = '', rest = ''] = /^(\s*)([\s\S]*)$/.exec(after.text ?? '') ?? [];
+  if ((tail === '' && lead === '') || head === '' || rest === '') {
+    return false;
+  }
+  const piece = (node: JSONContent, text: string): JSONContent[] => (text === '' ? [] : [{ ...node, text }]);
+  pieces.splice(
+    at,
+    2,
+    ...piece(before, head),
+    ...piece(withoutMarks(before, types), tail),
+    ...piece(withoutMarks(after, types), lead),
+    ...piece(after, rest),
+  );
+  return true;
+}
+
 const AUTOLINK_URI = /^[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\p{Cc}]*$/u;
 const AUTOLINK_EMAIL =
   /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
@@ -311,7 +413,9 @@ function keepTextBelowImage(content: JSONContent[]): JSONContent[] {
 function prepareContent(input: JSONContent[], state: PrepareState): JSONContent[] {
   let previous: JSONContent | null = null;
   const objects = input.map(plainObject);
-  const content = objects.some((child) => child.type === 'text') ? splitCodeEdges(objects) : objects;
+  const content = objects.some((child) => child.type === 'text')
+    ? nestFormats(splitCodeEdges(objects))
+    : objects;
   return content.map((child, index) => {
     let node: JSONContent = Array.isArray(child.content)
       ? { ...child, content: prepareContent(child.content, state) }

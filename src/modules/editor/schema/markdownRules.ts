@@ -40,7 +40,7 @@ import Paragraph from '@tiptap/extension-paragraph';
 import { Table } from '@tiptap/extension-table';
 import { escapeLineStarts, linkDestination, linkTitle } from '../markdown/escape';
 import { tokenString } from './attributes';
-import { fastTableTokenizer, guardedTaskListTokenizer } from './tokenizers';
+import { tableTokenizer } from './tokenizers';
 import { linkOnPaste } from './linkEditing';
 import { linkBeforePunctuation, taskFromBullet } from './typingRules';
 
@@ -67,9 +67,13 @@ export const MarkdownDocument = Document.extend({
   },
 });
 
-/** A footnote reference followed by `(` would read as a link (`[^1](…)`). */
+/** A footnote reference followed by `(` would read as a link (`[^1](…)`); not in code. */
 function escapeAfterFootnotes(markdown: string): string {
-  return markdown.replace(/(\[\^[^\]\s]+\])\(/g, '$1\\(');
+  return markdown.replace(
+    /(?<!`)(`+)(?!`)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|(\[\^[^\]\s]+\])\(/g,
+    (match: string, _code: string | undefined, footnote: string | undefined) =>
+      footnote === undefined ? match : `${footnote}\\(`,
+  );
 }
 
 export const MarkdownParagraph = Paragraph.extend({
@@ -163,6 +167,18 @@ function longestRun(text: string, character: '`' | '~'): number {
 }
 
 export const MarkdownCodeBlock = CodeBlock.extend({
+  // Tiptap leaves out a fence with a space in front of it, as below a list
+  // item (`1. x` and four spaces); marked has read the code already.
+  parseMarkdown(token, helpers) {
+    const text = token.text ?? '';
+    const language = tokenString(token['lang']);
+    return helpers.createNode(
+      'codeBlock',
+      { language: language === '' ? null : language },
+      text === '' ? [] : [helpers.createTextNode(text)],
+    );
+  },
+
   renderMarkdown(node) {
     const language = attribute(node, 'language');
     const info = typeof language === 'string' ? language : '';
@@ -306,6 +322,16 @@ function listItemBlocks(tokens: MarkdownToken[], helpers: MarkdownParseHelpers):
   return blocks[0]?.type === 'paragraph' ? blocks : [{ type: 'paragraph', content: [] }, ...blocks];
 }
 
+/** The tokens of a task without the token of its checkbox. */
+function withoutCheckbox(tokens: MarkdownToken[]): MarkdownToken[] {
+  const [first, ...others] = tokens.filter((token) => token.type !== 'checkbox');
+  return first?.tokens?.[0]?.type === 'checkbox'
+    ? [{ ...first, tokens: first.tokens.slice(1) }, ...others]
+    : first === undefined
+      ? others
+      : [first, ...others];
+}
+
 export const MarkdownListItem = ListItem.extend({
   parseMarkdown(token, helpers) {
     if (token.type !== 'list_item') {
@@ -331,20 +357,14 @@ export const MarkdownTaskItem = TaskItem.extend({
     return [taskFromBullet(this.type), ...(this.parent?.() ?? [])];
   },
 
-  // Nested blocks of a task item come as marked's `text` tokens when the
-  // task list is itself inside a list; Tiptap would keep them as bare text.
+  // The item of marked's list token (`manager.ts` splits a list into tasks
+  // and other items); its checkbox is the mark in front of the text.
   parseMarkdown(token, helpers) {
-    const nested = token['nestedTokens'] as MarkdownToken[] | undefined;
-    const blocks = nested?.map((child) =>
-      child.type === 'text'
-        ? {
-            ...child,
-            type: 'paragraph',
-            tokens: child.tokens ?? helpers.tokenizeInline?.(child.text ?? '') ?? [],
-          }
-        : child,
+    return helpers.createNode(
+      'taskItem',
+      { checked: token['checked'] === true },
+      listItemBlocks(withoutCheckbox(token.tokens ?? []), helpers),
     );
-    return this.parent?.({ ...token, nestedTokens: blocks }, helpers) ?? [];
   },
 
   renderMarkdown(node, helpers) {
@@ -364,22 +384,27 @@ export const MarkdownBulletList = BulletList.extend({
   },
 });
 
-const taskListTokenizer = TaskList.config.markdownTokenizer;
-
 export const MarkdownTaskList = TaskList.extend({
-  // Same tokens; Tiptap's tokenizer is only asked where a task list can start.
-  ...(taskListTokenizer ? { markdownTokenizer: guardedTaskListTokenizer(taskListTokenizer) } : {}),
+  // Tiptap's own tokenizer reads the items line by line with a lexer that
+  // does not know the link definitions of the file, so `[Text][1]` in a task
+  // lost its address, and a blank line between two tasks made two lists.
+  // marked reads tasks as GitHub does.
+  markdownTokenizer: {
+    name: 'taskList',
+    level: 'block',
+    start: () => -1,
+    tokenize: () => undefined,
+  },
 
   renderMarkdown(node, helpers, context) {
     return withBulletMarker(this.parent?.(node, helpers, context) ?? '', node);
   },
 });
 
-const tableTokenizer = Table.config.markdownTokenizer;
+const tiptapTable = Table.config.markdownTokenizer;
 
-/** Tiptap's table, read in linear time (`tokenizers.ts`). */
 export const MarkdownTable = Table.extend(
-  tableTokenizer ? { markdownTokenizer: fastTableTokenizer(tableTokenizer) } : {},
+  tiptapTable ? { markdownTokenizer: tableTokenizer(tiptapTable) } : {},
 );
 
 export const MarkdownOrderedList = OrderedList.extend({
