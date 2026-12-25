@@ -73,3 +73,8 @@ Abschnitt 19 legt die beiden FTS5-Tabellen fest (`search_words` mit `unicode61 r
 
 - Der Index wächst mit jeder Bearbeitung, bis FTS5 seine Segmente zusammenführt (F-66). Die App führt ihn jetzt im Hintergrund in kurzen Schritten zusammen: 30 s nach dem Öffnen, danach alle 10 Minuten (ADR 0040).
 - Punkt 14 geändert (vom Auftraggeber am 20. Dezember 2026 gewählt): Im WAL-Modus prüft die App beim Start jede gewöhnliche Tabelle einzeln, aber nicht mehr die Schattentabellen von FTS5. Diese deckt die Prüfung der ganzen Datenbank im Hintergrund ab (ADR 0040, Entscheidung 5).
+
+## Nachtrag (25. Dezember 2026, Gegenlesen von Phase 24)
+
+- Wörter mit einem Zeichen am Ende (`C++`) prüft die Suche einzeln: jedes steht im Titel oder Text oder in Tags, Subnetzen und Metadaten.
+- Weiche Trennzeichen und andere Zeichen ohne Breite entfernt die App aus neuen Titeln, Tag- und Subnetznamen. Texte, die eine frühere Version mit ihnen aufgenommen hat, liest sie einmal je Bibliothek im Hintergrund neu.

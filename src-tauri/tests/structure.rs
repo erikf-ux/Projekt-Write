@@ -717,3 +717,30 @@ async fn all_elements_match_each_element() {
     assert_eq!(first.tag_ids.len(), 3);
     f.library.close().await;
 }
+
+/// Review of phase 24 (R2-7): undoing "tag" leaves the new tag to the copy;
+/// the step before, which brings back a tag of the same name, then fails and
+/// takes every other step with it.
+#[tokio::test]
+async fn undo_goes_on_when_a_copy_keeps_a_tag_named_like_a_deleted_one() {
+    let f = fixture().await;
+    let structure = f.library.structure();
+    let documents = f.library.documents();
+    let doc = documents
+        .create("Original", DocumentFormat::Md, b"x\n")
+        .await
+        .unwrap();
+    structure.tag_document(doc.id, "Entwurf").await.unwrap();
+    let tag = uuid(Some(&structure.tags().await.unwrap()[0].id));
+    structure.delete_tag(tag).await.unwrap();
+    structure.tag_document(doc.id, "Entwurf").await.unwrap();
+    let copy = documents.copy(doc.id, "Kopie").await.unwrap();
+    structure.copy_to(doc.id, copy.id).await.unwrap();
+
+    // Tagging again, deleting the tag, tagging for the first time.
+    for step in 1..=3 {
+        let undone = structure.undo().await;
+        assert!(matches!(undone, Ok(Some(_))), "undo {step}: {undone:?}");
+    }
+    f.library.close().await;
+}

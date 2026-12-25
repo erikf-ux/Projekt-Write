@@ -70,9 +70,15 @@ async function findInDocument(id: string, term: string): Promise<void> {
         }
       }
       // The word is in the title, a tag or a subnet: a find bar without
-      // results would only confuse.
+      // results would only confuse. The search goes with it, or it would mark
+      // what is typed later; the cursor goes back into the text.
       if (useFind.getState().bars[id]?.term === term) {
+        const inBar = globalThis.document.activeElement?.closest('[data-testid="find-bar"]') != null;
+        session.clearSearch();
         useFind.getState().close(id);
+        if (inBar) {
+          session.focus();
+        }
       }
       return;
     }

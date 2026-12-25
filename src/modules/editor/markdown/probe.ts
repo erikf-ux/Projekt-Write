@@ -113,10 +113,16 @@ function wordsOf(markdown: string): string[] {
   );
 }
 
+/** A link whose text is its address: written once, read twice. */
+const AUTOLINK = /<([a-z][a-z0-9+.-]*:[^\s<>]*|[^\s<>@]+@[^\s<>@]+)>/gi;
+
 /** The first word of `before` that is less often in `after`, or null. */
 export function lostWord(before: string, after: string): string | null {
   const counts = new Map<string, number>();
-  for (const word of wordsOf(after)) {
+  const twice = Array.from(after.matchAll(AUTOLINK), ([, address = '']) =>
+    address.includes(':') ? address : `mailto:${address}`,
+  );
+  for (const word of wordsOf(`${after}\n${twice.join('\n')}`)) {
     counts.set(word, (counts.get(word) ?? 0) + 1);
   }
   const kept = DROPPED.reduce((text, dropped) => text.replace(dropped, ' '), before);

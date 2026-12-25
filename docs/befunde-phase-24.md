@@ -239,6 +239,7 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | ST-20 | 2     | Rückgängig nimmt Kopien und importierten Elementen Subnetze und Tags für immer                                             | behoben |
 | ST-21 | 2     | Am Zeilenende getrennte Wörter in PDFs („Kran-/kenhaus“) werden nicht gefunden; Words geschützter Bindestrich verschwindet | behoben |
 | ST-22 | 3     | Subnetz- und Tag-Auswahl sowie der Filter des Explorers finden „Café“ nicht mit „cafe“; die Galerie hat kein Kontextmenü   | behoben |
+| ST-23 | 1     | Nach Suchen und Speichern meldet die App fälschlich, die Datenbank sei beschädigt, und rät, ein Backup wiederherzustellen  | behoben |
 
 ## App-Hülle, Einstellungen, Bedienung
 
@@ -280,6 +281,27 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | VIS-8  | 4     | Bei vielen Tabs sind die Titel auf wenige Buchstaben gekürzt                                                            | behoben |
 | VIS-9  | 4     | Bei starker Vergrößerung ist „Neues Dokument“ im Explorer abgeschnitten und der Titel in der Pfadzeile verschwindet     | behoben |
 | VIS-10 | 3     | Die Meldung zu einem unbekannten Dateityp verschweigt Code-Dateien; „Neue Code-Datei“ sagt nicht, dass die Endung fehlt | behoben |
+
+## Gegenlesen der Änderungen
+
+Andere Prüfer haben die Behebungen am Ende noch einmal unabhängig gelesen. Diese Befunde betreffen die Behebungen selbst, außer REV-7 und REV-14, die es schon vorher gab.
+
+| Nr.    | Stufe | Befund                                                                                                                                | Stand   |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| REV-1  | 1     | Text eines anderen Programms in einem formatierten Dokument wird ohne Version überschrieben, wenn kurz zuvor gespeichert wurde        | behoben |
+| REV-2  | 1     | Backups, denen eine verlorene Datei fehlt, verdrängen das letzte Backup, das sie noch enthält                                         | behoben |
+| REV-3  | 3     | „Notepad++ C++“ findet nichts, wenn ein Wort im Titel und eines im Tag steht; „Übung++“ findet den Tag nicht                          | behoben |
+| REV-4  | 3     | Titel, Tags und vor dem Update gelesene Dokumente mit weichen Trennzeichen werden nicht gefunden                                      | behoben |
+| REV-5  | 3     | Der Export lässt nicht lesbare Bilder weg, ohne sie zu nennen                                                                         | behoben |
+| REV-6  | 3     | Unter Windows verliert die Kopie eines Mediums den Schreibschutz, wenn sie noch in einem Programm offen ist (Ableitung im Code)       | behoben |
+| REV-7  | 3     | Rückgängig bricht ab und leert seine Liste, wenn eine Kopie einen Tag mit dem Namen eines gelöschten trägt                            | behoben |
+| REV-8  | 3     | Übliche Markdown-Dateien öffnen nur im Quelltext, wenn ein Verweis vor einem Doppelpunkt steht oder eine Nummer zweimal definiert ist | behoben |
+| REV-9  | 3     | Ein Link, dessen Text seine eigene Adresse ist, sperrt die Datei in den Quelltext                                                     | behoben |
+| REV-10 | 3     | Getippte Klammern wie `[Ticket]` werden nach dem Speichern zum Link, wenn die Datei `[Ticket]:` definiert                             | behoben |
+| REV-11 | 3     | Nach dem Öffnen eines Treffers, der nur im Titel steht, geht Getipptes ins Leere                                                      | behoben |
+| REV-12 | 3     | Markdown-Dateien mit Tausenden Kommentaren halten das Fenster an (3.000 Kommentare: 31 s, jetzt 0,05 s)                               | behoben |
+| REV-13 | 3     | „Abbrechen“ bleibt beim Export sichtbar, wenn es nichts mehr bewirkt                                                                  | behoben |
+| REV-14 | 3     | Das Feld zum Umbenennen erscheint nach einem Tabwechsel wieder und nimmt dem Text die Schreibmarke                                    | behoben |
 
 ## Noch nicht geprüft
 

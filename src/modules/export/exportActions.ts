@@ -314,6 +314,8 @@ export async function exportLibrary(
     useUi.getState().showNotice({ tone: 'info', key: 'export.cancelled' });
     return false;
   }
+  // From here on nothing can be cancelled any more: no button for it.
+  useUi.getState().showNotice({ tone: 'info', key: 'export.libraryProgress', params: { done, total } });
   const finished = await call('export_library_finish', { exportId });
   if (!finished.ok) {
     notifyError(finished.error);

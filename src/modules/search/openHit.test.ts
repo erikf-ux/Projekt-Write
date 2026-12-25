@@ -6,7 +6,13 @@ import type { SearchHit } from '@/types/generated/SearchHit';
 import { hitPage, openHit } from './openHit';
 
 /** The editor of the opened document: how often the find bar finds its text. */
-const editor = vi.hoisted(() => ({ count: 0, searchResults: vi.fn(), revealFirstResult: vi.fn() }));
+const editor = vi.hoisted(() => ({
+  count: 0,
+  searchResults: vi.fn(),
+  revealFirstResult: vi.fn(),
+  clearSearch: vi.fn(),
+  focus: vi.fn(),
+}));
 vi.mock(import('@/modules/editor/session'), async (original) => ({
   ...(await original()),
   getSession: () => editor as never,
@@ -84,6 +90,7 @@ describe('a document hit opens at its place', () => {
   beforeEach(() => {
     editor.searchResults.mockImplementation(() => ({ count: editor.count, index: 0 }));
     editor.revealFirstResult.mockReset();
+    editor.clearSearch.mockReset();
     useWorkspace.setState({
       openDocument: () => Promise.resolve(true),
       open: { studie: { loaded: true } as never },
@@ -113,5 +120,6 @@ describe('a document hit opens at its place', () => {
     editor.count = 0;
     await openHit(hit('document', 'Entwurf'));
     expect(useFind.getState().bars['studie']).toBeUndefined();
+    expect(editor.clearSearch).toHaveBeenCalledTimes(1);
   });
 });

@@ -1670,8 +1670,32 @@ async fn include_others(
             gone.insert(id);
         }
     }
+    // A tag that comes back while another one has its name by now (a copy kept
+    // it, see below): that one becomes the old tag again.
+    let mut returned: BTreeMap<String, String> = BTreeMap::new();
+    let back: Vec<TagRow> = target.tags.values().flatten().cloned().collect();
+    for tag in back {
+        if rows::get_tag(connection, &tag.id).await?.is_some() {
+            continue;
+        }
+        if let Some(holder) = rows::tag_by_key(connection, &tag.name_key).await?
+            && !change.keys.tags.contains(&holder.id)
+        {
+            others.extend(rows::tagged_with(connection, &holder.id).await?);
+            gone.insert(holder.id.clone());
+            returned.insert(holder.id.clone(), tag.id);
+            change.keys.tags.insert(holder.id.clone());
+            target.tags.insert(holder.id.clone(), None);
+            current.tags.insert(holder.id.clone(), Some(holder));
+        }
+    }
     let mut heir = None;
-    let tags: Vec<(String, Option<TagRow>)> = current.tags.clone().into_iter().collect();
+    let tags: Vec<(String, Option<TagRow>)> = current
+        .tags
+        .iter()
+        .filter(|(id, _)| !returned.contains_key(*id))
+        .map(|(id, row)| (id.clone(), row.clone()))
+        .collect();
     for (id, row) in tags {
         if target.tags.get(&id).is_some_and(Option::is_none) {
             let carriers = rows::tagged_with(connection, &id).await?;
@@ -1701,7 +1725,9 @@ async fn include_others(
         let mut tags: Vec<ElementTagRow> = Vec::new();
         for mut tag in std::mem::take(&mut then.tags) {
             if gone.contains(&tag.tag_id) {
-                let Some(heir) = &heir else { continue };
+                let Some(heir) = returned.get(&tag.tag_id).or(heir.as_ref()) else {
+                    continue;
+                };
                 tag.tag_id.clone_from(heir);
             }
             if !tags.iter().any(|t| t.tag_id == tag.tag_id) {

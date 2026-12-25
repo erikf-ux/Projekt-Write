@@ -67,6 +67,8 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Backups lassen sich nicht mehr in eine Bibliothek hinein wiederherstellen. Eine trotz Hinweis geöffnete alte Kopie öffnet sich beim nächsten Start ohne erneute Rückfrage.
 - Backups und Pakete, die entpackt ungewöhnlich groß wären, werden abgelehnt.
 - Temporäre Dateien, die ein anderes Programm noch benutzt, verhindern das Öffnen der Bibliothek nicht mehr. Lässt sich die Datenbank nicht ins Backup kopieren, spricht die Meldung nicht mehr von einer Aktualisierung.
+- Fehlt eine Datei, bleibt das neueste Backup erhalten, das sie noch enthält, auch über die eingestellte Zahl hinaus.
+- Die App meldet nicht mehr fälschlich, die Datenbank sei beschädigt.
 
 #### Autokorrektur und Sprachprüfung
 
@@ -106,6 +108,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Tags werden erst nach einem Klick auf „Zusammenführen“ zusammengeführt, nicht schon beim Blättern in der Liste.
 - Rückgängig nimmt Kopien und importierten Elementen keine Subnetze und Tags mehr.
 - Die Trefferliste folgt Änderungen: Gelöschte und umbenannte Elemente verschwinden oder zeigen ihren neuen Namen.
+- Weiche Trennzeichen in Titeln, Tags und Texten stören die Suche nicht mehr.
 
 #### Oberfläche
 
@@ -118,6 +121,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - In der Auswahl für Bilder und PDF-Verweise zeigen PDFs ohne Vorschau ihr Symbol statt eines defekten Bildes.
 - Beschriftungen im Mesh haben einen Rand in der Farbe der Fläche und bleiben vor Linien lesbar.
 - Im Versionsvergleich laufen lange Zeilen unter ihrem Text weiter, nicht unter der Zeilennummer.
+- Ein begonnenes Umbenennen endet mit dem Wechsel des Tabs.
 
 #### Markdown und Export
 
@@ -132,6 +136,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Der Export als TXT behält PDF-Verweise, Bildbeschreibungen und Fußnoten. Der Markdown-Export fragt, bevor etwas verloren geht.
 - Pakete enthalten die Tags des Dokuments.
 - Aus der Quelltextansicht wird formatierter Text gedruckt.
+- Der Export nennt Bilder und Dateien, die er weglassen musste.
 
 #### Medien und Mesh
 

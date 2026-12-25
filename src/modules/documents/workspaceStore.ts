@@ -2147,3 +2147,11 @@ setDocumentReloader(async () => {
   await useWorkspace.getState().closeTrashedTabs();
 });
 setDocumentSaver(() => useWorkspace.getState().saveLibraryTabs());
+
+// The field for a new title belongs to the tab it was opened in. Left with a
+// shortcut it would come back with the tab and take the cursor from the text.
+useWorkspace.subscribe((state, previous) => {
+  if (state.active !== previous.active && state.renaming !== null && state.renaming !== state.active) {
+    useWorkspace.setState({ renaming: null });
+  }
+});

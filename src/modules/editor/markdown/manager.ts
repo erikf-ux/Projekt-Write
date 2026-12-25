@@ -121,11 +121,17 @@ function keepRepeatedDefinitions(tokenizer: {
   def: (src: string) => DefinitionToken | undefined;
 }): void {
   const read = tokenizer.def.bind(tokenizer);
+  // Counted for each text on its own (its links are a new object).
+  const repeated = new WeakMap<object, number>();
   tokenizer.def = (src) => {
     const token = read(src);
     if (token) {
       const { links } = tokenizer.lexer.tokens;
-      while (token.tag in links) token.tag += REPEATED;
+      if (token.tag in links) {
+        const count = (repeated.get(links) ?? 0) + 1;
+        repeated.set(links, count);
+        token.tag += `${REPEATED}${count}`;
+      }
     }
     return token;
   };
@@ -175,24 +181,41 @@ interface Internals {
   parseFallbackToken: (token: MarkdownToken, implicitEmptyParagraphs?: boolean) => unknown;
   parseListToken: (token: MarkdownToken) => JSONContent | JSONContent[] | null;
   parseToken: (token: MarkdownToken) => JSONContent | JSONContent[] | null;
+  parseInlineTokens: (tokens: MarkdownToken[]) => JSONContent[];
   encodeTextForMarkdown: (text: string, node: JSONContent, parent?: JSONContent | null) => string;
 }
 
-/** `[label]` anywhere but at a definition or before a colon. */
-const LABEL = /\[((?:[^[\]\\]|\\.)+)\](?!:)/g;
+/** `[label]` anywhere but in a definition or as the text of `[text](address)`. */
+const LABEL = /(?<!^[ \t]*(?=\[(?:[^[\]\\]|\\.)+\]:))\[((?:[^[\]\\]|\\.)+)\](?!\()/gm;
 
 function labelKey(label: string): string {
   return label.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-/** The labels a text uses, with how often. */
-function labelsIn(markdown: string): Map<string, number> {
-  const labels = new Map<string, number>();
-  for (const match of markdown.matchAll(LABEL)) {
-    const label = labelKey(match[1] ?? '');
-    labels.set(label, (labels.get(label) ?? 0) + 1);
+/** The labels a text the editor keeps as it is uses. */
+function labelsIn(markdown: string): string[] {
+  return Array.from(markdown.matchAll(LABEL), (match) => labelKey(match[1] ?? ''));
+}
+
+/** The label a link or picture gets its address by; null if it has its own. */
+function referenceLabel(raw: string): string | null {
+  // An address of its own ends with `)` or `>`, or is the bare address.
+  if (!/^!?\[/.test(raw) || !raw.endsWith(']')) {
+    return null;
   }
-  return labels;
+  const inner = raw.replace(/^!?\[/, '').replace(/(?:\]\[)?\]$/, '');
+  const label = inner.lastIndexOf('][');
+  return labelKey(label < 0 ? inner : inner.slice(label + 2));
+}
+
+/** The label of a link definition kept as a raw block. */
+function definitionLabel(node: JSONContent): string | null {
+  const attrs = (node.attrs ?? {}) as Record<string, unknown>;
+  if (node.type !== 'rawBlock' || attrs['kind'] !== 'definition') {
+    return null;
+  }
+  const match = /^\[((?:[^[\]\\]|\\.)+)\]:/.exec(String(attrs['raw']));
+  return match ? labelKey(match[1] ?? '') : null;
 }
 
 /** Consecutive items of the same kind: tasks, or items without a checkbox. */
@@ -226,8 +249,10 @@ function encodeText(text: string, node: JSONContent, parent?: JSONContent | null
 export class ProjectWriteMarkdownManager extends MarkdownManager {
   /** Token types of the last `parse` that no extension could hold. */
   readonly unsupported = new Set<string>();
-  /** The link definitions of the text being read, with their labels. */
-  private readonly definitions = new Map<string, string>();
+  /** The labels links and pictures of the text being read use. */
+  private readonly usedLabels = new Set<string>();
+  /** The labels of the definitions the text being written holds. */
+  private readonly writtenLabels = new Set<string>();
 
   constructor(options: Omit<NonNullable<ConstructorParameters<typeof MarkdownManager>[0]>, 'marked'>) {
     // Tiptap only uses what an instance has: `Lexer`, `lexer`, `use`, `defaults`.
@@ -257,9 +282,8 @@ export class ProjectWriteMarkdownManager extends MarkdownManager {
     internals.parseFallbackToken = (token, implicitEmptyParagraphs) => {
       if (token.type === 'def') {
         // Whether a link uses it is known at the end (`withoutUsedDefinitions`).
-        const raw = (token.raw ?? '').trim();
-        this.definitions.set(raw, String(token['tag'] ?? ''));
-        return { type: 'rawBlock', attrs: { raw, kind: 'definition' } };
+        const label = labelKey(String(token['tag'] ?? ''));
+        return { type: 'rawBlock', attrs: { raw: (token.raw ?? '').trim(), kind: 'definition', label } };
       }
       const result = parseFallbackToken(token, implicitEmptyParagraphs);
       const type = token.type ?? '';
@@ -268,14 +292,50 @@ export class ProjectWriteMarkdownManager extends MarkdownManager {
       }
       return result;
     };
-    internals.encodeTextForMarkdown = encodeText;
+    const parseInlineTokens = internals.parseInlineTokens.bind(this);
+    internals.parseInlineTokens = (tokens) => {
+      for (const token of tokens) {
+        const label =
+          token.type === 'link' || token.type === 'image' ? referenceLabel(token.raw ?? '') : null;
+        if (label !== null) {
+          this.usedLabels.add(label);
+        }
+      }
+      return parseInlineTokens(tokens);
+    };
+    internals.encodeTextForMarkdown = (text, node, parent) => {
+      const encoded = encodeText(text, node, parent);
+      const plain = parent?.type !== 'codeBlock' && !(node.marks ?? []).some((mark) => mark.type === 'code');
+      return plain && this.writtenLabels.size > 0 ? this.withoutReferences(encoded) : encoded;
+    };
+  }
+
+  override serialize(document: JSONContent): string {
+    this.writtenLabels.clear();
+    const collect = (node: JSONContent): void => {
+      const label = definitionLabel(node);
+      if (label !== null) {
+        this.writtenLabels.add(label);
+      }
+      node.content?.forEach(collect);
+    };
+    collect(document);
+    return super.serialize(document);
+  }
+
+  /** `[label]` in the text would be a link if the file defines the label. */
+  private withoutReferences(encoded: string): string {
+    return encoded.replace(
+      /(\\.)|\[((?:[^[\]\\]|\\.)+)\]/gs,
+      (match, escaped: string | undefined, label: string) =>
+        escaped === undefined && this.writtenLabels.has(labelKey(label)) ? `\\${match}` : match,
+    );
   }
 
   override parse(markdown: string): JSONContent {
     this.unsupported.clear();
-    this.definitions.clear();
-    const document = super.parse(markdown);
-    return this.definitions.size === 0 ? document : this.withoutUsedDefinitions(document, markdown);
+    this.usedLabels.clear();
+    return this.withoutUsedDefinitions(super.parse(markdown));
   }
 
   /**
@@ -283,31 +343,30 @@ export class ProjectWriteMarkdownManager extends MarkdownManager {
    * others stay as raw blocks: what no link uses, and what is used in text
    * the editor keeps as it is (a footnote, an HTML block).
    */
-  private withoutUsedDefinitions(document: JSONContent, markdown: string): JSONContent {
-    const inText = labelsIn(markdown);
-    const inRaw = new Map<string, number>();
+  private withoutUsedDefinitions(document: JSONContent): JSONContent {
+    const inRaw = new Set<string>();
+    let definitions = 0;
     const collect = (node: JSONContent): void => {
       const attrs = (node.attrs ?? {}) as Record<string, unknown>;
-      if (node.type === 'rawBlock' && attrs['kind'] !== 'definition') {
-        for (const [label, count] of labelsIn(String(attrs['raw']))) {
-          inRaw.set(label, (inRaw.get(label) ?? 0) + count);
-        }
+      if (node.type === 'rawBlock' && attrs['kind'] === 'definition') {
+        definitions += 1;
+      } else if (node.type === 'rawBlock') {
+        labelsIn(String(attrs['raw'])).forEach((label) => inRaw.add(label));
       }
       node.content?.forEach(collect);
     };
     collect(document);
-    const used = (node: JSONContent): boolean => {
-      const attrs = (node.attrs ?? {}) as Record<string, unknown>;
-      if (node.type !== 'rawBlock' || attrs['kind'] !== 'definition') {
-        return false;
+    if (definitions === 0) {
+      return document;
+    }
+    const kept = (node: JSONContent): JSONContent[] => {
+      const { label, ...attrs } = (node.attrs ?? {}) as Record<string, unknown>;
+      if (node.type === 'rawBlock' && attrs['kind'] === 'definition') {
+        const used = this.usedLabels.has(String(label)) && !inRaw.has(String(label));
+        return used ? [] : [{ ...node, attrs }];
       }
-      const label = labelKey(this.definitions.get(String(attrs['raw'])) ?? '');
-      return inText.has(label) && !inRaw.has(label);
+      return [node.content === undefined ? node : { ...node, content: node.content.flatMap(kept) }];
     };
-    const without = (node: JSONContent): JSONContent =>
-      node.content === undefined
-        ? node
-        : { ...node, content: node.content.filter((child) => !used(child)).map(without) };
-    return without(document);
+    return { ...document, content: (document.content ?? []).flatMap(kept) };
   }
 }
