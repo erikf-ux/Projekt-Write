@@ -261,6 +261,11 @@ interface WorkspaceStore {
   /** Writes the recovery draft of a tab now. False when that failed. */
   saveDraft: (id: string) => Promise<boolean>;
   /**
+   * Before quitting: only what is neither saved nor in `discarded` (see
+   * `confirmUnsaved`) keeps a draft, with the text it has now.
+   */
+  settleDrafts: (discarded: ReadonlyMap<string, number>) => Promise<void>;
+  /**
    * Runs `change`, which gives a library document another text in Rust. What
    * its tab holds is saved first; then the tab shows the new text.
    */
@@ -529,6 +534,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     const revision = document.revision;
     if (text === document.savedText) {
       patch(id, { state: 'saved', error: null, losses: [] });
+      void discardDraft(id);
       return true;
     }
     patch(id, { state: 'saving', losses: [] });
@@ -568,6 +574,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     ) {
       // Unchanged files are never written (ADR 0015).
       patch(id, { state: 'saved', error: null, losses: [] });
+      void discardDraft(id);
       return true;
     }
     if (external.outside) {
@@ -685,6 +692,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     const updated = get().open[id];
     if (updated && !hasUnsavedChanges(updated)) {
       patch(id, { state: 'saved' });
+      void discardDraft(id);
       return;
     }
     patch(id, { state: 'pending' });
@@ -717,11 +725,12 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     }
   };
 
-  /** Writes the draft of a tab now, if it still has unsaved changes. */
+  /** Writes the draft of a tab now; without unsaved changes the draft goes. */
   const writeDraft = async (id: string): Promise<boolean> => {
     clearDraftTimer(id);
     const document = get().open[id];
     if (!document?.loaded || document.readOnly || !hasUnsavedChanges(document)) {
+      await discardDraft(id);
       return true;
     }
     drafted.add(id);
@@ -751,6 +760,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     clearDraftTimer(id);
     const document = get().open[id];
     if (!document || !drafted.delete(id)) {
+      await draftCalls.get(id);
       return;
     }
     const target = draftTarget(document);
@@ -775,10 +785,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     }
   };
 
-  const removeTab = (id: string) => {
+  /** The answer comes when Rust has removed the draft, too. */
+  const removeTab = (id: string): Promise<void> => {
     clearTimer(id);
     // Closing follows saving or discarding: the draft is not needed.
-    void discardDraft(id);
+    const discarded = discardDraft(id);
     sources.delete(id);
     saveEpochs.delete(id);
     closeSession(id);
@@ -793,6 +804,13 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       return { tabs, open, views, active, renaming: state.renaming === id ? null : state.renaming };
     });
+    return discarded;
+  };
+
+  /** Rust finds the draft of a file through the open file: that goes last. */
+  const removeExternalTab = async (id: string, fileId: string): Promise<void> => {
+    await removeTab(id);
+    closeExternalFile(fileId);
   };
 
   /** Reads a library document again; the editor starts anew with it. */
@@ -872,7 +890,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       const result = await call('document_read', { id });
       if (!result.ok) {
-        removeTab(id);
+        void removeTab(id);
         set({ lastError: result.error });
         return false;
       }
@@ -1008,7 +1026,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
 
     closeTab: async (id) => {
       if (get().views[id]) {
-        removeTab(id);
+        void removeTab(id);
         return true;
       }
       closing.add(id);
@@ -1029,11 +1047,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
             return false;
           }
         }
-        removeTab(id);
-        closeExternalFile(document.external.fileId);
+        await removeExternalTab(id, document.external.fileId);
         return true;
       }
-      removeTab(id);
+      void removeTab(id);
       // Stage 4: a version "beim Schließen" (Rust skips unchanged content).
       if (document?.loaded && !document.readOnly) {
         void call('document_version_close', { id });
@@ -1224,8 +1241,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       const result = await call('external_read', { id: info.id });
       if (!result.ok) {
-        removeTab(tab);
-        closeExternalFile(info.id);
+        await removeExternalTab(tab, info.id);
         set({ lastError: result.error });
         return false;
       }
@@ -1335,6 +1351,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         outsideDeferred: false,
         differsFromFile: false,
       });
+      // Rust has dropped the draft of the first file with it.
+      void discardDraft(id);
+      if (!unchangedSince) {
+        scheduleDraft(id);
+      }
       void get().refreshRecentFiles();
       return true;
     },
@@ -1516,8 +1537,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       // The tab shows the library document now, at the same place.
       const index = get().tabs.indexOf(id);
-      removeTab(id);
-      closeExternalFile(external.fileId);
+      void removeExternalTab(id, external.fileId);
       if (!(await get().openDocument(summary.id))) {
         return null;
       }
@@ -1574,6 +1594,8 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           set({ lastError: result.error });
           return false;
         }
+        // A draft in the old format does not fit the document any more.
+        void discardDraft(id);
         sources.delete(id);
         closeSession(id);
         const current = get().open[id] ?? document;
@@ -1608,7 +1630,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         if (!(await get().flush(id))) {
           return false;
         }
-        removeTab(id);
+        void removeTab(id);
       }
       const result = await call('document_delete', { id });
       if (!result.ok) {
@@ -1711,6 +1733,15 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     },
 
     saveDraft: (id) => writeDraft(id),
+
+    settleDrafts: async (discarded) => {
+      const { tabs, open } = get();
+      await Promise.all(
+        tabs.map((id) =>
+          discarded.has(id) && discarded.get(id) === open[id]?.revision ? discardDraft(id) : writeDraft(id),
+        ),
+      );
+    },
 
     changeDocument: async (id, change) => {
       if (!(await get().flush(id))) {

@@ -14,8 +14,11 @@ function inputs(): number {
   return Object.values(useWorkspace.getState().open).reduce((sum, { revision }) => sum + revision, 0);
 }
 
+/** What the user answered with "Verwerfen" at the last request to quit. */
+let discarded = new Map<string, number>();
+
 export async function requestQuit(): Promise<void> {
-  const discarded = new Map<string, number>();
+  discarded = new Map();
   let saved: boolean;
   let before: number;
   // Until the window closes the user may go on typing: what came in during
@@ -31,6 +34,10 @@ export async function requestQuit(): Promise<void> {
     await saveSessionNow();
     // Closing the app closes its tabs: versions "beim Schließen" (stage 4).
     await useWorkspace.getState().recordCloseVersions();
+    if (saved) {
+      // A draft that stays would be offered as crashed work.
+      await useWorkspace.getState().settleDrafts(discarded);
+    }
   } while (inputs() !== before);
   if (saved) {
     // Nothing is saved from here on, so nothing is taken either.
@@ -46,5 +53,9 @@ export async function requestQuit(): Promise<void> {
 
 export async function answerClosePrompt(quit: boolean): Promise<void> {
   useUi.setState({ closePrompt: false });
+  if (quit) {
+    // What could not be saved is offered at the next start.
+    await useWorkspace.getState().settleDrafts(discarded);
+  }
   await call('ui_close_response', { close: quit });
 }

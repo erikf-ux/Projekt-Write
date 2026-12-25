@@ -2578,6 +2578,23 @@ fn a_draft_put_off_with_later_survives_further_writing() {
     app.shut_down();
 }
 
+#[test]
+fn saving_a_file_under_another_name_ends_its_draft() {
+    let app = app_with_library();
+    let (_, id) = external_file_with_a_draft(&app, "Eins\n", "Eins\nZwei\n");
+    app.picker
+        .push(Some(app.path("Eigene Dateien/Brief 2.txt")));
+    call(
+        &app,
+        "external_save_as",
+        json!({ "id": id, "title": "Speichern unter", "text": "Eins\nZwei\n", "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    let app = after_a_crash(app);
+    assert_eq!(offered_drafts(&app), Vec::<Value>::new());
+    app.shut_down();
+}
+
 fn open_library(app: &TestApp, folder: &str, new: bool) {
     let folder = app.path(folder);
     std::fs::create_dir_all(&folder).unwrap();

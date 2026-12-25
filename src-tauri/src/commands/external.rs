@@ -25,6 +25,7 @@ use crate::services::external::{
 use crate::services::formats::DocumentFormats;
 use crate::services::import;
 use crate::services::locale::Locale;
+use crate::services::recovery::external_key;
 use crate::state::AppState;
 
 /// Longest dialog title accepted from the frontend.
@@ -300,6 +301,10 @@ pub async fn external_save_as(
         external.save_as(&id, &target, &save)
     })
     .await?;
+    // The text is saved; from now on the id finds the draft of the new file.
+    if let Err(error) = state.external_drafts.discard(&external_key(&current)) {
+        log::warn!("recovery draft of the first file not removed: {error}");
+    }
     Ok(Some(info))
 }
 
