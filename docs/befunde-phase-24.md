@@ -309,6 +309,14 @@ Andere Prüfer haben die Behebungen am Ende noch einmal unabhängig gelesen. Die
 | REV-19 | 2     | Unter Linux dauert das Öffnen eines Dokuments mit 50.000 Wörtern 3 bis 4 s statt 0,3 s: WebKit sucht die neue Regel für Fußnoten bei jedem Absatz im ganzen restlichen Text (CI-Lauf 165). Der Test ließ bis 5 s zu; seine Grenze ist jetzt 1,5 s | behoben |
 | REV-20 | 3     | Der Fokusrahmen um Galerie, Mesh und Medien liegt außerhalb seines Bereichs: Er ragt in Tableiste und Explorer, ist am Fensterrand abgeschnitten und kostet beim Scrollen der Galerie unter Linux 3 bis 4 ms je Bild                              | behoben |
 
+## Lieferung
+
+| Nr.   | Stufe | Befund                                                                                                                                                                                                                                                                                                       | Stand   |
+| ----- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| LIE-1 | 1     | War der Datenträger einmal kurz voll, meldet die App alles Weitere als gespeichert, nach dem Neustart fehlt es: SQLite nimmt die Schreibaktion selbst zurück, SQLx 0.9.0 merkt das nicht und schließt danach keine Transaktion mehr ab. Behoben mit SQLx 0.9.1; belegt auf einem wirklich vollen Datenträger | behoben |
+
+Der Prüflauf zur Lieferung wurde am 24. Dezember vom Nutzungslimit abgebrochen, sein Zwischenergebnis erst am 25. Dezember beim Aufräumen ausgewertet. Er hatte Abhängigkeiten, Sicherheitsmeldungen, CI und Installer-Test gelesen; außer LIE-1 stand nichts Offenes darin.
+
 ## Noch nicht geprüft
 
-Lieferung (CI, Installer, Abhängigkeiten) und Leistung nur mit den vorhandenen Messungen, nicht in einem eigenen Durchgang.
+Leistung nur mit den vorhandenen Messungen, nicht in einem eigenen Durchgang. Der Rest der Lieferung (Testlücken, Installer von Hand) ebenso.

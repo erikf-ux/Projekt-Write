@@ -39,3 +39,11 @@ Geprüft: `sqlx-sqlite` übersetzt unverändert gegen `libsqlite3-sys` 0.39.1. A
 - Die Kopie wird nicht gepflegt. Ändert sich an `sqlx-sqlite` 0.9.0 nichts, gibt es auch nichts nachzuziehen. Eine neue SQLx-Version ersetzt die Kopie, statt dass sie nachgebaut wird.
 - `THIRD-PARTY-LICENSES` führt `sqlx-sqlite` weiter mit seiner Lizenz und `libsqlite3-sys` 0.39.1. `cargo audit` und `cargo deny` prüfen ohne Ausnahme.
 - `deny.toml` verbietet weiter `rusqlite`. `libsqlite3-sys` kommt nur über SQLx in den Baum (Abschnitt 7).
+
+## Nachtrag (25. Dezember 2026, Phase 24): SQLx 0.9.1 ersetzt die Kopie
+
+SQLx 0.9.1 lässt `libsqlite3-sys` ab 0.30.1 bis unter 0.41 zu. Die App nutzt jetzt die veröffentlichte Fassung; der Eintrag `[patch.crates-io]` ist entfernt, `Cargo.lock` nennt weiter `libsqlite3-sys` 0.39.1 (SQLite 3.54.1). Die Untergrenze 0.39 steht nicht mehr im Manifest. Gegen einen Rückfall schützen das Lockfile und `cargo audit` in der CI.
+
+Dringend wurde der Wechsel durch einen Fehler in 0.9.0 (LIE-1): Nimmt SQLite eine Transaktion selbst zurück, etwa bei vollem Datenträger, zählt SQLx 0.9.0 sie weiter als offen. Jede folgende Transaktion ist dann nur ein Sicherungspunkt und wird nie abgeschlossen. `src-tauri/tests/auto_rollback.rs` prüft das.
+
+Der Ordner `src-tauri/vendor/sqlx-sqlite/` wird nicht mehr gebraucht. Ihn zu löschen ist noch offen (`docs/status.md`).

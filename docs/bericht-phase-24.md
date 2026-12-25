@@ -5,15 +5,15 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 - **Anlass:** Freigabe des Auftraggebers vom 24. Dezember 2026: „Setze fort, Verbrenne meine tokens verwende mehrere agenten ua mache es perfekt“.
 - **Plan:** `docs/plan-phase-24.md`.
 - **Arbeitsweise:** mehrere Prüfer nebeneinander, jeder mit eigener Arbeitskopie. Jeder Befund brauchte einen Beleg, bevor er zählte. Andere Prüfer haben die Änderungen danach unabhängig gegengelesen.
-- **Neue Abhängigkeiten:** keine. `windows-sys` nutzt drei weitere Teile derselben Fassung.
+- **Neue Abhängigkeiten:** keine. SQLx steigt von 0.9.0 auf 0.9.1, die gepatchte Kopie von `sqlx-sqlite` wird nicht mehr benutzt (ADR 0018); SQLite bleibt bei 3.54.1. `windows-sys` nutzt drei weitere Teile derselben Fassung.
 - **Migration der Bibliothek:** keine. PDF- und Office-Dateien liest die App nach dem Update einmal neu für die Suche.
 
 ## Ergebnis in Kürze
 
-- **236 belegte Befunde, alle behoben.** 29 davon betrafen Datenverlust, Sicherheit oder Absturz, 70 Funktionen, die nicht taten, was sie anbieten, 137 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
+- **237 belegte Befunde, alle behoben.** 30 davon betrafen Datenverlust, Sicherheit oder Absturz, 70 Funktionen, die nicht taten, was sie anbieten, 137 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
 - **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
 - **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
-- **Tests:** 1.580 Vitest-Tests (vorher 1.070), 882 Rust-Tests (vorher 766), 25 E2E-Specs.
+- **Tests:** 1.580 Vitest-Tests (vorher 1.070), 883 Rust-Tests (vorher 766), 25 E2E-Specs.
 - **CI:** Lauf 166 unter Linux grün, unter Windows ein Test rot (Import, siehe unten). Lauf 167 prüft die Korrektur.
 
 ## Was wurde implementiert?
@@ -31,6 +31,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 | KI-Assistent und Sicherheit     | 16      | Verständliche Meldungen, Kürzungen nur mit Hinweis, sicheres Abbrechen; hineingezogene Links ersetzen die App nicht mehr                                                                                                      |
 | App-Hülle, Bedienung, Aussehen  | 31      | Tastenkürzel wirken nicht hinter Dialogen, der Fokus bleibt, wo er hingehört, Platz auch bei 200 % Zoom, Kontrastmodus von Windows                                                                                            |
 | Gegenlesen der Behebungen       | 20      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
+| Lieferung                       | 1       | Nach einem kurz vollen Datenträger ging alles Weitere beim Neustart verloren, obwohl die App es als gespeichert meldete (LIE-1); behoben mit SQLx 0.9.1                                                                       |
 
 Die Wünsche aus den Phasen 15 bis 23 wurden mitgeprüft. Beim Wischen (F-71) bewegte sich im Einstellungsdialog bei 50, 100, 150 und 200 % nur der Inhalt; Seite, Baum und Text dahinter blieben stehen.
 
@@ -56,7 +57,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
 ## Welche Tests wurden durchgeführt?
 
 - **`npm run check`:** Prettier, ESLint, Typprüfung, 1.580 Vitest-Tests.
-- **Rust:** rustfmt, Clippy mit und ohne `--features e2e`, 882 Tests, Lizenzliste ohne Abweichung.
+- **Rust:** rustfmt, Clippy mit und ohne `--features e2e`, 883 Tests, Lizenzliste ohne Abweichung.
 - **E2E lokal (Linux):** 25 von 25 Specs mit Netzwerkaufzeichnung bestanden, keine Verbindung nach außen. In zwei Läufen davor scheiterte je einmal nur die Zeitgrenze der Galerie (51 und 52 statt 50 ms, siehe Messung).
 - **Neue Prüfungen der Phase:**
   - Zufällige Befehlsfolgen: 3.000 Abläufe aus Speichern, Schließen, Umwandeln, Wiederherstellen, Änderungen von außen und Beenden, ohne Hänger und ohne Textverlust.

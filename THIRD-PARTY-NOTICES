@@ -15298,7 +15298,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-sqlx 0.9.0
+sqlx 0.9.1
+sqlx-core 0.9.1
+sqlx-macros 0.9.1
+sqlx-macros-core 0.9.1
+sqlx-sqlite 0.9.1
 ==============================================================================
 
 Apache License
@@ -15505,7 +15509,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ==============================================================================
-sqlx 0.9.0
+sqlx 0.9.1
+sqlx-core 0.9.1
+sqlx-macros 0.9.1
+sqlx-macros-core 0.9.1
+sqlx-sqlite 0.9.1
 ==============================================================================
 
 Copyright (C) SQLx Contributors
@@ -15534,24 +15542,6 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
-
-==============================================================================
-sqlx-core 0.9.0
-sqlx-macros 0.9.0
-sqlx-macros-core 0.9.0
-sqlx-sqlite 0.9.0
-==============================================================================
-
-../LICENSE-APACHE
-
-==============================================================================
-sqlx-core 0.9.0
-sqlx-macros 0.9.0
-sqlx-macros-core 0.9.0
-sqlx-sqlite 0.9.0
-==============================================================================
-
-../LICENSE-MIT
 
 ==============================================================================
 stable_deref_trait 1.2.1
