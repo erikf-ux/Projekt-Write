@@ -14,7 +14,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 - **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
 - **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
 - **Tests:** 1.580 Vitest-Tests (vorher 1.070), 882 Rust-Tests (vorher 766), 25 E2E-Specs.
-- **CI:** Lauf 166 unter Linux grün, unter Windows ein Test rot (Import, siehe unten). Lauf 167 mit der Korrektur steht noch aus.
+- **CI:** Lauf 166 unter Linux grün, unter Windows ein Test rot (Import, siehe unten). Lauf 167 prüft die Korrektur.
 
 ## Was wurde implementiert?
 
@@ -40,14 +40,14 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
 
 | Messung                                               | Wert                     | Ziel                     |
 | ----------------------------------------------------- | ------------------------ | ------------------------ |
-| Kaltstart mit der Referenzbibliothek                  | 1,38 s                   | ≤ 2 s                    |
-| Kaltstart, kleine Bibliothek                          | 0,72 s                   | ≤ 2 s                    |
-| Kaltstart, Tabs der letzten Sitzung                   | 1,43 s                   | ≤ 2 s                    |
-| Tippen, 50.000 Wörter, Sprachprüfung an               | Median 23 ms, 95 % 60 ms | 95 % ≤ 50 ms             |
-| Tippen in der Code-Datei mit 10.001 Zeilen            | Median 25 ms, 95 % 42 ms | 95 % ≤ 50 ms             |
-| Tippen, während PDFs gelesen werden                   | Median 20 ms, 95 % 33 ms | 95 % ≤ 50 ms             |
-| Galerie, zweiter Durchgang                            | Median 40 ms, 95 % 48 ms | Testgrenze 50 ms         |
-| Arbeitsspeicher im Leerlauf, Referenzbibliothek (PSS) | 590 MB                   | ≤ 500 MB (Referenzgerät) |
+| Kaltstart mit der Referenzbibliothek                  | 1,57 s                   | ≤ 2 s                    |
+| Kaltstart, kleine Bibliothek                          | 0,67 s                   | ≤ 2 s                    |
+| Kaltstart, Tabs der letzten Sitzung                   | 1,38 s                   | ≤ 2 s                    |
+| Tippen, 50.000 Wörter, Sprachprüfung an               | Median 28 ms, 95 % 55 ms | 95 % ≤ 50 ms             |
+| Tippen in der Code-Datei mit 10.001 Zeilen            | Median 26 ms, 95 % 46 ms | 95 % ≤ 50 ms             |
+| Tippen, während PDFs gelesen werden                   | Median 20 ms, 95 % 32 ms | 95 % ≤ 50 ms             |
+| Galerie, zweiter Durchgang                            | Median 38 ms, 95 % 45 ms | Testgrenze 50 ms         |
+| Arbeitsspeicher im Leerlauf, Referenzbibliothek (PSS) | 605 MB                   | ≤ 500 MB (Referenzgerät) |
 | Netzwerk                                              | keine Verbindung         | keine Verbindung         |
 
 - **Galerie:** Der Wert liegt in diesem Container nahe an der Testgrenze und schwankt mit dem Rechner: Der Stand vor Phase 24 kam an einem Tag auf 40 bis 45 und auf 47 bis 56 ms (95 %). Den Anteil, der an der App lag, behebt REV-20. Danach bestand der neue Stand den Test im Wechsel mit dem alten zweimal (47 und 48 ms), der alte kam auf 50 und 54 ms.
@@ -63,7 +63,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
   - Autokorrektur gegen einen Korpus richtiger Wörter und Tippfehler; ein zweiter Korpus mit 210 richtigen Wörtern blieb unverändert.
   - Bildschirmfotos aller Ansichten in hell und dunkel, Deutsch und Englisch, in mehreren Fenstergrößen und mit 150 und 200 % Zoom.
 - **Geänderte Tests:** Einige alte Tests hielten fehlerhaftes Verhalten fest, zum Beispiel den Abbruch des ganzen Exports bei einer nicht lesbaren Datei. Sie prüfen jetzt das richtige Verhalten. Abgeschwächt wurde kein Test.
-- **CI:** Lauf 166 unter Linux grün, Lauf 167 steht noch aus (siehe unten).
+- **CI:** Lauf 166 unter Linux grün, Lauf 167 folgt (siehe unten).
 
 ## Was konnte nicht getestet werden und warum?
 
