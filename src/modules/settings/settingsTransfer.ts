@@ -5,6 +5,8 @@
  * the interface only shows the changes and hands back the token.
  */
 import type { Locale, MessageKey } from '@/i18n';
+import { formatChord } from '@/modules/commands/keymap';
+import { findCommand } from '@/modules/commands/registry';
 import { useBackup } from '@/modules/backup/backupStore';
 import { useSuggestions } from '@/modules/mesh/suggestionStore';
 import type { CustomTheme } from '@/types/generated/CustomTheme';
@@ -64,11 +66,25 @@ const THEMES: Record<string, MessageKey> = {
   dark: 'settings.theme.dark',
 };
 
+/** The parts of a setting that has several. */
+const PARTS: Record<string, MessageKey> = {
+  visible: 'settings.transfer.part.visible',
+  width: 'settings.transfer.part.width',
+  wordsPerMinute: 'settings.transfer.part.wordsPerMinute',
+  enabled: 'settings.transfer.part.enabled',
+  rules: 'settings.transfer.part.rules',
+  autocorrect: 'settings.transfer.part.autocorrect',
+  autocorrectAsked: 'settings.transfer.part.autocorrectAsked',
+  defaultLanguage: 'language.settings.default',
+  detect: 'language.settings.detect',
+};
+
 const LANGUAGES: Record<string, string> = { de: 'Deutsch', en: 'English' };
 
 /**
  * A value of the preview as text: zoom in percent, themes and languages by
- * name, on/off, numbers in the interface language, objects as `name: value`.
+ * name, on/off, numbers in the interface language, shortcuts with the name of
+ * their command, other settings with several parts as `part: value`.
  */
 export function formatSettingValue(
   t: Translate,
@@ -111,7 +127,23 @@ export function formatSettingValue(
   if (key === 'language' && typeof value === 'string') {
     return value === 'system' ? t('settings.language.system') : (LANGUAGES[value] ?? value);
   }
+  if (key === 'keybindings' && typeof value === 'object' && value !== null) {
+    return formatKeybindings(t, locale, value as Record<string, unknown>);
+  }
   return formatValue(t, locale, value);
+}
+
+/** The commands by name with their keys as on the keyboard. */
+function formatKeybindings(t: Translate, locale: Locale, value: Record<string, unknown>): string {
+  const platform = useUi.getState().state?.platform ?? 'windows';
+  const entries = Object.entries(value).map(([id, chords]) => {
+    const command = findCommand(id);
+    const keys = Array.isArray(chords)
+      ? chords.map((chord) => formatChord(String(chord), locale, platform)).join(', ')
+      : '';
+    return `${command ? t(command.titleKey) : id}: ${keys || t('shortcuts.none')}`;
+  });
+  return entries.join('; ') || '–';
 }
 
 function isSurfaceSettings(value: unknown): value is SurfaceSettings {
@@ -152,7 +184,12 @@ function formatValue(t: Translate, locale: Locale, value: unknown): string {
     const entries = Object.entries(value);
     return entries.length === 0
       ? '–'
-      : entries.map(([name, item]) => `${name}: ${formatValue(t, locale, item)}`).join('; ');
+      : entries
+          .map(([name, item]) => {
+            const label = PARTS[name];
+            return `${label ? t(label) : name}: ${formatValue(t, locale, item)}`;
+          })
+          .join('; ');
   }
   return JSON.stringify(value);
 }

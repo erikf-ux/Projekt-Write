@@ -6,7 +6,7 @@
 import { Trash2, Upload } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { errorText } from '@/components/errorText';
-import { useT } from '@/i18n';
+import { useLocale, useT } from '@/i18n';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
 import type { LanguageSetting } from '@/types/generated/LanguageSetting';
@@ -505,6 +505,7 @@ function Surface({ value }: { value: SurfaceSettings }) {
 /** Zoom strength of wheel and pinch in the Mesh and the PDF view (ADR 0033). */
 function ZoomSpeed({ value }: { value: number }) {
   const t = useT();
+  const locale = useLocale((state) => state.locale);
   const id = useId();
   const [draft, setDraft] = useState<number | null>(null);
   const shown = draft ?? value;
@@ -526,7 +527,7 @@ function ZoomSpeed({ value }: { value: number }) {
         max={4}
         step={0.25}
         value={shown}
-        aria-valuetext={t('settings.zoomSpeed.value', { value: shown.toLocaleString() })}
+        aria-valuetext={t('settings.zoomSpeed.value', { value: shown.toLocaleString(locale) })}
         data-testid="zoom-speed"
         className="w-40 accent-accent"
         onChange={(event) => {
@@ -545,7 +546,7 @@ function ZoomSpeed({ value }: { value: number }) {
         }}
       />
       <output className="min-w-12" data-testid="zoom-speed-value">
-        {t('settings.zoomSpeed.value', { value: shown.toLocaleString() })}
+        {t('settings.zoomSpeed.value', { value: shown.toLocaleString(locale) })}
       </output>
     </div>
   );

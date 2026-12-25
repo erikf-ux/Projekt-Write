@@ -18,11 +18,10 @@ const commands = [
   definition('document.new', 'command.document.new'),
   definition('palette.show', 'command.palette.show'),
 ];
-let current: Record<string, string[]> = {};
+const saved = vi.fn<(next: Record<string, readonly string[]>) => void>();
 
 function Settings({ start }: { start: Record<string, string[]> }) {
   const [overrides, setOverrides] = useState(start);
-  current = overrides;
   return (
     <ShortcutSettings
       commands={commands}
@@ -33,7 +32,8 @@ function Settings({ start }: { start: Record<string, string[]> }) {
       overrides={overrides}
       platform="windows"
       onChange={(next) => {
-        setOverrides(next as Record<string, string[]>);
+        saved(next);
+        setOverrides(next);
       }}
       onRecording={vi.fn()}
     />
@@ -48,13 +48,14 @@ const button = (id: string, name: string) =>
 describe('ShortcutSettings', () => {
   beforeEach(() => {
     useLocale.setState({ locale: 'de' });
+    saved.mockClear();
   });
 
   it('gives the focus back after a recording, whether it assigned or was cancelled', () => {
     render(<Settings start={{}} />);
     fireEvent.click(change('document.new'));
     fireEvent.keyDown(screen.getByTestId('shortcut-recorder'), { key: 'j', ctrlKey: true });
-    expect(current).toEqual({ 'document.new': ['Ctrl+J'] });
+    expect(saved).toHaveBeenLastCalledWith({ 'document.new': ['Ctrl+J'] });
     expect(document.activeElement).toBe(change('document.new'));
     fireEvent.click(change('document.new'));
     fireEvent.keyDown(screen.getByTestId('shortcut-recorder'), { key: 'Escape' });
@@ -82,7 +83,7 @@ describe('ShortcutSettings', () => {
     expect(screen.getByTestId('shortcut-conflict-question')).toBeInTheDocument();
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
     expect(screen.queryByTestId('shortcut-conflict-question')).toBeNull();
-    expect(current).toEqual({});
+    expect(saved).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(change('document.new'));
   });
 
@@ -90,9 +91,9 @@ describe('ShortcutSettings', () => {
     render(<Settings start={{ 'document.new': [], 'palette.show': ['Ctrl+N'] }} />);
     fireEvent.click(button('document.new', 'Standard'));
     // Until now both commands would have had Ctrl+N, and neither worked.
-    expect(current).toEqual({ 'document.new': [], 'palette.show': ['Ctrl+N'] });
+    expect(saved).not.toHaveBeenCalled();
     fireEvent.click(document.activeElement as HTMLElement);
-    expect(current).toEqual({ 'palette.show': [] });
+    expect(saved).toHaveBeenCalledExactlyOnceWith({ 'palette.show': [] });
   });
 
   it('ends a recording when the search field is used', () => {

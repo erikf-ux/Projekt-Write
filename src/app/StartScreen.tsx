@@ -166,9 +166,9 @@ function AutocorrectChoice() {
     <div
       role="radiogroup"
       aria-labelledby="first-start-autocorrect"
+      aria-describedby="first-start-autocorrect-text"
       className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1"
       data-testid="first-start-autocorrect"
-      title={t('start.autocorrect.text')}
     >
       <span id="first-start-autocorrect" className="text-ui font-medium">
         {t('start.autocorrect.title')}
@@ -187,6 +187,10 @@ function AutocorrectChoice() {
           {t(value ? 'start.autocorrect.on' : 'start.autocorrect.off')}
         </label>
       ))}
+      {/* In sight, not in a tooltip: the keyboard reaches none. */}
+      <p id="first-start-autocorrect-text" className="text-ui basis-full text-muted">
+        {t('start.autocorrect.text')}
+      </p>
     </div>
   );
 }
