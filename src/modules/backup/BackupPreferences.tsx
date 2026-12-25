@@ -55,6 +55,11 @@ export function BackupPreferences() {
           <span className="text-muted">{t('settings.backup.defaultTarget')}</span>
         ) : null}
       </p>
+      {overview.missingTarget ? (
+        <p role="alert" className="text-ui mt-1 text-danger" data-testid="backup-target-missing">
+          {t('settings.backup.targetMissing', { target: overview.missingTarget })}
+        </p>
+      ) : null}
       {overview.sameDrive ? (
         <p role="alert" className="text-ui mt-1 text-danger" data-testid="backup-same-drive">
           {t('settings.backup.sameDrive')}
@@ -70,7 +75,7 @@ export function BackupPreferences() {
         >
           {t('settings.backup.chooseTarget')}
         </button>
-        {!overview.defaultTarget ? (
+        {!overview.defaultTarget || overview.missingTarget ? (
           <button
             type="button"
             className={BUTTON}

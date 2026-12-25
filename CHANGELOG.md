@@ -4,6 +4,79 @@ Alle wesentlichen Änderungen an Project Write. Format nach [Keep a Changelog](h
 
 ## [Unreleased]
 
+### Phase 24 – Qualitätsdurchgang
+
+Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
+
+#### Schreiben
+
+- Beim Einfügen in Textdateien und in die Quelltextansicht bleiben leere Zeilen erhalten.
+- „Als reinen Text einfügen“ übernimmt jedes Zeichen, auch `*` und `_`, und macht aus Adressen keine Links.
+- Listen aus Word kommen als richtige Listen an, mit Ebenen und Nummern; Zellen aus Excel werden als Tabelle eingefügt, nicht als Bild. Ein in der App kopiertes Bild behält Unterschrift, Größe und Link.
+- Tabellen lassen sich ändern: Zeilen und Spalten einfügen und löschen, erste Zeile als Kopfzeile (in `.pwrite`), Tabelle löschen – im Kontextmenü, im Menü „Format“ und in der Palette. Mehrere markierte Zellen gelten zusammen: in der Statusleiste, für die KI und im Kontextmenü.
+- Aufgaben stehen neben ihrem Kästchen, auch im Druck; der Haken ist auch ohne Hintergrundgrafiken zu sehen.
+- Nach einer Fußnote, einem Bild oder einem PDF-Verweis am Zeilenende steht keine leere Zeile mehr. Neben einem Bild links sind Nummern, Aufzählungszeichen und der Strich von Zitaten zu sehen.
+- Fett, Kursiv oder ein Link über Zeilenumbrüche, Bilder, PDF-Verweise und Fußnoten hinweg hält das Speichern nicht mehr an; unter einem neuen Bild lässt sich mit `Umschalt + Enter` weiterschreiben. Text aus Word mit leeren Zeilen oder Fußnoten lässt sich ohne Rückfrage als Markdown speichern.
+- `Strg + /` fragt zuerst nach, wenn Markdown Inhalte nicht halten kann, statt sie still zu vereinfachen.
+- Beim Tippen macht `- [ ] ` eine Aufgabe, auch mitten in einer Liste, und `[Text](Adresse)` einen Link. Rechnungen wie `5 * 3 * 2` bleiben stehen.
+- Adressen vor einem Satzzeichen oder in Klammern werden zu Links. Der Link-Dialog ergänzt www- und E-Mail-Adressen und kennt Links auf Bildern; beim Weiterschreiben bleibt der verlinkte Text stehen.
+- In Textdateien, in der Quelltextansicht und in Codeblöcken rückt `Tab` ein, `Umschalt + Tab` nimmt es zurück; `Esc` und danach `Tab` verlässt den Text. Auch viele markierte Zeilen rückt es ohne Verzögerung ein.
+- In schreibgeschützten Dokumenten ändern Formatbefehle und „Rückgängig“ nichts mehr; der Tab lässt sich schließen.
+
+#### Speichern und Wiederherstellen
+
+- Was getippt wird, während ein Dokument gespeichert, geschlossen, umgewandelt oder die App beendet wird, geht nicht mehr verloren.
+- Nach einem Absturz bietet die App auch ungespeicherte Änderungen externer Dateien an. „Später“ behält den Text, auch wenn man weiterschreibt oder die Bibliothek wechselt. Gespeicherte oder verworfene Texte erscheinen nicht mehr als Absturz.
+- Versionen und gesicherte Texte lassen sich auch wiederherstellen, wenn die Datei fehlt, beschädigt ist oder das Dokument inzwischen umgewandelt wurde. Die Wiederherstellung sagt, wenn danach noch etwas geändert wurde.
+- „Gespeichert“ erscheint nach einem fehlgeschlagenen Speichern erst wieder, wenn die Datei den gezeigten Text hat.
+- Jeder Tab lässt sich schließen, auch wenn seine Datei nicht gespeichert werden kann; „Abbrechen“ beendet auch „Alle schließen“. Wartet eine Warnung über dem Text auf Antwort, sagen Schließen, Löschen, Kopieren und „Version speichern“ das jetzt. Beim Beenden nennt die App die nicht gespeicherten Dokumente und sagt, was mit ihrem Text geschieht.
+- Die Sitzung merkt sich bis zu 500 Tabs.
+- „Rückgängig“ und „Wiederholen“ speichern und schließen ein offenes Dokument, bevor es in den Papierkorb kommt.
+- Die Historie enthält auch den Stand vor der ersten Änderung, etwa den eines importierten Dokuments, und läuft nach dem Zurückstellen der Uhr weiter.
+- Der Versionsvergleich klappt gleiche Abschnitte ein und springt mit „Vorherige Änderung“ und „Nächste Änderung“ weiter.
+- Text, den ein anderes Programm in eine Datei der Bibliothek geschrieben hat, wird immer zu einer Version, bevor ihn das Speichern ersetzt.
+- Stehen zwei Tabs für dieselbe Datei, sichert die App den ungespeicherten Text beider.
+- Tippen in langen externen Dateien ist so schnell wie in Dokumenten der Bibliothek.
+
+#### Suchen und Ersetzen
+
+- Suchen beginnt am Cursor, `Enter` zeigt zuerst den ersten Treffer, und „Ersetzen“ ändert genau den angezeigten.
+- Bei regulären Ausdrücken setzen `$1` und `$&` Teile des Treffers ein, in Code auch `\n` und `\t`. `^` und `$` gelten in Code für jede Zeile.
+
+#### Externe Dateien und Code
+
+- Ändert ein anderes Programm eine offene Datei während des Tippens, beantwortet keine Taste mehr aus Versehen die Frage. Ungespeicherter Text geht so nicht mehr verloren.
+- „Speichern unter“ fragt auch dann vor dem Ersetzen, wenn Project Write die Endung ergänzt. Auf eine Verknüpfung erhält es die Verknüpfung. Dateien mit sehr langen oder alten Namen lassen sich speichern.
+- Ein Tab bleibt benutzbar, wenn seine Datei aus einem anderen Tab überschrieben wird. Eine große Datei, die zweimal geöffnet wird, fragt einmal und bekommt einen Tab.
+- Eine Datei der Bibliothek öffnet über „Datei öffnen …“ als ihr Dokument, nicht als zweite Kopie.
+- „Neu laden“ behält den Cursor. In Code holt `Strg + Z` die eigene Fassung zurück.
+- Ist eine verschwundene Datei wieder da, endet die Frage von selbst. „Weiter bearbeiten“ fragt nicht mehr alle zwei Sekunden. Alte Mac-Zeilenenden werden vor dem Speichern gemeldet.
+- Code: `Tab` übernimmt Vorschläge und springt zum Tabstopp; in Kommentaren und Zeichenketten stören keine Vorschläge mehr. Rückgängig und Wiederholen im Menü wirken auch in Code.
+- Code: neue Tasten wie in VS Code, auch auf deutscher Tastatur (`Strg + L`, `Strg + Umschalt + L`, Falten, zur Klammer springen), Falten in elf weiteren Sprachen, die Kommentartaste für INI, JSON und Diff und Schlüsselwörter für neun weitere Sprachen.
+
+#### Backup und Bibliothek
+
+- Die Aufbewahrung entfernt nur noch die eigenen täglichen Backups, nie selbst benannte Kopien und nie das eben erstellte. Eine zeitweise falsch gestellte Uhr hält die täglichen Backups nicht mehr auf.
+- Beim Wiederherstellen eines Backups gelangt kein Text der bisherigen Bibliothek mehr in die wiederhergestellte. Vor einem Backup werden offene Änderungen gespeichert.
+- „Abbrechen“ wirkt auch bei „Backup prüfen“ und beim Wiederherstellen.
+- Fehlt die Datei eines Dokuments, entsteht das Backup trotzdem und nennt das Dokument; auch nach einem Update öffnet sich die Bibliothek.
+- Eine geleerte Datenbank wird als beschädigt gemeldet und nicht mehr durch eine leere ersetzt.
+- Auch während eines langen Backups werden Entwürfe für die Wiederherstellung gesichert.
+- Ist das gewählte Backup-Ziel nicht erreichbar, sagen es die Einstellungen und die Meldung. Ein fehlgeschlagenes tägliches Backup wird gemeldet.
+- Backups lassen sich nicht mehr in eine Bibliothek hinein wiederherstellen. Eine trotz Hinweis geöffnete alte Kopie öffnet sich beim nächsten Start ohne erneute Rückfrage.
+- Backups und Pakete, die entpackt ungewöhnlich groß wären, werden abgelehnt.
+- Temporäre Dateien, die ein anderes Programm noch benutzt, verhindern das Öffnen der Bibliothek nicht mehr. Lässt sich die Datenbank nicht ins Backup kopieren, spricht die Meldung nicht mehr von einer Aktualisierung.
+
+#### Autokorrektur und Sprachprüfung
+
+- Die Autokorrektur macht aus richtigen Wörtern wie „Elena“, „Coach“ oder „gescannt“ keine anderen Wörter mehr (ADR 0046).
+- Tippfehler in klein geschriebenen Substantiven werden korrigiert, zum Beispiel `wohnugn` zu `Wohnung`. Unklare Fälle bleiben stehen und werden markiert.
+- Adressen, Dateinamen, Inline-Code, Abkürzungen wie „max.“ und englische Formen wie „doesn’t“ bleiben beim Tippen unverändert.
+- Ein englischer Absatz in einem deutschen Dokument wird nach englischen Regeln korrigiert.
+- `Strg + Z` merkt sich jede zurückgenommene Korrektur, nicht nur die letzte.
+- Die Prüfung kennt viele Namen, Orte und neue Wörter und schlägt gebräuchliche Wörter zuerst vor.
+- „Kennen Sie sie?“ gilt nicht mehr als doppeltes Wort. Nach der Briefanrede, in Listen und Tabellen wird kein fehlender Großbuchstabe mehr gemeldet.
+
 ### Phase 23 – Code-Editor und KI-Assistent
 
 #### Hinzugefügt

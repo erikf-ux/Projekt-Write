@@ -124,7 +124,8 @@ impl CheckingEngine for Rules {
 
     fn run(&self, run: &mut CheckRun<'_>) {
         if run.parts.rules {
-            run.found.extend(rules::check(run.text, run.language));
+            run.found
+                .extend(rules::check(run.text, run.language, run.parts.start));
         }
     }
 }

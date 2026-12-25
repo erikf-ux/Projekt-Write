@@ -24,7 +24,8 @@ use crate::services::language::own::{
     DocumentLanguage, MAX_NAME_CHARS, MAX_WORD_CHARS, OwnData, OwnDictionary, OwnError, OwnWord,
     WordCategory, WordImport,
 };
-use crate::services::language::{CheckParts, CheckedText, detect};
+use crate::services::language::rules::TextStart;
+use crate::services::language::{CheckParts, CheckedText, LanguageService, detect};
 use crate::services::locale::Locale;
 use crate::services::registry::RegistryEntry;
 use crate::services::settings::ui::LanguageCheckSettings;
@@ -177,6 +178,10 @@ pub struct CheckTextRequest {
     #[serde(default)]
     #[ts(optional)]
     pub inherit: Option<String>,
+    /// What stands before the text, when it need not start a sentence.
+    #[serde(default)]
+    #[ts(optional)]
+    pub start: Option<TextStart>,
 }
 
 /// Request of `language_check`.
@@ -214,6 +219,19 @@ impl Validate for LanguageCheckRequest {
     }
 }
 
+/// The language a text is detected in (section 14); none when the detection
+/// is off or not sure.
+fn detected(
+    text: &str,
+    detect: bool,
+    languages: &[String],
+    default: &str,
+    service: &LanguageService,
+) -> Option<String> {
+    let found = detect.then(|| detect::detect(text)).flatten()?;
+    Some(detect::choose(found, languages, default, service.store()))
+}
+
 /// The add-on engines of the registry that run now, with their instance:
 /// LanguageTool while the check is on and the add-on runs (ADR 0026).
 fn running_add_ons(
@@ -244,13 +262,8 @@ pub async fn language_check(
     let settings = settings(&state);
     let (own, profile) = context(&state, request.document_id.clone()).await?;
     let languages = profile_languages(&state, &profile);
-    let parts = CheckParts {
-        spelling: settings.enabled,
-        rules: settings.enabled && settings.rules,
-    };
     let service = state.language.clone();
     let default = default_language(&state);
-    let detect = settings.detect;
     let running = running_add_ons(&state, settings.enabled);
     tauri::async_runtime::spawn_blocking(move || {
         let add_ons = running
@@ -264,12 +277,19 @@ pub async fn language_check(
             .map(|text| {
                 // Section 14: a marked part, the detection, the paragraph
                 // before (short paragraphs), the profile, the default.
-                let language = text.language.clone().unwrap_or_else(|| {
-                    match detect.then(|| detect::detect(&text.text)).flatten() {
-                        Some(found) => detect::choose(found, &languages, &default, service.store()),
-                        None => text.inherit.clone().unwrap_or_else(|| languages[0].clone()),
-                    }
-                });
+                let language = text
+                    .language
+                    .clone()
+                    .or_else(|| {
+                        detected(&text.text, settings.detect, &languages, &default, &service)
+                    })
+                    .or_else(|| text.inherit.clone())
+                    .unwrap_or_else(|| languages[0].clone());
+                let parts = CheckParts {
+                    spelling: settings.enabled,
+                    rules: settings.enabled && settings.rules,
+                    start: text.start,
+                };
                 service.check(&text.text, &language, &languages, &own, parts, &add_ons)
             })
             .collect()
@@ -328,10 +348,18 @@ pub struct AutocorrectRequest {
     #[ts(optional)]
     pub document_id: Option<String>,
     pub word: String,
-    /// The language of the section; none: the document's.
+    /// A single full stop follows the word: it may be an abbreviation.
+    #[serde(default)]
+    pub dot: bool,
+    /// The language the section is marked with; none: the detected one.
     #[serde(default)]
     #[ts(optional)]
     pub language: Option<String>,
+    /// The text that shows the language, as in the check: the paragraph so
+    /// far, or for a short one a longer one before it.
+    #[serde(default)]
+    #[ts(optional)]
+    pub text: Option<String>,
     pub span: Span,
 }
 
@@ -339,6 +367,11 @@ impl Validate for AutocorrectRequest {
     fn validate(&self) -> Result<(), CommandError> {
         check_optional_id("documentId", self.document_id.as_ref())?;
         check_word(&self.word)?;
+        if let Some(text) = &self.text
+            && text.chars().count() > MAX_TEXT_CHARS
+        {
+            return Err(CommandError::invalid_input("text", "too long"));
+        }
         check_language("language", self.language.as_ref())
     }
 }
@@ -381,14 +414,20 @@ pub async fn language_autocorrect(
         Err(error) => return Err(error),
     };
     let mut languages = profile_languages(&state, &profile);
-    if let Some(language) = &request.language {
-        languages.retain(|other| other != language);
-        languages.insert(0, language.clone());
-    }
+    let default = default_language(&state);
     let service = state.language.clone();
     let answer = tauri::async_runtime::spawn_blocking(move || {
+        let language = request.language.or_else(|| {
+            let text = request.text.as_deref()?;
+            detected(text, settings.detect, &languages, &default, &service)
+        });
+        if let Some(language) = language {
+            languages.retain(|other| *other != language);
+            languages.insert(0, language);
+        }
         let candidate = Candidate {
             word: request.word.trim(),
+            dot: request.dot,
             enabled,
             span: request.span,
         };
@@ -1192,6 +1231,7 @@ mod tests {
                 text: "Text".to_owned(),
                 language: Some("../de".to_owned()),
                 inherit: None,
+                start: None,
             }],
         };
         assert!(request.validate().is_err());
@@ -1201,6 +1241,7 @@ mod tests {
                 text: "x".repeat(MAX_TEXT_CHARS + 1),
                 language: None,
                 inherit: None,
+                start: None,
             }],
         };
         assert!(request.validate().is_err());

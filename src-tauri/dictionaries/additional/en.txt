@@ -1,0 +1,297 @@
+# Zusätzliche Wörter für Englisch (en-US, en-GB), ADR 0046.
+#
+# Die Wörterbücher sind von 2020. Hier stehen richtige Wörter, die in
+# mindestens einem der beiden fehlen. Selbst zusammengestellt, ohne fremde
+# Wortlisten. Der Aufbau ist in `de.txt` beschrieben; ein Genitiv (Mia's)
+# braucht keinen Eintrag.
+#
+# In den englischen Wörterbüchern gilt jedes Wort mit großem Anfangsbuchstaben
+# als Name, und Namen sind kein Ziel der Autokorrektur. Die ersten Zeilen
+# unter [words] nennen deshalb Wochentage, Monate, Sprachen, Länder und Städte,
+# auch wenn die Wörterbücher sie kennen.
+
+[names]
+
+# Vornamen
+Aaliyah Aidan Aiden Aisha Alana Alessandra Alessandro Alexa Alfie Alina Alisha Amara Amelie
+Amina Amir Amira Anaya Andreas Anika Anja Anneliese Annika Anya Ariana Arjun Arlo Ayaan Ayla
+Beatrix Bjorn Björn Brianna Brody Bryson Callum Camila Celine Chiara Christoph Ciara Cleo Connor
+Daisuke Daniela Declan Deepak Dilan Dominik Edie Eleni Eliana Elif Elodie Emre Enzo Eoin Esme
+Etienne Evie Farah Femi Fernanda Florian Franziska Gabriela Gemma Gianna Giorgio Giulia Hailey
+Hamish Hana Hassan Hiroshi Ibrahim Ignacio Imani Imogen Ines Irina Isla Jada Jaden Jaiden Jakob
+Jamal Jannik Jaxon Jayden Jens Jesper Joao Jürgen Kai Kaitlyn Kamila Karim Karina Karolina
+Katarina Katya Kaylee Keira Kenji Khadija Kiara Kieran Kiran Klara Kofi Kylie Lachlan Laila
+Laszlo Lennox Leonie Leticia Liesel Linnea Lotte Luca Luka Lukas Maddison Maeve Magnus Maja
+Malik Manon Marek Mariam Mateo Mathilda Mathilde Matteo Mattias Mehmet Mei Mia Mika Mila
+Mohammed Moritz Mustafa Mya Nia Niamh Nico Niklas Niko Oisin Olaf Orla Paola Paulina Paulo Pia
+Priya Rahul Ravi Rebecca Reece Remy Renata Rhys Rohan Romy Ronan Rylan Sakura Salma Samir Samira
+Sana Sanjay Saoirse Scarlett Shania Shreya Sinead Siobhan Skylar Soren Svetlana Talia Tariq
+Teagan Thea Theo Thiago Tilly Tomasz Uma Valentina Vikram Viktor Wei Xander Yara Yasmin Yuki
+Yusuf Zahra Zayn Zoey Zoya Zuri
+
+# Nachnamen
+Adeyemi Adichie Aguilar Akhtar Albrecht Almeida Andersson Arslan Aydin Baumann Bergmann Beyoncé
+Bezos Bianchi Biden Böhm Chavez Choi Choudhury Chowdhury Conti Demir Desai Diallo Diaz Díaz
+Dubois Dupont Engel Erdogan Eriksson Esposito Fernández Ferrante Ferreira Fontaine Fournier
+Franke García Girard Gómez González Greco Günther Gustafsson Guzman Haas Haugen Hernández
+Herrera Hoffmann Hofmann Horvat Hussain Ishiguro Ivanov Iyer Jäger Jørgensen Johansen Johansson
+Joshi Kang Kapoor Karlsson Kato Kaur Kaya Knausgård Kobayashi Köhler König Korhonen Kovac Kovač
+Kowalski Kraus Krause Krüger Kumar Lange Larsson Lefebvre Liu López Maier Marino Martínez Mehta
+Mensah Merkel Merz Möller Müller Murakami Nair Nakamura Ndiaye Neumann Novak Nowak Okafor
+Oliveira Olsson Osei Özdemir Ozturk Öztürk Pedersen Pereira Perez Pérez Persson Petrov Pfeiffer
+Pham Pohl Popov Rahman Ramírez Rao Reddy Ricci Rihanna Rodríguez Rossi Roux Sánchez Sørensen
+Sato Sauer Schäfer Scholz Schreiber Schröder Schulze Schuster Schwarz Seidel Sharma Smirnov
+Sommer Souza Starmer Sunak Svensson Tanaka Thunberg Tran Virtanen Vogel Vogt Voigt Volkov
+Watanabe Winkler Wisniewski Yamamoto Yilmaz Yılmaz Yoon Yoshida Zelensky Zelenskyy Zhang Zhao
+Zhou Zimmermann Zuckerberg
+
+# Orte
+Aberystwyth Bogotá Braunschweig Darmstadt Dusseldorf Düsseldorf Erlangen Gothenburg Göttingen
+Guildford Harrogate Koblenz Kolkata Konstanz Kraków Kyiv Lübeck Lugano Málaga Mallorca Marrakech
+Marseille Münster Nürnberg Osnabrück Paderborn Phuket Québec Saarbrücken Schwerin Shenzhen
+Southend Telford Thessaloniki Thuringia Tirana Tübingen Tyrol Watford Winterthur Wolfsburg
+Worthing Wrexham Wuppertal Würzburg Zürich
+
+# Marken, Dienste, Abkürzungen
+Airbnb Aldi APIs ATMs Audis BIPOC BMWs Brexiteer Brexiteers CEOs CFOs ChatGPT Covid Covid-19
+CPUs CTO CTOs DIY DJs Etsy Eurozone Fitbit Fitbits GIFs GitLab Gmail Goodreads GoPro GoPros GPUs
+HR Huawei Hulu Hyundais iCloud iMac iMacs InDesign iPads iPhones iPods JPEGs JSON Kia Kias
+Kickstarter LaTeX LCDs LEDs Lenovo LGBTQ Lidl LinkedIn Logitech LOL macOS MP3 MP3s OneDrive
+OpenAI Patreon PDFs Peugeots Photoshop Pinterest Pixar PNG PNGs Pokémon Porsches Reddit Renaults
+Schengen Shopify Siri Skoda Snapchat Spotify SSD SSDs Substack SUVs TBD Tesco Teslas TikTok
+TikToker TikTokers Toyotas Trello Uber UI UIs UX Volkswagens VPN VPNs WhatsApp Wi-Fi WiFi Xbox
+Xiaomi YouTuber YouTubers Zalando Zumba Škoda
+
+[words]
+
+# Wörter mit großem Anfangsbuchstaben
+Monday Mondays Tuesday Tuesdays Wednesday Wednesdays Thursday Thursdays Friday Fridays Saturday
+Saturdays Sunday Sundays January February April June July September October November December
+Christmas Christmases Easter Halloween Thanksgiving Ramadan Hanukkah English German Germans
+French Frenchman Frenchmen Frenchwoman Frenchwomen Spanish Spaniard Spaniards Italian Italians
+Austrian Austrians Swiss Dutch Dutchman Belgian Belgians Danish Dane Danes Swedish Swede Swedes
+Norwegian Norwegians Finnish Finn Finns Icelandic Irish Irishman Irishmen Scottish Scot Scots
+Welsh British Briton Britons European Europeans American Americans Canadian Canadians Mexican
+Mexicans Brazilian Brazilians Argentinian Argentinians Argentine Argentines Chilean Chileans
+Colombian Colombians Peruvian Peruvians Venezuelan Venezuelans Cuban Cubans Australian
+Australians Chinese Japanese Korean Koreans Vietnamese Thai Thais Indian Indians Pakistani
+Pakistanis Bangladeshi Bangladeshis Indonesian Indonesians Malaysian Malaysians Filipino
+Filipinos Turk Turks Turkish Greek Greeks Russian Russians Ukrainian Ukrainians Czech Czechs
+Slovak Slovaks Hungarian Hungarians Romanian Romanians Bulgarian Bulgarians Serbian Serbians
+Croatian Croatians Slovenian Slovenians Bosnian Bosnians Albanian Albanians Macedonian
+Macedonians Portuguese Latin Arab Arabs Arabic Arabian Egyptian Egyptians Moroccan Moroccans
+Tunisian Tunisians Algerian Algerians Nigerian Nigerians Kenyan Kenyans Ethiopian Ethiopians
+African Africans Asian Asians Israeli Israelis Iranian Iranians Iraqi Iraqis Syrian Syrians
+Lebanese Afghan Afghans Persian Persians Hebrew Hindi Urdu Estonian Estonians Latvian Latvians
+Lithuanian Lithuanians Christian Christians Muslim Muslims Jew Jews Jewish Buddhist Buddhists
+Hindu Hindus Catholic Catholics Protestant Protestants Islam Islamic Christianity Judaism
+Buddhism Hinduism Bible Bibles Quran Germany France Spain Italy Austria Switzerland England
+Scotland Wales Ireland Britain Netherlands Belgium Luxembourg Denmark Sweden Norway Finland
+Iceland Poland Portugal Greece Russia Ukraine Hungary Romania Bulgaria Serbia Croatia Slovenia
+Slovakia Czechia Bosnia Albania Macedonia Montenegro Kosovo Estonia Latvia Lithuania Cyprus
+America Canada Mexico Brazil Argentina Chile Colombia Peru Venezuela Cuba Bolivia Ecuador
+Uruguay Paraguay Australia Japan Korea Vietnam Thailand India Pakistan Bangladesh Indonesia
+Malaysia Singapore Philippines Taiwan Egypt Morocco Tunisia Algeria Nigeria Kenya Ethiopia Ghana
+Tanzania Uganda Israel Iran Iraq Syria Lebanon Afghanistan Europe Africa Asia Antarctica
+Atlantic Pacific Mediterranean London Paris Berlin Vienna Zurich Geneva Munich Hamburg Cologne
+Frankfurt Rome Milan Venice Madrid Barcelona Lisbon Amsterdam Brussels Copenhagen Stockholm Oslo
+Helsinki Dublin Edinburgh Glasgow Manchester Liverpool Birmingham Oxford Cambridge Moscow Warsaw
+Prague Budapest Athens Istanbul Chicago Boston Washington California Texas Florida Tokyo Beijing
+Shanghai Sydney Melbourne Toronto Vancouver Montreal Mr Mrs Ms Dr Internet
+
+# Wörter mit kleinem Anfangsbuchstaben
+acai
+airfryer airfryers
+anti-vaxxer anti-vaxxers
+antihero
+antiheroes
+antiheroine
+async
+athleisure
+autocomplete autocompletes
+autocorrect autocorrects autocorrected autocorrecting
+autofill autofills autofilled autofilling
+autosave autosaves autosaved autosaving
+backend backends
+bao
+barista baristas
+bestie besties
+bingeable
+boba
+bouldering
+bromance bromances
+bruschetta
+carry-ons
+carsharing
+changelog changelogs
+chatbot chatbots
+checkboxes
+chia
+chillax chillaxes
+churro churros
+cleanup cleanups
+codebase codebases
+config configs
+cosplayer cosplayers
+cosplays cosplayed cosplaying
+coworking
+cringeworthy
+cringy
+crossfit
+crowdsource crowdsources crowdsourced crowdsourcing
+crypto
+cryptos
+dashcam dashcams
+datacenter datacenters
+deadname deadnames
+decarbonization
+deepfake deepfakes
+doner
+doomscroll doomscrolls doomscrolled doomscrolling
+downvote downvotes downvoted downvoting
+dropdown dropdowns
+ebook ebooks
+ecommerce
+edamame
+eldercare
+esports
+falafels
+filesystem filesystems
+fintech fintechs
+flashforward flashforwards
+flexitarian flexitarians
+flipchart flipcharts
+frappe frappes
+frontend frontends
+gamification
+gamified
+gamify
+gaslighting
+genderfluid
+genderqueer
+glamping
+greenwash
+greenwashed
+greenwashing
+hackathon hackathons
+halloumi
+hangry
+heteronormative
+hm
+homeschoolers
+homeschools homeschooled
+hotspot hotspots
+influencer influencers
+jacuzzis
+jetlag
+jetlagged
+kimchi
+kitesurf kitesurfs kitesurfed kitesurfing
+kitesurfer kitesurfers
+kombucha
+livestream livestreams livestreamed livestreaming
+lockdown lockdowns
+macchiato macchiatos
+mansplain mansplains mansplained mansplaining
+mascarpone
+matcha
+microaggression microaggressions
+microplastic
+misgender misgenders misgendered misgendering
+mockup mockups
+motorhome motorhomes
+naan
+navbar navbars
+neurodivergent
+neurodiverse
+neurodiversity
+nonbinary
+offboarding
+offsite offsites
+okayed
+onboards onboarded onboarding
+onesie onesies
+paddleboard paddleboards paddleboarded paddleboarding
+paddleboarder paddleboarders
+paleo
+panini paninis
+paywalled
+pestos
+photovoltaics
+pilates
+playdate playdates
+playoff playoffs
+plugin plugins
+podcaster podcasters
+popup popups
+poutine
+powerbank powerbanks
+pre-order pre-orders
+preorder preorders preordered preordering
+prosecco
+ramen
+rebrand rebrands rebranded rebranding
+repo repos
+repost reposts reposted reposting
+reskill reskills reskilled reskilling
+rideshare rideshares
+ridesharing
+rollout rollouts
+runtimes
+screencast screencasts
+screenreader screenreaders
+screenshotted
+screenshotting
+seitan
+showrunner showrunners
+signup signups
+skatepark skateparks
+sneaker sneakers
+sorta
+speedrun speedruns
+speedrunner speedrunners
+speedrunning
+stablecoin stablecoins
+staycation staycations
+storyboarded storyboarding
+subfolder subfolders
+subreddit subreddits
+superfood superfoods
+superspreader superspreaders
+takeout takeouts
+telehealth
+telemedicine
+tempeh
+toddlerhood
+tooltip tooltips
+touchpad touchpads
+townhouse townhouses
+trackpad trackpads
+treehouse treehouses
+triages triaging
+udon
+ultramarathon ultramarathons
+unarchive unarchives unarchived unarchiving
+unfollow unfollows unfollowed unfollowing
+unmute unmutes unmuted unmuting
+unvaccinated
+upcycle upcycles upcycled upcycling
+upskill upskills upskilled upskilling
+uptime
+upvote upvotes upvoted upvoting
+vaxxed
+vlog vlogs
+vlogged
+vlogger vloggers
+vlogging
+walkthrough walkthroughs
+wearables
+wellbeing
+wi-fi
+wifi
+wireframe wireframes
+wireframing
+wordcount wordcounts
+worldbuilding
+yay
+zumba

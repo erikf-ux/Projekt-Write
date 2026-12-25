@@ -26,7 +26,7 @@
 use std::ops::Range;
 
 const CLOSERS: &[char] = &['"', '\'', '“', '”', '‘', '’', '»', '«', ')', ']', '}'];
-const OPENERS: &[char] = &['"', '\'', '„', '“', '‚', '‘', '»', '«', '(', '[', '{'];
+pub(super) const OPENERS: &[char] = &['"', '\'', '„', '“', '‚', '‘', '»', '«', '(', '[', '{'];
 
 struct Rules {
     abbreviations: &'static [&'static str],
@@ -36,13 +36,16 @@ struct Rules {
 
 const GERMAN: Rules = Rules {
     abbreviations: &[
-        "Abb", "Abs", "Abt", "allg", "Anm", "Aufl", "Bd", "Bde", "betr", "bspw", "bzgl", "bzw",
-        "ca", "chr", "Dipl", "Dr", "dt", "ebd", "eigtl", "engl", "etc", "evtl", "Fa", "ff", "Fr",
-        "geb", "gegr", "gem", "gest", "ggf", "ggfs", "Hr", "Hrn", "Hrsg", "hrsg", "Ing", "inkl",
-        "Jh", "Jhd", "jmd", "Kap", "kath", "lat", "lt", "max", "med", "Mio", "min", "Mrd", "mtl",
-        "Nr", "od", "Pkt", "Prof", "Rel", "rd", "Red", "röm", "sog", "Std", "St", "Str", "Tab",
-        "Tel", "Tsd", "usf", "usw", "verh", "vgl", "Vors", "zzgl", "zz", "zzt", "Jan", "Feb",
-        "Febr", "Aug", "Sept", "Okt", "Nov", "Dez",
+        "Abb", "Abk", "Abs", "Abt", "abzgl", "allg", "Anm", "Anz", "Aufl", "Bd", "Bde", "bes",
+        "betr", "bez", "Bsp", "bspw", "bzgl", "bzw", "ca", "cf", "chr", "Dipl", "Dr", "dt", "dto",
+        "ebd", "eigtl", "einschl", "elektr", "engl", "entspr", "etc", "evtl", "exkl", "ext", "Fa",
+        "ff", "Fr", "franz", "geb", "gegr", "gem", "gest", "ggf", "ggfs", "griech", "Hr", "Hrn",
+        "Hrsg", "hrsg", "incl", "Ing", "inkl", "insbes", "insges", "ital", "Jg", "Jh", "Jhd",
+        "jmd", "jmdm", "jmdn", "Kap", "kath", "lat", "lfd", "lt", "max", "med", "min", "mind",
+        "Mio", "Mrd", "mtl", "MwSt", "Nr", "od", "Pers", "phil", "Pkt", "Prof", "Rel", "rd", "Red",
+        "resp", "röm", "sek", "sog", "span", "Stck", "Std", "St", "Str", "Tab", "Tel", "Tsd",
+        "usf", "usw", "vergl", "verh", "vgl", "vorl", "vorm", "Vors", "vs", "wg", "zus", "zzgl",
+        "zz", "zzt", "Jan", "Feb", "Febr", "Aug", "Sept", "Okt", "Nov", "Dez",
     ],
     months: &[
         "Januar",
@@ -79,7 +82,8 @@ const ENGLISH: Rules = Rules {
         "Mr", "Mrs", "Ms", "Dr", "Prof", "Sr", "Jr", "St", "Mt", "vs", "etc", "approx", "Inc",
         "Ltd", "Co", "Corp", "No", "Nos", "Fig", "Figs", "Vol", "Vols", "Ch", "pp", "cf", "Jan",
         "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep", "Sept", "Oct", "Nov", "Dec", "Gen", "Gov",
-        "Sen", "Rep", "Rev", "Lt", "Col", "Capt", "Sgt", "dept", "est", "misc",
+        "Sen", "Rep", "Rev", "Lt", "Col", "Capt", "Sgt", "dept", "est", "misc", "al", "avg", "esp",
+        "excl", "ext", "hrs", "incl", "lbs", "max", "min", "mins", "resp", "secs", "tel", "yrs",
     ],
     months: &[],
     ordinal_dot: false,

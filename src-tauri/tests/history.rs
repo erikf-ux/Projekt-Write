@@ -505,3 +505,69 @@ async fn retention_of_all_documents_matches_the_rules_per_document() {
     assert_eq!(history.apply_retention_all().await.unwrap(), 0);
     f.library.close().await;
 }
+
+/// The document was closed on another day and its file changed by
+/// another program since; the save that replaces that text must keep it.
+#[tokio::test]
+async fn a_text_changed_outside_is_kept_before_it_is_overwritten() {
+    for days in [0, 2, 40, 400] {
+        let mut f = fixture().await;
+        let docs = f.library.documents();
+        let meta = docs.create("Roman", DocumentFormat::Md, b"").await.unwrap();
+        docs.save(meta.id, b"Anfang\n").await.unwrap();
+        f.clock.advance(5 * MINUTE);
+        docs.record_version(meta.id, VersionKind::Close, None)
+            .await
+            .unwrap();
+        f.clock.advance(MINUTE);
+        docs.save(meta.id, b"Anfang, weiter\n").await.unwrap();
+        f.clock.advance(MINUTE);
+        docs.record_version(meta.id, VersionKind::Close, None)
+            .await
+            .unwrap();
+        let path = f.library.path().to_path_buf();
+        f.library.close().await;
+        std::fs::write(
+            path.join(DocumentFormat::Md.relative_path(meta.id)),
+            b"Ausserhalb geschrieben\n",
+        )
+        .unwrap();
+        f.clock.advance(days * DAY + 60 * MINUTE);
+        let generators = Generators::new(f.clock.clone(), Arc::new(RandomIds));
+        (f.library, _) = Library::open(&path, OpenOptions::default(), generators)
+            .await
+            .unwrap();
+        let docs = f.library.documents();
+        docs.save(meta.id, b"x\n").await.unwrap();
+        let kept = texts(&f, meta.id).await;
+        assert!(
+            kept.contains(&"Ausserhalb geschrieben\n".to_owned()),
+            "after {days} days: {kept:?}"
+        );
+        f.library.close().await;
+    }
+}
+
+/// The same while the document is open and was saved a moment ago.
+#[tokio::test]
+async fn a_text_changed_outside_during_the_session_is_kept() {
+    let f = fixture().await;
+    let docs = f.library.documents();
+    let meta = docs.create("Roman", DocumentFormat::Md, b"").await.unwrap();
+    docs.save(meta.id, b"Anfang\n").await.unwrap();
+    std::fs::write(
+        f.library
+            .path()
+            .join(DocumentFormat::Md.relative_path(meta.id)),
+        b"Ausserhalb geschrieben\n",
+    )
+    .unwrap();
+    f.clock.advance(MINUTE);
+    docs.save(meta.id, b"Anfang x\n").await.unwrap();
+    let kept = texts(&f, meta.id).await;
+    assert!(
+        kept.contains(&"Ausserhalb geschrieben\n".to_owned()),
+        "{kept:?}"
+    );
+    f.library.close().await;
+}

@@ -22,7 +22,9 @@ function activeDocumentInWorkspace() {
   useWorkspace.setState({
     tabs: [ID],
     active: ID,
-    open: { [ID]: { id: ID, title: 'Brief an Herrn Müller', loaded: true, format: 'md' } as never },
+    open: {
+      [ID]: { id: ID, title: 'Brief an Herrn Müller', state: 'saved', loaded: true, format: 'md' } as never,
+    },
     flush: vi.fn(async () => Promise.resolve(true)),
     flushAll: vi.fn(async () => Promise.resolve(true)),
   });
@@ -390,6 +392,8 @@ describe('backups', () => {
             bytes: 100,
           };
         case 'backup_restore':
+          return { folder: '/neu' };
+        case 'backup_open_restored':
           return { state: 'open', library: { displayPath: '/neu' } };
         default:
           return null;

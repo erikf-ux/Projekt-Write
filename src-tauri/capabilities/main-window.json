@@ -80,6 +80,7 @@
     "allow-backup-cancel",
     "allow-backup-check",
     "allow-backup-restore",
+    "allow-backup-open-restored",
     "allow-export-document",
     "allow-export-library-begin",
     "allow-export-library-add",

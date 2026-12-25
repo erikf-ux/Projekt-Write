@@ -3668,12 +3668,16 @@ fn backups_are_created_checked_and_restored_through_the_commands() {
     .unwrap_err();
     assert_error_code(&error, "BACKUP_REFUSED");
 
-    // Stage 5: into a new folder inside the chosen one; that library opens.
+    // Stage 5: into a new folder inside the chosen one. The open library
+    // stays the open one until the interface has saved what is open in it.
+    let error = call(&app, "backup_open_restored", json!({})).unwrap_err();
+    assert_error_code(&error, "LIBRARY_NOT_FOUND");
+    let before = library_folder(&app);
     let parent = app.path("Wiederherstellung");
     std::fs::create_dir_all(&parent).unwrap();
     app.picker.push(Some(backup_file));
     app.picker.push(Some(parent.clone()));
-    let status = invoke(
+    let answer = invoke(
         &app.webview,
         "backup_restore",
         json!({
@@ -3682,8 +3686,11 @@ fn backups_are_created_checked_and_restored_through_the_commands() {
         }),
     )
     .unwrap();
+    assert_eq!(library_folder(&app), before);
+    let status = call(&app, "backup_open_restored", json!({})).unwrap();
     assert_eq!(status["state"], "open", "{status}");
     let restored = library_folder(&app);
+    assert_eq!(answer["folder"], restored.to_string_lossy().as_ref());
     assert!(restored.starts_with(&parent), "{}", restored.display());
     let read = call(&app, "document_read", json!({ "id": id })).unwrap();
     assert_eq!(read["text"], "Gesichert\n");
@@ -3698,6 +3705,7 @@ fn backups_are_created_checked_and_restored_through_the_commands() {
         ("backup_set_options", json!({ "keep": 0 }), "keep"),
         ("backup_set_options", json!({ "keep": 101 }), "keep"),
         ("backup_restore", json!({ "fileTitle": "a" }), "request"),
+        ("backup_open_restored", json!({ "path": "/tmp" }), "request"),
         ("backup_create", json!({ "target": "/tmp" }), "request"),
     ] {
         let body = if matches!(command, "backup_check" | "backup_restore" | "backup_create") {
@@ -4321,5 +4329,141 @@ fn the_ai_assistant_is_off_until_allowed() {
     assert_eq!(call(&app, "ai_settings_set", off).unwrap(), defaults);
     let error = call(&app, "ai_cancel", json!({})).unwrap_err();
     assert_error_code(&error, "AI_DISABLED");
+    app.shut_down();
+}
+
+/// An app that checks German with everything of the language check on.
+fn app_with_autocorrect() -> TestApp {
+    let app = app_with_library();
+    let mut settings = default_ui_settings();
+    settings["languageCheck"]["enabled"] = json!(true);
+    settings["languageCheck"]["rules"] = json!(true);
+    settings["languageCheck"]["autocorrect"] = json!(true);
+    settings["languageCheck"]["detect"] = json!(true);
+    settings["languageCheck"]["defaultLanguage"] = json!("de-DE");
+    call(&app, "ui_update_settings", json!({ "settings": settings })).unwrap();
+    app
+}
+
+const ENGLISH: &str = "We stayed at home, because the weather was cold and wet all week.";
+
+#[test]
+fn the_language_check_answers_every_text_in_its_language() {
+    let app = app_with_autocorrect();
+    let texts = json!([
+        { "text": "vielen Dank für das Fesnter." },
+        // After `Liebe Anna,` and in a list no capital is missing.
+        { "text": "vielen Dank für das Fesnter.", "start": "comma" },
+        { "text": "klein", "start": "fragment" },
+        { "text": ENGLISH },
+        { "text": "The winter.", "inherit": "en-US" },
+        { "text": "The winter.", "language": "en-GB" },
+    ]);
+    let checked = call(&app, "language_check", json!({ "texts": texts })).unwrap();
+    let found: Vec<(&str, Vec<&str>)> = checked
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|text| {
+            let findings = text["findings"].as_array().unwrap();
+            let rules = findings.iter().map(|f| f["rule"].as_str().unwrap());
+            (text["language"].as_str().unwrap(), rules.collect())
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("de-DE", vec!["sentenceStart", "spelling"]),
+            ("de-DE", vec!["spelling"]),
+            ("de-DE", vec![]),
+            ("en-US", vec![]),
+            ("en-US", vec![]),
+            ("en-GB", vec![]),
+        ]
+    );
+    for (text, field) in [
+        (json!({ "text": "x", "start": "letter" }), "request"),
+        (json!({ "text": "x", "other": 1 }), "request"),
+        (json!({ "text": "x".repeat(100_001) }), "texts"),
+        (json!({ "text": "x", "language": "../de" }), "language"),
+        (json!({ "text": "x", "inherit": "../de" }), "inherit"),
+    ] {
+        let error = call(&app, "language_check", json!({ "texts": [text] })).unwrap_err();
+        assert_uniform_error(&error, field);
+    }
+    app.shut_down();
+}
+
+#[test]
+fn the_autocorrect_answers_in_the_language_of_the_text() {
+    let app = app_with_autocorrect();
+    let answer = |mut request: Value| {
+        request["span"] = json!("text");
+        request["dot"] = json!(request["dot"] == true);
+        let answer = call(&app, "language_autocorrect", request).unwrap();
+        answer["correction"].as_str().map(str::to_owned)
+    };
+    let corrected = |word: &str| Some(word.to_owned());
+    assert_eq!(answer(json!({ "word": "winter" })), corrected("Winter"));
+    // An English text in a German document, as the check sees it.
+    assert_eq!(answer(json!({ "word": "winter", "text": ENGLISH })), None);
+    assert_eq!(
+        answer(json!({ "word": "weahter", "text": ENGLISH })),
+        corrected("weather")
+    );
+    let german = "Wir blieben zu Hause, weil es die ganze Woche kalt und nass war.";
+    for text in [german, "Im"] {
+        let request = json!({ "word": "winter", "text": text });
+        assert_eq!(answer(request), corrected("Winter"), "{text}");
+    }
+    // `port.` is an abbreviation (`portugiesisch`).
+    assert_eq!(answer(json!({ "word": "port" })), corrected("Port"));
+    assert_eq!(answer(json!({ "word": "port", "dot": true })), None);
+
+    let rejection = json!({ "word": "winter", "correction": "Winter" });
+    call(&app, "language_reject", rejection).unwrap();
+    assert_eq!(answer(json!({ "word": "winter" })), None);
+
+    for (field, value, named) in [
+        ("text", json!("x".repeat(100_001)), "text"),
+        ("word", json!(" "), "word"),
+        ("language", json!("../de"), "language"),
+        ("span", json!("other"), "request"),
+        ("other", json!(1), "request"),
+    ] {
+        let mut request = json!({ "word": "winter", "dot": false, "span": "text" });
+        request[field] = value;
+        let error = call(&app, "language_autocorrect", request).unwrap_err();
+        assert_uniform_error(&error, named);
+    }
+    app.shut_down();
+}
+
+/// Two tabs can stand for one file since "Speichern unter" leaves the
+/// other tab alone, but their drafts share one name.
+#[test]
+fn saving_as_the_file_of_another_tab_keeps_that_tabs_draft() {
+    let app = app_with_library();
+    let (path, _first) = external_file_with_a_draft(&app, "Eins\n", "Eins\nungespeichert\n");
+    let other = user_file(&app, "Zwei.txt", b"Zwei\n");
+    let second = read_external(&app, &other);
+    let target = json!({ "kind": "external", "id": second });
+    call(
+        &app,
+        "recovery_write",
+        json!({ "target": target, "text": "Zwei neu\n", "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    app.picker.push(Some(path));
+    call(
+        &app,
+        "external_save_as",
+        json!({ "id": second, "title": "Speichern unter", "text": "Zwei neu\n", "encoding": "utf8", "lineEnding": "lf" }),
+    )
+    .unwrap();
+    // What `saveAs` of the interface sends next.
+    call(&app, "recovery_discard", json!({ "target": target })).unwrap();
+    let app = after_a_crash(app);
+    assert_eq!(offered_drafts(&app).len(), 1);
     app.shut_down();
 }

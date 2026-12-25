@@ -161,6 +161,8 @@ pub struct OpenReport {
     pub schema_version: i64,
     /// Database copy made before migrating, relative to the library.
     pub migration_backup: Option<String>,
+    /// What this backup does not contain because the file was missing.
+    pub migration_backup_missing: Vec<String>,
     /// Entries removed from `tmp/`.
     pub cleared_tmp_entries: usize,
     /// Result of comparing the document folders with the database.
@@ -235,6 +237,7 @@ impl Library {
             schema_version_before: 0,
             schema_version: migrated.version,
             migration_backup: None,
+            migration_backup_missing: Vec::new(),
             cleared_tmp_entries: 0,
             documents: DocumentScan::default(),
         };
@@ -266,7 +269,7 @@ impl Library {
             other => other.into(),
         })?;
         check_guarded_paths(&root)?;
-        let manifest = LibraryManifest::read(&root)?;
+        let mut manifest = LibraryManifest::read(&root)?;
         if let Some(moved) = &manifest.moved_to
             && !options.accept_moved
         {
@@ -301,7 +304,9 @@ impl Library {
         )
         .await
         {
-            Ok((schema_version_before, schema_version, migration_backup)) => {
+            Ok((schema_version_before, schema_version, made)) => {
+                let (migration_backup, migration_backup_missing) =
+                    made.map_or((None, Vec::new()), |made| (Some(made.0), made.1));
                 times.step("check and migration");
                 if let Err(error) = media::recover_imports(&root, &database, &import_journals).await
                 {
@@ -344,9 +349,18 @@ impl Library {
                     schema_version_before,
                     schema_version,
                     migration_backup,
+                    migration_backup_missing,
                     cleared_tmp_entries,
                     documents,
                 };
+                // The user decided to use this copy: it is not the old one any
+                // more, or the next start would refuse it.
+                if let Some(moved) = manifest.moved_to.take()
+                    && let Err(error) = manifest.write(&root)
+                {
+                    log::warn!("note about the move not removed: {error}");
+                    manifest.moved_to = Some(moved);
+                }
                 let library = Self::assemble(root, manifest, location, database, generators, lock);
                 // Bodies missing from the search index (after migration 0009
                 // or a rebuild) are filled in now; a failure only leaves them
@@ -384,7 +398,7 @@ impl Library {
         generators: &Generators,
         journal: JournalMode,
         manifest: &LibraryManifest,
-    ) -> Result<(i64, i64, Option<String>), LibraryError> {
+    ) -> Result<(i64, i64, Option<MigrationBackup>), LibraryError> {
         // WAL: every table but the search tables now, the whole database in
         // the background (ADR 0020, decision 14; ADR 0040, decision 5).
         // Rollback journal: a long read there holds back every write, so the
@@ -414,7 +428,13 @@ impl Library {
             }
             .into());
         }
-        let backup = if before > 0 && before < supported {
+        // `create` writes `library.json` after the schema: a library always
+        // has one. An empty database is what a full disk or a broken sync
+        // left; filling it would hide the loss.
+        if before == 0 {
+            return Err(LibraryError::DatabaseDamaged);
+        }
+        let backup = if before < supported {
             Some(backup_before_migration(root, database, before, generators, manifest).await?)
         } else {
             None
@@ -962,6 +982,10 @@ fn check_guarded_paths(root: &SafeRoot) -> Result<(), LibraryError> {
     Ok(())
 }
 
+/// A backup before a migration: its path in the library and the names of
+/// what it does not contain.
+type MigrationBackup = (String, Vec<String>);
+
 /// Copies the database before a migration (section 18: "mit Sicherung
 /// vorab") and checks the copy. Keeps the newest copies only.
 async fn backup_before_migration(
@@ -970,7 +994,7 @@ async fn backup_before_migration(
     version: i64,
     generators: &Generators,
     manifest: &LibraryManifest,
-) -> Result<String, LibraryError> {
+) -> Result<MigrationBackup, LibraryError> {
     // Section 21: a full backup before every migration (ADR 0021,
     // decision 7). Nothing else runs yet, so the lock is a fresh one.
     root.create_dir_all(PRE_MIGRATION_BACKUPS_DIR)?;
@@ -991,8 +1015,19 @@ async fn backup_before_migration(
         )
         .await
         .map_err(|error| LibraryError::BackupFailed(error.to_string()))?;
-    crate::services::backup::prune(&target, manifest.id, PRE_MIGRATION_BACKUPS_KEPT)?;
-    prune_pre_migration_backups(root)?;
+    // The backup is there: an old one that cannot be removed (in use, read
+    // only) must not keep the library closed.
+    if let Err(error) = crate::services::backup::prune(
+        &target,
+        manifest.id,
+        PRE_MIGRATION_BACKUPS_KEPT,
+        Some(&outcome.path),
+    ) {
+        log::warn!("old backups before migrations not removed: {error}");
+    }
+    if let Err(error) = prune_pre_migration_backups(root) {
+        log::warn!("old database copies not removed: {error}");
+    }
     let name = outcome
         .path
         .file_name()
@@ -1001,7 +1036,7 @@ async fn backup_before_migration(
         .to_owned();
     let relative = format!("{PRE_MIGRATION_BACKUPS_DIR}/{name}");
     log::info!("library backed up to {relative} before migrating from schema {version}");
-    Ok(relative)
+    Ok((relative, outcome.summary.missing_names))
 }
 
 /// Database copies of versions before Phase 10 (`projectwrite-schema-*.db`):
@@ -1015,7 +1050,9 @@ fn prune_pre_migration_backups(root: &SafeRoot) -> Result<(), LibraryError> {
         .filter(|path| {
             path.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("projectwrite-schema-") && n.ends_with(".db"))
+                .and_then(|n| n.strip_prefix("projectwrite-schema-")?.strip_suffix(".db"))
+                .and_then(|n| n.split_once('-'))
+                .is_some_and(|(_, stamp)| crate::services::backup::is_stamp(stamp))
         })
         .collect();
     // Names end with a fixed-width UTC time stamp: newest last after sorting

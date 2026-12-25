@@ -13,6 +13,11 @@ target: string,
  */
 defaultTarget: boolean, 
 /**
+ * The chosen folder while it is not there (drive not connected, folder
+ * removed). Backups go into `backups/` of the library until then.
+ */
+missingTarget: string | null, 
+/**
  * The target lies on the drive of the library (section 21: warn).
  */
 sameDrive: boolean, automatic: boolean, keep: number, running: boolean, 

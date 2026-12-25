@@ -24,6 +24,8 @@ export interface Notice {
   key: MessageKey;
   params?: Record<string, string | number>;
   error?: CommandError;
+  /** Further lines, such as what a backup does not contain. */
+  details?: { key: MessageKey; params?: Record<string, string | number> }[];
   /** A button in the notice, such as "Rückgängig" after a structural step. */
   action?: { labelKey: MessageKey; run: () => void };
 }

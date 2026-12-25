@@ -22,22 +22,34 @@ pub struct Activity {
     pub cancel: Option<Arc<AtomicBool>>,
 }
 
-/// When the newest backup of this library in `dir` was written.
-pub fn newest_backup(dir: &Path, library_id: Uuid) -> Option<SystemTime> {
-    super::own_backups(dir, library_id)
+/// When the newest backup of this library in `dir` was written, seen from
+/// `now`: a file from more than a day ahead was written while the clock was
+/// wrong and only counts if there is no other.
+pub fn newest_backup(dir: &Path, library_id: Uuid, now: SystemTime) -> Option<SystemTime> {
+    let times: Vec<SystemTime> = super::own_backups(dir, library_id)
         .ok()?
         .iter()
         .filter_map(|path| path.metadata().ok()?.modified().ok())
+        .collect();
+    let latest = now + AUTOMATIC_INTERVAL;
+    times
+        .iter()
+        .filter(|time| **time <= latest)
         .max()
+        .or_else(|| times.iter().max())
+        .copied()
 }
 
-/// Whether the automatic backup is due at `now`.
+/// Whether the automatic backup is due at `now`: the newest one is a day
+/// away, in the future too (a clock that was ahead must not stop the backups
+/// until that time is reached).
 pub fn due(dir: &Path, library_id: Uuid, now: SystemTime) -> bool {
-    match newest_backup(dir, library_id) {
+    match newest_backup(dir, library_id, now) {
         None => true,
-        Some(newest) => now
-            .duration_since(newest)
-            .is_ok_and(|age| age >= AUTOMATIC_INTERVAL),
+        Some(newest) => match now.duration_since(newest) {
+            Ok(age) => age >= AUTOMATIC_INTERVAL,
+            Err(ahead) => ahead.duration() >= AUTOMATIC_INTERVAL,
+        },
     }
 }
 
@@ -93,5 +105,33 @@ mod tests {
             .unwrap()
             .join("no-such-folder-for-backups");
         assert!(due(&dir, Uuid::nil(), SystemTime::now()));
+    }
+
+    #[test]
+    fn a_backup_from_the_future_does_not_stop_the_daily_ones() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/tmp");
+        std::fs::create_dir_all(&base).unwrap();
+        let dir = tempfile::tempdir_in(base).unwrap();
+        let now = SystemTime::now();
+        let hour = Duration::from_secs(60 * 60);
+        let add = |stamp: &str, time: SystemTime| {
+            let path = dir
+                .path()
+                .join(format!("projectwrite-00000000-{stamp}.pwbackup"));
+            std::fs::File::create(path)
+                .unwrap()
+                .set_modified(time)
+                .unwrap();
+        };
+        // The clock was half a year ahead.
+        add("20270601T080000000Z", now + hour * 24 * 180);
+        assert!(due(dir.path(), Uuid::nil(), now));
+        // One backup later all is as usual: once a day.
+        add("20261201T080000000Z", now);
+        assert_eq!(newest_backup(dir.path(), Uuid::nil(), now), Some(now));
+        assert!(!due(dir.path(), Uuid::nil(), now + hour));
+        assert!(due(dir.path(), Uuid::nil(), now + hour * 25));
+        // A difference of an hour (summer time, FAT) is no wrong clock.
+        assert!(!due(dir.path(), Uuid::nil(), now - hour));
     }
 }

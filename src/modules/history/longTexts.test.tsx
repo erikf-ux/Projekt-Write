@@ -138,9 +138,12 @@ describe('versions of a book', () => {
     expect(shown(table).slice(0, 3)).toEqual(['Absatz 1', '', 'Absatz 2']);
     expect(shown(table).at(-1)).toBe('[4.999 gleiche Zeilen]');
     expect(screen.queryByTestId('history-position')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Nächste Änderung' })).toBeNull();
+    // By text: looking for a role takes seconds in thousands of rows.
+    expect(screen.queryByText('Nächste Änderung')).toBeNull();
 
-    fireEvent.click(within(table).getByRole('button'));
+    const buttons = table.querySelectorAll('button');
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0] as HTMLButtonElement);
     expect(shown(table)).toHaveLength(2001);
     expect(shown(table).at(-1)).toBe('[3.999 gleiche Zeilen]');
   });

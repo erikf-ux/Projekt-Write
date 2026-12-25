@@ -1,0 +1,254 @@
+# Richtige Sätze aus Briefen, Mails und Geschichten (ADR 0046).
+# Sprache<TAB>Satz. Selbst zusammengestellt, gemeinfrei.
+de-DE	Heute Morgen hat es geregnet, aber jetzt scheint die Sonne.
+de-DE	Wir treffen uns um 19:30 Uhr am Hauptbahnhof.
+de-DE	Die Tür ging auf, und der Hund lief hinaus.
+de-DE	Kannst du mir bitte das Salz geben?
+de-DE	Ich habe gestern Abend lange gelesen.
+de-DE	Am Wochenende fahren wir zu meinen Großeltern nach Kassel.
+de-DE	Der Zug hatte wieder einmal zwanzig Minuten Verspätung.
+de-DE	Meine Schwester studiert Medizin in Göttingen.
+de-DE	Das Kind weinte, weil es sein Lieblingsbuch verloren hatte.
+de-DE	Er sagte: „Das ist mir egal.“
+de-DE	„Kommst du mit?“, fragte sie leise.
+de-DE	„Na klar!“, rief er und lachte.
+de-DE	Nach dem Essen räumten alle gemeinsam den Tisch ab.
+de-DE	Das Schreiben fällt mir morgens leichter als abends.
+de-DE	Beim Laufen höre ich gern Musik.
+de-DE	Die Lehrerinnen und Lehrer bereiten die Projektwoche vor.
+de-DE	Sie sieht das Haus, das ihr Großvater gebaut hat.
+de-DE	Ich weiß, dass das das Ende ist.
+de-DE	Die, die die Prüfung bestanden haben, dürfen gehen.
+de-DE	Dr. Müller hat morgen keine Sprechstunde.
+de-DE	Prof. Dr. Schmidt hält die Vorlesung am 3. Mai.
+de-DE	Am 1. Januar beginnt das neue Jahr.
+de-DE	Im 19. Jahrhundert wuchsen die Städte schnell.
+de-DE	Das kostet z. B. 20 Euro.
+de-DE	Obst, z. B. Äpfel und Birnen, ist gesund.
+de-DE	Wir brauchen Papier, Stifte usw. für den Unterricht.
+de-DE	Das Buch erschien ca. 1920 in Leipzig.
+de-DE	Die Kosten betragen max. 50 Euro pro Person.
+de-DE	Es dauert mind. zwei Stunden.
+de-DE	Bitte antworten Sie bis spätestens Fr. 12 Uhr.
+de-DE	Vgl. dazu das dritte Kapitel.
+de-DE	Die Abb. 3 zeigt den Aufbau des Versuchs.
+de-DE	Er wohnt in der Goethestr. 12 in Mainz.
+de-DE	Die Fa. Meier liefert morgen.
+de-DE	Kennen Sie sie noch?
+de-DE	Haben Sie sie schon angerufen?
+de-DE	Wenn Sie sie sehen, grüßen Sie sie bitte von mir.
+de-DE	Er hat ihr ihr Fahrrad zurückgegeben.
+de-DE	Ich glaube, dass sie sie nicht mag.
+de-DE	Was man hat, hat man.
+de-DE	Wer nicht hören will, will fühlen.
+de-DE	Bis du das getan hast, hast du viel gelernt.
+de-DE	Er ging und ging, ohne sich umzudrehen.
+de-DE	Es wurde immer kälter und kälter.
+de-DE	Das ist sehr, sehr schön.
+de-DE	Der Hund, der der Nachbarin gehört, bellt oft.
+de-DE	Die Frau, der der Hund gehört, ist verreist.
+de-DE	Es ist wichtig, dass es es selbst versucht.
+de-DE	Das Auto, das das Rennen gewann, war rot.
+de-DE	Ich mag das Lied, das das Kind singt.
+de-DE	Sind Sie sich sicher?
+de-DE	Emma und Leon gehen in dieselbe Klasse.
+de-DE	Elena hat Luisa zum Geburtstag eingeladen.
+de-DE	Nico und Marvin spielen Fußball im Verein.
+de-DE	Laura wohnt jetzt in Erfurt.
+de-DE	Vincent schreibt an seinem ersten Roman.
+de-DE	Der Coach lobte die Mannschaft nach dem Match.
+de-DE	Wir sitzen auf der Couch und schauen einen Film.
+de-DE	Ich arbeite heute im Homeoffice.
+de-DE	Sie lädt die App auf ihr Smartphone.
+de-DE	Er postet jeden Tag ein Selfie auf Instagram.
+de-DE	Die Videokonferenz beginnt um neun.
+de-DE	Mein Laptop braucht ein Update.
+de-DE	Der Podcast handelt von wahren Verbrechen.
+de-DE	Wir haben die Tickets online gekauft.
+de-DE	Das Meeting wurde auf Montag verschoben.
+de-DE	Nach dem Lockdown öffneten die Geschäfte wieder.
+de-DE	Mein Bruder fährt einen alten Skoda.
+de-DE	Zum Frühstück gab es Kiwis, Müsli und Joghurt.
+de-DE	Er mag Chili con Carne am liebsten scharf.
+de-DE	Sie trägt am liebsten Jeans und T-Shirts.
+de-DE	Das Donaudampfschiff legt um acht Uhr ab.
+de-DE	Die Bundestagswahl findet im Herbst statt.
+de-DE	Der Rechtsanwalt prüfte den Mietvertrag.
+de-DE	Unsere Klassenfahrt führt uns an die Ostsee.
+de-DE	Die Geschwindigkeitsbegrenzung gilt nur nachts.
+de-DE	Der Wetterbericht kündigt Schneefall an.
+de-DE	Die Krankenversicherung übernimmt die Kosten.
+de-DE	Mein Lieblingsschriftsteller ist Thomas Mann.
+de-DE	Goethes „Faust“ ist Pflichtlektüre.
+de-DE	Das Hauptproblem liegt in der Finanzierung.
+de-DE	Umweltverschmutzung ist ein weltweites Problem.
+de-DE	Er ist seit Langem krank.
+de-DE	Im Großen und Ganzen bin ich zufrieden.
+de-DE	Des Weiteren möchte ich darauf hinweisen, dass wir umziehen.
+de-DE	Es tut mir leid, dass ich zu spät komme.
+de-DE	Du bist schuld daran.
+de-DE	Es ist schade, dass du nicht kommst.
+de-DE	Das ist klasse!
+de-DE	Das war spitze.
+de-DE	Mir ist angst und bange.
+de-DE	Ich bleibe heute zuhause.
+de-DE	Ich bleibe heute zu Hause.
+de-DE	Sie ist es leid, immer zu warten.
+de-DE	Die Firma ist pleite.
+de-DE	Er hat recht.
+de-DE	Er hat Recht.
+de-DE	Heute früh war es neblig.
+de-DE	Wir sehen uns morgen früh.
+de-DE	Dienstags geht er schwimmen.
+de-DE	Danke für deine Hilfe!
+de-DE	Vielen Dank im Voraus.
+de-DE	Mit freundlichen Grüßen
+de-DE	Sehr geehrte Damen und Herren,
+de-DE	Liebe Grüße aus Lissabon
+de-DE	Moin, wie geht es euch?
+de-DE	Tschüss und bis bald!
+de-DE	Er heißt Jean-Luc und kommt aus Lyon.
+de-DE	Angela Merkel war sechzehn Jahre lang Bundeskanzlerin.
+de-DE	Der Rhein fließt durch Köln und Düsseldorf.
+de-DE	Die USA und die EU verhandeln wieder.
+de-DE	Der ICE nach München fährt auf Gleis 7.
+de-DE	Die CD ist kaputt.
+de-DE	Laut DIN 5008 schreibt man das Datum so.
+de-DE	Der Aufsatz soll 3–5 Seiten lang sein.
+de-DE	Öffnungszeiten: Mo.–Fr. 9–18 Uhr
+de-DE	Siehe S. 45 ff. im Lehrbuch.
+de-DE	Der Text steht auf https://www.beispiel.de/seite.html im Netz.
+de-DE	Schreiben Sie an info@beispiel.de oder rufen Sie an.
+de-DE	Die Datei heißt bericht_2024.docx und liegt auf dem Server.
+de-DE	Das macht 3,50 €.
+de-DE	Er lief 100 m in 12,5 s.
+de-DE	Die Temperatur stieg auf 38 °C.
+de-DE	Wir haben 25 kg Kartoffeln gekauft.
+de-DE	Geht’s dir gut?
+de-DE	Ich hab’s dir doch gesagt.
+de-DE	Er war’s nicht.
+de-DE	Wie geht's?
+de-DE	Andreas’ Auto steht vor der Tür.
+de-DE	Hans' Buch liegt auf dem Tisch.
+de-DE	Das „World Wide Web“ entstand in Genf.
+de-DE	Die Hoffnung stirbt zuletzt … oder doch nicht?
+de-DE	Er zögerte … dann ging er.
+de-DE	Ich weiß nicht ... vielleicht morgen.
+de-DE	Was?! Das glaube ich nicht!
+de-DE	Warum? Weil ich es sage.
+de-DE	Die Schülerinnen lasen Texte von Kafka, Brecht und Böll.
+de-DE	Kinder- und Jugendbücher stehen im ersten Stock.
+de-DE	Die Vor- und Nachteile liegen auf der Hand.
+de-DE	Ein- und Ausgang sind getrennt.
+de-DE	Der 18-jährige Schüler gewann den Preis.
+de-DE	Das 3-Zimmer-Apartment ist vermietet.
+de-DE	Ihr Lebenslauf (s. Anlage) hat uns überzeugt.
+de-DE	Er besuchte Rom, Paris u. a. Städte.
+de-DE	Sie ist Lehrer*in für Deutsch.
+de-DE	Alle Schüler:innen bekommen ein Tablet.
+de-DE	Die Teilnehmer/-innen treffen sich um zehn.
+de-DE	1. Einleitung
+de-DE	a) erster Punkt
+de-DE	- zweiter Punkt
+de-DE	iPhone und iPad sind Marken von Apple.
+de-DE	eBay und WhatsApp kennt jeder.
+de-DE	GmbH und AG sind Rechtsformen.
+de-DE	Die Klima-AG trifft sich mittwochs.
+de-DE	Der Kfz-Mechaniker reparierte den Wagen.
+de-DE	Das WLAN-Passwort steht auf dem Router.
+de-DE	Die Corona-Pandemie veränderte den Alltag.
+de-DE	Vor allem im Winter ist es hier ruhig.
+de-DE	Hier gibt es nichts Neues.
+de-DE	Alles Gute zum Geburtstag!
+de-DE	Etwas Schönes ist passiert.
+de-DE	Das Blau des Himmels war tief.
+de-DE	Er sprach Deutsch, Englisch und ein wenig Spanisch.
+de-DE	Die deutsche Sprache gilt als schwierig.
+de-DE	Sie arbeitet als Pflegekraft in einem Krankenhaus.
+de-DE	Der Kühlschrank ist leer, wir müssen einkaufen.
+de-DE	Mein Handyakku ist fast leer.
+de-DE	Die Wärmepumpe spart Energie.
+de-DE	Unser E-Auto lädt in der Garage.
+de-AT	Heuer fahren wir im Jänner auf Schiurlaub.
+de-AT	Zum Frühstück gibt es Semmeln mit Marillenmarmelade.
+de-AT	Die Jause essen wir auf der Almhütte.
+de-AT	Er hat die Matura mit Auszeichnung bestanden.
+de-AT	Paradeiser und Erdäpfel kaufe ich am Markt.
+de-AT	Bitte nimm ein Sackerl mit.
+de-AT	Das Obers steht im Kühlschrank.
+de-AT	Im Feber ist es in Tirol sehr kalt.
+de-AT	Der Bub sitzt auf dem Sessel.
+de-AT	Wir haben Topfenstrudel und Palatschinken gegessen.
+de-AT	Die Straße nach Graz ist gesperrt.
+de-AT	Servus, wie geht's dir?
+de-AT	Ich bin in Wien gewesen und mit der Bim gefahren.
+de-AT	Das Spital liegt am Stadtrand.
+de-AT	Der Nationalrat tagt im Parlament.
+de-AT	Kren passt gut zu Tafelspitz.
+de-AT	Die Trafik hat schon geschlossen.
+de-AT	Er trinkt einen Verlängerten im Kaffeehaus.
+de-AT	Karfiol und Fisolen mag ich nicht.
+de-AT	Baba und bis morgen!
+de-CH	Die Strasse nach Zürich ist gesperrt.
+de-CH	Ich fahre mit dem Velo zur Arbeit.
+de-CH	Das Tram fährt alle zehn Minuten.
+de-CH	Wir grillieren am Samstag im Garten.
+de-CH	Er hat den Führerausweis verloren.
+de-CH	Zum Znüni gibt es Gipfeli.
+de-CH	Das Billett kostet zwölf Franken.
+de-CH	Grüezi, wie geht es Ihnen?
+de-CH	Die Grösse der Wohnung ist ideal.
+de-CH	Der Ständerat hat die Vorlage abgelehnt.
+de-CH	Merci vielmals für die Einladung.
+de-CH	Im Spital war es ruhig.
+de-CH	Sie parkiert das Auto vor dem Haus.
+de-CH	Das Poulet ist im Kühlschrank.
+de-CH	Die Lehrabschlussprüfung findet im Juni statt.
+de-CH	Der Kanton Graubünden ist dreisprachig.
+de-CH	Weisse Weihnachten sind selten geworden.
+de-CH	Ausserdem heisst er Urs.
+en-US	The color of the house is gray.
+en-US	I realized that my neighbor was right.
+en-US	She doesn't like the new schedule.
+en-US	We're going to the movie theater tonight.
+en-US	He said that that was not the problem.
+en-US	She had had enough of the noise.
+en-US	Dr. Smith will see you at 3 p.m. on Friday.
+en-US	Mr. and Mrs. Jones live on Main St. in Boston.
+en-US	The U.S. economy grew by 2.5 percent.
+en-US	It was, e.g., too long and too expensive.
+en-US	Emily and Liam are in the same class.
+en-US	I'll email you the link tomorrow.
+en-US	The app keeps crashing on my iPhone.
+en-US	Let's meet at Starbucks around noon.
+en-US	The kids' toys were everywhere.
+en-US	"Are you coming?" she asked.
+en-US	“Yes,” he said, “I am.”
+en-US	They've been living in New York since 2019.
+en-US	The website went offline last night.
+en-US	Her blog post went viral on Facebook.
+en-US	I can't believe it's already December.
+en-US	The analysis of the data took weeks.
+en-US	He bought a pickup truck in Texas.
+en-US	Math and science are my favorite subjects.
+en-US	Please recycle the plastic bottles.
+en-GB	The colour of the theatre is grey.
+en-GB	I realised that my neighbour was right.
+en-GB	She travelled to Edinburgh by train.
+en-GB	The lorry was parked outside the flat.
+en-GB	He organised a trip to the seaside.
+en-GB	My favourite programme starts at half past eight.
+en-GB	Whilst waiting, we had a cup of tea.
+en-GB	The centre of London was very busy.
+en-GB	Mum bought some crisps and biscuits.
+en-GB	They analysed the results of the survey.
+en-GB	Mr Brown can't find his chequebook.
+en-GB	The council cancelled the meeting.
+en-GB	We’re on holiday until Monday.
+en-GB	Her jewellery was stolen.
+en-GB	I have learnt a lot this term.
+en-GB	Please queue behind the yellow line.
+en-GB	The defence of the castle failed.
+en-GB	His behaviour at school has improved.
+en-GB	It's a quarter past nine.
+en-GB	I've got to go now.

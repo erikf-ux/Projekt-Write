@@ -29,7 +29,9 @@ pub struct DocumentScan {
 }
 
 /// Empties `tmp/`. Links inside are removed as links, never followed.
-/// Returns the number of removed entries.
+/// Returns the number of removed entries. What cannot be removed, such as a
+/// copy another program still has open (Windows), stays for the next time: it
+/// must not keep the library closed.
 pub fn clear_tmp(root: &SafeRoot) -> Result<usize, PathError> {
     let dir = root.resolve(TMP_DIR)?;
     let entries = match fs::read_dir(&dir) {
@@ -51,13 +53,16 @@ pub fn clear_tmp(root: &SafeRoot) -> Result<usize, PathError> {
         let entry = entry.map_err(io_error)?;
         let file_type = entry.file_type().map_err(io_error)?;
         let path = entry.path();
-        if file_type.is_dir() {
+        let result = if file_type.is_dir() {
             // remove_dir_all does not follow links inside the tree.
-            fs::remove_dir_all(&path).map_err(io_error)?;
+            fs::remove_dir_all(&path)
         } else {
-            remove_file_or_link(&path).map_err(io_error)?;
+            remove_file_or_link(&path)
+        };
+        match result {
+            Ok(()) => removed += 1,
+            Err(error) => log::warn!("temporary file not removed: {error}"),
         }
-        removed += 1;
     }
     Ok(removed)
 }
@@ -99,8 +104,10 @@ pub async fn scan_documents(
                 continue;
             };
             if file_type.is_file() && is_temp_file_name(name) {
-                fs::remove_file(entry.path())?;
-                scan.removed_temp_files += 1;
+                match fs::remove_file(entry.path()) {
+                    Ok(()) => scan.removed_temp_files += 1,
+                    Err(error) => log::warn!("temporary file not removed: {error}"),
+                }
             } else if let Some(id) = format
                 .id_from_file_name(name)
                 .filter(|_| file_type.is_file())

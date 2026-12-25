@@ -41,6 +41,11 @@ export function NoticeBar({ notice, onClose }: NoticeBarProps) {
       <div className="flex-1">
         <p>{t(notice.key, notice.params)}</p>
         {notice.error ? <p className="text-danger">{errorText(t, notice.error)}</p> : null}
+        {notice.details?.map((detail) => (
+          <p key={detail.key} className="text-muted">
+            {t(detail.key, detail.params)}
+          </p>
+        ))}
       </div>
       {notice.action ? (
         <button

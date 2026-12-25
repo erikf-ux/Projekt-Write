@@ -113,6 +113,49 @@ describe('Tab', () => {
     expect(session.text()).toBe('eins\n\nzwei\n');
   });
 
+  it('keeps a line selected as a whole, so that Tab can be pressed again', () => {
+    const session = open('txt', 'eins\nzwei\ndrei\n');
+    const from = before(session, 'zwei');
+    session.editor.commands.setTextSelection({ from, to: from + 4 });
+    press(session, 'Tab');
+    press(session, 'Tab');
+    expect(session.text()).toBe('eins\n\t\tzwei\ndrei\n');
+    const { doc, selection } = session.editor.state;
+    expect(doc.textBetween(selection.from, selection.to)).toBe('\t\tzwei');
+  });
+
+  it('keeps the selection at the same letters in both directions', () => {
+    for (const shift of [false, true]) {
+      const session = open('txt', '\teins\n\tzwei\n\tdrei\n');
+      const from = before(session, 'ins');
+      session.editor.commands.setTextSelection({ from, to: before(session, 'wei') });
+      press(session, 'Tab', shift);
+      const { doc, selection } = session.editor.state;
+      expect(doc.textBetween(selection.from, selection.to, '\n')).toBe(shift ? 'ins\nz' : 'ins\n\t\tz');
+      expect(session.editor.can().undo()).toBe(true);
+      session.editor.commands.undo();
+      expect(session.text()).toBe('\teins\n\tzwei\n\tdrei\n');
+    }
+  });
+
+  it('indents a long text in one step', () => {
+    const count = 5000;
+    const session = open('txt', Array.from({ length: count }, (_, i) => `Zeile ${String(i)}`).join('\n'));
+    session.editor.commands.selectAll();
+    let steps = 0;
+    session.editor.on('transaction', ({ transaction }) => {
+      steps += transaction.steps.length;
+    });
+    press(session, 'Tab');
+    expect(steps).toBe(1);
+    expect(
+      session
+        .text()
+        .split('\n')
+        .every((line) => line.startsWith('\tZeile ')),
+    ).toBe(true);
+  });
+
   it('takes back an indentation with spaces from anywhere in the line', () => {
     const session = open('txt', 'eins\n    zwei\n');
     session.editor.commands.setTextSelection(before(session, 'wei'));

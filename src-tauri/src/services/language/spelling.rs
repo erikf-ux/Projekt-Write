@@ -8,6 +8,7 @@ use spellbook::Dictionary;
 use super::autocorrect::edit_distance;
 use super::dictionaries::{DictionaryStore, base_language};
 use super::engine::{EngineError, FindingKind, LanguageEngine, OwnWords, RawFinding, normalize};
+use super::listed::ListedWords;
 use super::tokens;
 
 /// Suggestions shown at most (section 14).
@@ -22,7 +23,8 @@ pub struct SpellingEngine {
 /// Whether a word is correct: in the own words or the dictionary; with a
 /// following full stop also as an abbreviation (`usw.`); with hyphens if
 /// every part of two letters or more is correct (`Max-Planck-Institut`);
-/// with an apostrophe if the part before it is (`Peter's`).
+/// with an apostrophe if the part before it is and an ending or another
+/// correct word follows (`Peter's`, `Rock'n'Roll`, but not `does't`).
 pub fn is_correct(dictionary: &Dictionary, own: &OwnWords, word: &str, dot: bool) -> bool {
     let word = normalize(word);
     let known = |w: &str| own.contains(w) || dictionary.check(w);
@@ -38,11 +40,21 @@ pub fn is_correct(dictionary: &Dictionary, own: &OwnWords, word: &str, dot: bool
             return true;
         }
     }
-    if let Some((head, _)) = word.split_once('\'') {
-        return head.chars().count() > 1 && known(head);
+    if let Some((head, rest)) = word.split_once('\'') {
+        let long_and_known = |part: &str| part.chars().count() > 1 && known(part);
+        return long_and_known(head)
+            && rest
+                .split('\'')
+                .all(|part| AFTER_APOSTROPHE.contains(&part) || long_and_known(part));
     }
     false
 }
+
+/// What a language adds with an apostrophe: `geht's`, `so'n`, `we'll`. The
+/// English words with `n't` are in the dictionary.
+const AFTER_APOSTROPHE: [&str; 13] = [
+    "s", "n", "ne", "nem", "nen", "ner", "nes", "m", "r", "d", "ll", "re", "ve",
+];
 
 /// Spellings with umlauts and ß, up to two changes (`Fruehstueck` →
 /// `Frühstück`, `Grosse` → `Größe`).
@@ -83,70 +95,6 @@ fn umlaut_variants(word: &str) -> Vec<String> {
     all
 }
 
-/// The words one step away that the dictionary or the own words accept:
-/// a letter deleted, two neighbours swapped, a letter replaced or inserted
-/// (letters of the language), and in German one umlaut or ß written out
-/// (`ue` for `ü`). Deterministic, unlike the suggestion lists of the
-/// engine, whose order and cut-off can differ between runs: the autocorrect
-/// decides on this (condition 3).
-pub fn close_words(
-    dictionary: &Dictionary,
-    own: &OwnWords,
-    word: &str,
-    alphabet: &[char],
-    german: bool,
-) -> Vec<String> {
-    let chars: Vec<char> = word.chars().collect();
-    let mut candidates: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    let collect = |chars: Vec<char>| chars.into_iter().collect::<String>();
-    for i in 0..chars.len() {
-        let mut deleted = chars.clone();
-        deleted.remove(i);
-        candidates.insert(collect(deleted));
-        if i + 1 < chars.len() {
-            let mut swapped = chars.clone();
-            swapped.swap(i, i + 1);
-            candidates.insert(collect(swapped));
-        }
-        for &letter in alphabet {
-            if letter != chars[i] {
-                let mut replaced = chars.clone();
-                replaced[i] = letter;
-                candidates.insert(collect(replaced));
-            }
-        }
-    }
-    for i in 0..=chars.len() {
-        for &letter in alphabet {
-            let mut inserted = chars.clone();
-            inserted.insert(i, letter);
-            candidates.insert(collect(inserted));
-        }
-    }
-    if german {
-        for (from, to) in [
-            ("ae", "ä"),
-            ("oe", "ö"),
-            ("ue", "ü"),
-            ("Ae", "Ä"),
-            ("Oe", "Ö"),
-            ("Ue", "Ü"),
-            ("ss", "ß"),
-        ] {
-            for (at, _) in word.match_indices(from) {
-                candidates.insert(format!("{}{}{}", &word[..at], to, &word[at + from.len()..]));
-            }
-        }
-    }
-    candidates.remove(word);
-    candidates
-        .into_iter()
-        .filter(|candidate| {
-            !candidate.is_empty() && (own.contains(candidate) || dictionary.check(candidate))
-        })
-        .collect()
-}
-
 fn capitalised_like(word: &str, suggestion: &str) -> String {
     let starts_upper = word.chars().next().is_some_and(char::is_uppercase);
     let mut chars = suggestion.chars();
@@ -158,13 +106,14 @@ fn capitalised_like(word: &str, suggestion: &str) -> String {
     }
 }
 
-/// Section 14: umlaut and ß variants first, then own words, then words
-/// without a space or hyphen, then the rest. The list shown is cut to
-/// [`MAX_SUGGESTIONS`]; the autocorrect looks at all of them.
+/// Section 14: umlaut and ß variants first, then own words, then listed
+/// words, then free compounds (`Hofwarts`), then the rest with a space or a
+/// hyphen. The list shown is cut to [`MAX_SUGGESTIONS`].
 pub fn order_suggestions(
     word: &str,
     language: &str,
     dictionary: &Dictionary,
+    listed: &ListedWords,
     own: &OwnWords,
     found: Vec<String>,
 ) -> Vec<String> {
@@ -194,7 +143,9 @@ pub fn order_suggestions(
     let (single, joined): (Vec<String>, Vec<String>) = found
         .into_iter()
         .partition(|s| !s.contains(char::is_whitespace) && !s.contains('-'));
-    for candidate in single.into_iter().chain(joined) {
+    let (single, compounds): (Vec<String>, Vec<String>) =
+        single.into_iter().partition(|s| listed.knows(s));
+    for candidate in single.into_iter().chain(compounds).chain(joined) {
         push(candidate, &mut ordered);
     }
     ordered
@@ -218,15 +169,17 @@ impl SpellingEngine {
         Ok((tag, dictionary))
     }
 
-    /// Whether a single word is correct in `language`.
+    /// Whether a single word is correct in `language`; `dot`: a full stop
+    /// follows.
     pub fn check_word(
         &self,
         word: &str,
+        dot: bool,
         language: &str,
         own: &OwnWords,
     ) -> Result<bool, EngineError> {
         let (_, dictionary) = self.dictionary(language)?;
-        Ok(is_correct(&dictionary, own, word, false))
+        Ok(is_correct(&dictionary, own, word, dot))
     }
 
     /// Suggestions for a word in the order of section 14. Takes up to
@@ -241,7 +194,8 @@ impl SpellingEngine {
         let word = normalize(word);
         let mut found = Vec::new();
         dictionary.suggest(&word, &mut found);
-        let mut ordered = order_suggestions(&word, &tag, &dictionary, own, found);
+        let listed = self.store.listed(&tag)?;
+        let mut ordered = order_suggestions(&word, &tag, &dictionary, &listed, own, found);
         ordered.truncate(MAX_SUGGESTIONS);
         Ok(ordered)
     }
@@ -370,30 +324,44 @@ mod tests {
     }
 
     #[test]
-    fn close_words_are_found_without_the_suggestion_engine() {
-        let store = engine();
-        let dictionary = store.store.get("de-DE").unwrap();
-        let alphabet = store.store.alphabet("de-DE").unwrap();
+    fn listed_words_are_suggested_before_free_compounds() {
+        let engine = engine();
         let none = OwnWords::default();
-        // Swapped letters or one deleted: two words, no unique correction.
-        assert_eq!(
-            close_words(&dictionary, &none, "Fesnter", &alphabet, true),
-            ["Fenster", "Fester"]
-        );
-        assert_eq!(
-            close_words(&dictionary, &none, "Zimemr", &alphabet, true),
-            ["Zimmer"]
-        );
-        let mutter = close_words(&dictionary, &none, "Muetter", &alphabet, true);
-        assert!(
-            mutter.contains(&"Mütter".to_owned()) && mutter.contains(&"Mutter".to_owned()),
-            "{mutter:?}"
-        );
-        let own = OwnWords::new(["Tauri".to_owned()]);
-        assert_eq!(
-            close_words(&dictionary, &own, "Tuari", &alphabet, true),
-            ["Tauri"]
-        );
+        let listed = engine.store.listed("de-DE").unwrap();
+        for word in ["Fahrad", "Computr", "Hochwart", "Sontag"] {
+            let suggestions = engine.suggest(word, "de-DE", &none).unwrap();
+            let known: Vec<bool> = suggestions
+                .iter()
+                .filter(|s| !s.contains([' ', '-']))
+                .map(|s| listed.knows(s))
+                .collect();
+            assert!(known.is_sorted_by(|a, b| a >= b), "{word}: {suggestions:?}");
+        }
+    }
+
+    #[test]
+    fn after_an_apostrophe_stands_an_ending_or_a_word() {
+        let engine = engine();
+        let none = OwnWords::default();
+        let right =
+            |word: &str, language: &str| engine.check_word(word, false, language, &none).unwrap();
+        for word in ["geht’s", "Peter's", "so'n", "so'ne", "auf'm", "Rock'n'Roll"] {
+            assert!(right(word, "de-DE"), "{word}");
+        }
+        for word in [
+            "we'll",
+            "doesn't",
+            "you're",
+            "I've",
+            "teacher's",
+            "he'd",
+            "can’t",
+        ] {
+            assert!(right(word, "en-US"), "{word}");
+        }
+        for word in ["does't", "geht'x", "is'nt", "haus's"] {
+            assert!(!right(word, "en-US") && !right(word, "de-DE"), "{word}");
+        }
     }
 
     #[test]

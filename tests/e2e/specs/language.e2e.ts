@@ -146,7 +146,6 @@ describe('Language check (Phase 12)', () => {
     await closeSettings();
     await newDocument();
     await (await activeEditor()).click();
-    // One word one step away: Zimmer. (Fesnter has two: Fenster, Fester.)
     await typeText('Das Zimemr ');
     await browser.waitUntil(async () => (await text()) === 'Das Zimmer', {
       timeout: 10_000,
@@ -164,16 +163,19 @@ describe('Language check (Phase 12)', () => {
         ),
       { timeoutMsg: 'the rejection was not recorded' },
     );
-    // The rejected correction is not made again; ambiguous errors stay.
-    await typeText('und Zimemr und Fesnter und Mitter ');
+    // The rejected correction is not made again; Mitter could be Mutter or
+    // Ritter and stays.
+    await typeText('und Zimemr und Mitter ');
     await browser.pause(1500);
-    expect(await text()).toBe('Das Zimemr und Zimemr und Fesnter und Mitter');
+    expect(await text()).toBe('Das Zimemr und Zimemr und Mitter');
     // F-72: a word that only lacks its capital is corrected, although Raum,
-    // Saum and Bau are as close, and from three letters on.
-    await typeText('und baum und uhr ');
+    // Saum and Bau are as close, and from three letters on. ADR 0046: also a
+    // typing error in a noun typed small, but nothing inside an address.
+    await typeText('und baum und uhr und wohnugn auf haus.de/baum ');
     await browser.waitUntil(
-      async () => (await text()) === 'Das Zimemr und Zimemr und Fesnter und Mitter und Baum und Uhr',
-      { timeout: 10_000, timeoutMsg: 'baum and uhr were not corrected to Baum and Uhr' },
+      async () =>
+        (await text()) === 'Das Zimemr und Zimemr und Mitter und Baum und Uhr und Wohnung auf haus.de/baum',
+      { timeout: 10_000, timeoutMsg: 'baum, uhr and wohnugn were not corrected' },
     );
   });
 

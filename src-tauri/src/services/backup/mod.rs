@@ -61,6 +61,8 @@ pub enum BackupError {
     /// Written by a newer version of the app.
     #[error("backup is newer: {0}")]
     Newer(String),
+    #[error("the backup would be far too large unpacked")]
+    TooLarge,
     #[error("the target is not empty")]
     TargetNotEmpty,
     #[error("the target lies inside the library")]
@@ -109,6 +111,18 @@ pub struct BackupManifest {
     pub library_format_version: u32,
     pub created_at: String,
     pub files: Vec<BackupFile>,
+    /// What the database names but the library no longer had as a file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<MissingFile>,
+}
+
+/// A document or medium whose file was not there when the backup was made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingFile {
+    pub path: String,
+    /// The title of the document or the name of the medium.
+    pub name: String,
 }
 
 /// What a checked backup holds.
@@ -124,7 +138,14 @@ pub struct BackupSummary {
     pub media: u32,
     #[ts(type = "number")]
     pub bytes: u64,
+    /// Documents and media whose file was missing.
+    pub missing: u32,
+    /// The names of the first of them.
+    pub missing_names: Vec<String>,
 }
+
+/// So many names of missing files are shown.
+const MISSING_NAMES_SHOWN: usize = 10;
 
 impl BackupManifest {
     fn summary(&self) -> BackupSummary {
@@ -145,6 +166,13 @@ impl BackupManifest {
             documents: count("documents/"),
             media: count("media/"),
             bytes: self.files.iter().map(|file| file.size).sum(),
+            missing: u32::try_from(self.missing.len()).unwrap_or(u32::MAX),
+            missing_names: self
+                .missing
+                .iter()
+                .take(MISSING_NAMES_SHOWN)
+                .map(|file| file.name.clone())
+                .collect(),
         }
     }
 }
@@ -226,10 +254,32 @@ pub fn backup_name(library_id: Uuid, generators: &Generators) -> String {
     )
 }
 
-fn is_own_backup(name: &str, library_id: Uuid) -> bool {
+/// Whether `stamp` is a time as [`backup_name`] writes it:
+/// `YYYYMMDDTHHMMSSmmmZ`.
+pub(crate) fn is_stamp(stamp: &str) -> bool {
+    stamp.len() == 19
+        && stamp.bytes().enumerate().all(|(index, byte)| match index {
+            8 => byte == b'T',
+            18 => byte == b'Z',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
+/// The time in the name of a backup of this library, `None` for every other
+/// file. Copies and files the user named ("… - Kopie.pwbackup") are not the
+/// app's to count or to remove.
+fn own_stamp<'a>(name: &'a str, library_id: Uuid, extension: &str) -> Option<&'a str> {
     let id = library_id.simple().to_string();
-    name.starts_with(&format!("projectwrite-{}-", &id[..8]))
-        && name.ends_with(&format!(".{EXTENSION}"))
+    let stamp = name
+        .strip_prefix("projectwrite-")?
+        .strip_prefix(&id[..8])?
+        .strip_prefix('-')?
+        .strip_suffix(extension)?;
+    is_stamp(stamp).then_some(stamp)
+}
+
+fn is_own_backup(name: &str, library_id: Uuid) -> bool {
+    own_stamp(name, library_id, ".pwbackup").is_some()
 }
 
 /// Backups of this library in `dir`, oldest first (the name ends with a
@@ -254,10 +304,17 @@ pub fn own_backups(dir: &Path, library_id: Uuid) -> io::Result<Vec<PathBuf>> {
 }
 
 /// Removes all but the newest `keep` backups of this library in `dir`;
-/// returns how many went.
-pub fn prune(dir: &Path, library_id: Uuid, keep: usize) -> io::Result<usize> {
-    let backups = own_backups(dir, library_id)?;
-    let excess = backups.len().saturating_sub(keep);
+/// returns how many went. `made` is the backup that was just made and
+/// checked: it always stays, at least it is left. Backups with a later time
+/// than its own were made while the clock was ahead; they go first.
+pub fn prune(dir: &Path, library_id: Uuid, keep: usize, made: Option<&Path>) -> io::Result<usize> {
+    let mut backups = own_backups(dir, library_id)?;
+    let excess = backups.len().saturating_sub(keep.max(1));
+    if let Some(made) = made.and_then(Path::file_name) {
+        backups.retain(|path| path.file_name() != Some(made));
+        // Stable: within both groups the oldest stays first.
+        backups.sort_by_key(|path| path.file_name() < Some(made));
+    }
     for path in backups.iter().take(excess) {
         fs::remove_file(path)?;
     }
@@ -267,16 +324,12 @@ pub fn prune(dir: &Path, library_id: Uuid, keep: usize) -> io::Result<usize> {
 /// Removes `.part` files of this library that an interrupted backup left in
 /// `dir`.
 pub fn remove_partial(dir: &Path, library_id: Uuid) -> io::Result<usize> {
-    let id = library_id.simple().to_string();
-    let prefix = format!("projectwrite-{}-", &id[..8]);
-    let suffix = format!(".{EXTENSION}{PART_SUFFIX}");
     let mut removed = 0;
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.filter_map(Result::ok) {
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
-            if name.starts_with(&prefix)
-                && name.ends_with(&suffix)
+            if own_stamp(name, library_id, ".pwbackup.part").is_some()
                 && entry.file_type().is_ok_and(|kind| kind.is_file())
             {
                 fs::remove_file(entry.path())?;
@@ -350,8 +403,8 @@ impl Backups {
         Ok(target)
     }
 
-    /// Creates a backup in `target` (a folder). `cancel` stops it between
-    /// files; nothing of it stays behind then.
+    /// Creates a backup in `target` (a folder). `cancel` stops it; nothing of
+    /// it stays behind then.
     pub async fn create(
         &self,
         target: &Path,
@@ -370,7 +423,7 @@ impl Backups {
         create_private_dir(&staging.dir)?;
 
         // Step 1: a fixed state under the write lock.
-        let files = {
+        let (files, missing) = {
             let _guard = self.write_lock.lock().await;
             let files = self.library_files().await?;
             progress(BackupProgress {
@@ -385,12 +438,14 @@ impl Backups {
                 .map_err(|error| BackupError::Database(error.to_string()))?;
             let root = self.root.clone();
             let dir = staging.dir.clone();
-            let list = files.clone();
-            tokio::task::spawn_blocking(move || link_all(&root, &dir, &list))
+            tokio::task::spawn_blocking(move || link_all(&root, &dir, files))
                 .await
-                .map_err(|error| BackupError::Io(io::Error::other(error)))??;
-            files
+                .map_err(|error| BackupError::Io(io::Error::other(error)))??
         };
+        let missing = self.named(missing).await?;
+        if !missing.is_empty() {
+            log::warn!("backup without {} files that are missing", missing.len());
+        }
         if cancel.load(Ordering::Relaxed) {
             return Err(BackupError::Cancelled);
         }
@@ -425,20 +480,22 @@ impl Backups {
             library_format_version: self.library_format_version,
             created_at: self.generators.now().to_iso(),
             files: Vec::new(),
+            missing,
         };
         let dir = staging.dir.clone();
         let writer_cancel = cancel.clone();
         let writer_progress = progress.clone();
         let part_path = part.clone();
         let write_result = tokio::task::spawn_blocking(move || {
-            write_archive(
+            let written = write_archive(
                 &dir,
                 &files,
                 manifest_base,
                 &part_path,
                 &writer_cancel,
                 &*writer_progress,
-            )
+            );
+            or_cancelled(written, Some(&writer_cancel))
         })
         .await
         .map_err(|error| BackupError::Io(io::Error::other(error)));
@@ -476,6 +533,29 @@ impl Backups {
             path: finished,
             summary: manifest.summary(),
         })
+    }
+
+    /// Files that are missing, with the names the user knows.
+    async fn named(&self, paths: Vec<String>) -> Result<Vec<MissingFile>, BackupError> {
+        let mut missing = Vec::with_capacity(paths.len());
+        for path in paths {
+            let id = Path::new(&path).file_stem().and_then(|stem| stem.to_str());
+            let query = if path.starts_with("media/") {
+                "SELECT original_name FROM media WHERE id = ?"
+            } else {
+                "SELECT title FROM documents WHERE id = ?"
+            };
+            let name: Option<String> = sqlx::query_scalar(query)
+                .bind(id)
+                .fetch_optional(self.database.writer())
+                .await
+                .map_err(|error| BackupError::Database(error.to_string()))?;
+            missing.push(MissingFile {
+                name: name.unwrap_or_else(|| path.clone()),
+                path,
+            });
+        }
+        Ok(missing)
     }
 
     /// The files of the library that a backup holds, from the database.
@@ -516,28 +596,85 @@ impl Backups {
     }
 }
 
-/// Links (or copies) every file into `dir` under its relative path.
-fn link_all(root: &SafeRoot, dir: &Path, files: &[String]) -> Result<(), BackupError> {
+/// Links (or copies) every file into `dir` under its relative path. Returns
+/// the files that are there and those that are missing.
+fn link_all(
+    root: &SafeRoot,
+    dir: &Path,
+    files: Vec<String>,
+) -> Result<(Vec<String>, Vec<String>), BackupError> {
+    let mut missing = Vec::new();
+    let mut there = Vec::with_capacity(files.len());
     for relative in files {
-        let source = root.resolve(relative)?;
-        let target = dir.join("files").join(relative);
+        let source = root.resolve(&relative)?;
+        let kind = match source.symlink_metadata() {
+            Ok(metadata) => metadata.file_type(),
+            // One lost file must not cost the backup of all the others.
+            // Without `library.json` nothing could be restored.
+            Err(error) if error.kind() == io::ErrorKind::NotFound && relative != MANIFEST_FILE => {
+                missing.push(relative);
+                continue;
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let target = dir.join("files").join(&relative);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
-        if source.symlink_metadata()?.file_type().is_symlink() {
+        if kind.is_symlink() {
             return Err(refused(format!("{relative} is a link")));
         }
         if fs::hard_link(&source, &target).is_err() {
             fs::copy(&source, &target)?;
         }
+        there.push(relative);
     }
-    Ok(())
+    Ok((there, missing))
 }
 
-fn sha_and_size(path: &Path) -> io::Result<(u64, String)> {
+/// A writer that fails once the work was cancelled: large files stop in the
+/// middle, not only between two files.
+struct Stoppable<'a, W> {
+    out: W,
+    cancel: Option<&'a AtomicBool>,
+}
+
+impl<W: Write> Write for Stoppable<'_, W> {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        if is_cancelled(self.cancel) {
+            return Err(io::Error::other("cancelled"));
+        }
+        self.out.write(data)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.out.flush()
+    }
+}
+
+fn is_cancelled(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|flag| flag.load(Ordering::Relaxed))
+}
+
+/// What a cancelled piece of work failed with is not the reason to show.
+fn or_cancelled<T>(
+    result: Result<T, BackupError>,
+    cancel: Option<&AtomicBool>,
+) -> Result<T, BackupError> {
+    result.map_err(|error| {
+        if is_cancelled(cancel) {
+            BackupError::Cancelled
+        } else {
+            error
+        }
+    })
+}
+
+fn sha_and_size(path: &Path, cancel: Option<&AtomicBool>) -> io::Result<(u64, String)> {
     let mut file = open_read_no_follow(path)?;
     let mut hasher = sha2::Sha256::new();
-    let size = io::copy(&mut file, &mut HashWriter(&mut hasher))?;
+    let out = HashWriter(&mut hasher);
+    let size = io::copy(&mut file, &mut Stoppable { out, cancel })?;
     use sha2::Digest as _;
     Ok((size, archive::hex(&hasher.finalize())))
 }
@@ -581,7 +718,7 @@ fn write_archive(
         if cancel.load(Ordering::Relaxed) {
             return Err(BackupError::Cancelled);
         }
-        let (size, sha256) = sha_and_size(&source(entry))?;
+        let (size, sha256) = sha_and_size(&source(entry), Some(cancel))?;
         manifest.files.push(BackupFile {
             path: entry.clone(),
             size,
@@ -620,7 +757,9 @@ fn write_archive(
         zip.start_file(file.path.as_str(), options)
             .map_err(|error| BackupError::Io(io::Error::other(error)))?;
         let mut reader = open_read_no_follow(&source(&file.path))?;
-        io::copy(&mut reader, &mut zip)?;
+        let out = &mut zip;
+        let cancel = Some(cancel);
+        io::copy(&mut reader, &mut Stoppable { out, cancel })?;
         if index % 64 == 0 {
             progress(BackupProgress {
                 step: BackupStep::Writing,
@@ -641,6 +780,7 @@ fn write_archive(
 /// its manifest.
 fn open_backup(path: &Path) -> Result<(Archive, BackupManifest), BackupError> {
     let file = open_read_no_follow(path)?;
+    let packed = file.metadata()?.len();
     let mut archive = Archive::open(file, allowed_entry)?;
     if !archive.names().iter().any(|name| name == MANIFEST_ENTRY) {
         return Err(refused("no manifest"));
@@ -662,6 +802,15 @@ fn open_backup(path: &Path) -> Result<(Archive, BackupManifest), BackupError> {
             "schema version {}",
             manifest.schema_version
         )));
+    }
+    // Reading counts every file against its size in the manifest, so this
+    // sum bounds what gets unpacked.
+    let unpacked = manifest
+        .files
+        .iter()
+        .fold(0u64, |sum, file| sum.saturating_add(file.size));
+    if !archive::plausible_size(packed, unpacked) {
+        return Err(BackupError::TooLarge);
     }
     // Every entry is in the manifest, every file of the manifest is in the
     // archive, each once, and the library and the database are there.
@@ -705,6 +854,53 @@ fn open_backup(path: &Path) -> Result<(Archive, BackupManifest), BackupError> {
     Ok((archive, manifest))
 }
 
+/// Reads every file of a backup and compares it with the manifest; the
+/// database goes to `database_copy`.
+fn read_all(
+    path: &Path,
+    database_copy: &Path,
+    cancel: Option<&AtomicBool>,
+    progress: &(dyn Fn(BackupProgress) + Send + Sync),
+) -> Result<BackupManifest, BackupError> {
+    let (mut archive, manifest) = open_backup(path)?;
+    let total = u32::try_from(manifest.files.len()).unwrap_or(u32::MAX);
+    for (index, file) in manifest.files.iter().enumerate() {
+        let (size, sha256) = if file.path == DATABASE_FILE {
+            let mut out = BufWriter::new(create_new_private(database_copy)?);
+            let read = archive.copy(
+                &file.path,
+                file.size,
+                &mut Stoppable {
+                    out: &mut out,
+                    cancel,
+                },
+            )?;
+            out.flush()?;
+            read
+        } else {
+            archive.copy(
+                &file.path,
+                file.size,
+                &mut Stoppable {
+                    out: Discard,
+                    cancel,
+                },
+            )?
+        };
+        if size != file.size || sha256 != file.sha256 {
+            return Err(refused(format!("{} differs from the manifest", file.path)));
+        }
+        if index % 64 == 0 {
+            progress(BackupProgress {
+                step: BackupStep::Checking,
+                done: u32::try_from(index).unwrap_or(u32::MAX),
+                total,
+            });
+        }
+    }
+    Ok(manifest)
+}
+
 /// "Backup prüfen": reads every file, compares sizes and checksums and checks
 /// the database copy in `scratch` (removed afterwards). Changes nothing.
 pub async fn check(
@@ -716,36 +912,9 @@ pub async fn check(
     let path = path.to_owned();
     let database_copy = scratch.join(format!("check-{}.db", Uuid::new_v4().simple()));
     let copy = database_copy.clone();
-    let result = tokio::task::spawn_blocking(move || -> Result<BackupManifest, BackupError> {
-        let (mut archive, manifest) = open_backup(&path)?;
-        let total = u32::try_from(manifest.files.len()).unwrap_or(u32::MAX);
-        for (index, file) in manifest.files.iter().enumerate() {
-            if cancel
-                .as_ref()
-                .is_some_and(|flag| flag.load(Ordering::Relaxed))
-            {
-                return Err(BackupError::Cancelled);
-            }
-            let (size, sha256) = if file.path == DATABASE_FILE {
-                let mut out = BufWriter::new(create_new_private(&copy)?);
-                let read = archive.copy(&file.path, file.size, &mut out)?;
-                out.flush()?;
-                read
-            } else {
-                archive.copy(&file.path, file.size, &mut Discard)?
-            };
-            if size != file.size || sha256 != file.sha256 {
-                return Err(refused(format!("{} differs from the manifest", file.path)));
-            }
-            if index % 64 == 0 {
-                progress(BackupProgress {
-                    step: BackupStep::Checking,
-                    done: u32::try_from(index).unwrap_or(u32::MAX),
-                    total,
-                });
-            }
-        }
-        Ok(manifest)
+    let result = tokio::task::spawn_blocking(move || {
+        let cancel = cancel.as_deref();
+        or_cancelled(read_all(&path, &copy, cancel, &*progress), cancel)
     })
     .await
     .map_err(|error| BackupError::Io(io::Error::other(error)))
@@ -766,19 +935,69 @@ pub async fn check(
 pub async fn check_summary(
     path: &Path,
     scratch: &Path,
+    cancel: Option<Arc<AtomicBool>>,
     progress: Arc<dyn Fn(BackupProgress) + Send + Sync>,
 ) -> Result<BackupSummary, BackupError> {
-    check(path, scratch, None, progress)
+    check(path, scratch, cancel, progress)
         .await
         .map(|manifest| manifest.summary())
 }
 
+/// Unpacks a backup into `dir` and compares every file with the manifest,
+/// while writing and once more from the disk.
+fn unpack(
+    path: &Path,
+    dir: &Path,
+    cancel: Option<&AtomicBool>,
+    progress: &(dyn Fn(BackupProgress) + Send + Sync),
+) -> Result<BackupManifest, BackupError> {
+    let (mut archive, manifest) = open_backup(path)?;
+    let total = u32::try_from(manifest.files.len()).unwrap_or(u32::MAX);
+    for (index, file) in manifest.files.iter().enumerate() {
+        let out_path = dir.join(&file.path);
+        if let Some(parent) = out_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut out = BufWriter::new(create_new_private(&out_path)?);
+        let (size, sha256) = archive.copy(
+            &file.path,
+            file.size,
+            &mut Stoppable {
+                out: &mut out,
+                cancel,
+            },
+        )?;
+        let out = out.into_inner().map_err(|error| error.into_error())?;
+        out.sync_all()?;
+        if size != file.size || sha256 != file.sha256 {
+            return Err(refused(format!("{} differs from the manifest", file.path)));
+        }
+        if index % 64 == 0 {
+            progress(BackupProgress {
+                step: BackupStep::Restoring,
+                done: u32::try_from(index).unwrap_or(u32::MAX),
+                total,
+            });
+        }
+    }
+    // Read everything back once more from the disk.
+    for file in &manifest.files {
+        let (size, sha256) = sha_and_size(&dir.join(&file.path), cancel)?;
+        if size != file.size || sha256 != file.sha256 {
+            return Err(refused(format!("{} differs after writing", file.path)));
+        }
+    }
+    Ok(manifest)
+}
+
 /// Stage 5: restores the backup at `path` into the new folder `target`
 /// (missing or empty). Unpacks next to it under a temporary name, checks
-/// every file and the database, then renames. Returns the summary.
+/// every file and the database, then renames. Returns the summary. `cancel`
+/// stops it at any time before; nothing of it stays behind then.
 pub async fn restore(
     path: &Path,
     target: &Path,
+    cancel: Option<Arc<AtomicBool>>,
     progress: Arc<dyn Fn(BackupProgress) + Send + Sync>,
 ) -> Result<BackupSummary, BackupError> {
     let parent = target
@@ -805,43 +1024,19 @@ pub async fn restore(
     create_private_dir(&staging.dir)?;
     let path = path.to_owned();
     let dir = staging.dir.clone();
-    let manifest = tokio::task::spawn_blocking(move || -> Result<BackupManifest, BackupError> {
-        let (mut archive, manifest) = open_backup(&path)?;
-        let total = u32::try_from(manifest.files.len()).unwrap_or(u32::MAX);
-        for (index, file) in manifest.files.iter().enumerate() {
-            let out_path = dir.join(&file.path);
-            if let Some(parent) = out_path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            let mut out = BufWriter::new(create_new_private(&out_path)?);
-            let (size, sha256) = archive.copy(&file.path, file.size, &mut out)?;
-            let out = out.into_inner().map_err(|error| error.into_error())?;
-            out.sync_all()?;
-            if size != file.size || sha256 != file.sha256 {
-                return Err(refused(format!("{} differs from the manifest", file.path)));
-            }
-            if index % 64 == 0 {
-                progress(BackupProgress {
-                    step: BackupStep::Restoring,
-                    done: u32::try_from(index).unwrap_or(u32::MAX),
-                    total,
-                });
-            }
-        }
-        // Read everything back once more from the disk.
-        for file in &manifest.files {
-            let (size, sha256) = sha_and_size(&dir.join(&file.path))?;
-            if size != file.size || sha256 != file.sha256 {
-                return Err(refused(format!("{} differs after writing", file.path)));
-            }
-        }
-        Ok(manifest)
+    let unpacking = cancel.clone();
+    let manifest = tokio::task::spawn_blocking(move || {
+        let cancel = unpacking.as_deref();
+        or_cancelled(unpack(&path, &dir, cancel, &*progress), cancel)
     })
     .await
     .map_err(|error| BackupError::Io(io::Error::other(error)))??;
     match diagnostics::integrity_check_file(&staging.dir.join(DATABASE_FILE)).await {
         Ok(true) => {}
         _ => return Err(refused("the database in the backup is damaged")),
+    }
+    if is_cancelled(cancel.as_deref()) {
+        return Err(BackupError::Cancelled);
     }
     if target.exists() {
         fs::remove_dir(target)?;
@@ -900,9 +1095,14 @@ mod tests {
             "projectwrite-11111111-20261111T100000000Z.pwbackup",
             id
         ));
-        assert!(!is_own_backup(
+        for named_by_the_user in [
             "projectwrite-0b0e5a3e-20261111T100000000Z.pwbackup.part",
-            id
-        ));
+            "projectwrite-0b0e5a3e-20261111T100000000Z - Kopie.pwbackup",
+            "projectwrite-0b0e5a3e-20261111T100000000Z (1).pwbackup",
+            "projectwrite-0b0e5a3e-Abgabe.pwbackup",
+            "projectwrite-0b0e5a3e-2026111100000000000.pwbackup",
+        ] {
+            assert!(!is_own_backup(named_by_the_user, id), "{named_by_the_user}");
+        }
     }
 }

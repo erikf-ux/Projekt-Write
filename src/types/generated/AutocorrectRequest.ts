@@ -6,6 +6,15 @@ import type { Span } from "./Span";
  */
 export type AutocorrectRequest = { documentId?: string, word: string, 
 /**
- * The language of the section; none: the document's.
+ * A single full stop follows the word: it may be an abbreviation.
  */
-language?: string, span: Span, };
+dot: boolean, 
+/**
+ * The language the section is marked with; none: the detected one.
+ */
+language?: string, 
+/**
+ * The text that shows the language, as in the check: the paragraph so
+ * far, or for a short one a longer one before it.
+ */
+text?: string, span: Span, };

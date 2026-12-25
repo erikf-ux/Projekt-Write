@@ -351,24 +351,63 @@ function saveRequestOf(document: OpenDocument): SaveRequest {
 }
 
 /**
+ * Tabs that take no input at the moment: how many ask for that, and whether
+ * the surface is to take input afterwards. Kept by tab, not by surface: a
+ * reload replaces the surface while someone else still holds the tab.
+ */
+interface HeldTab {
+  holders: number;
+  editable: boolean | undefined;
+}
+const heldTabs = new Map<string, HeldTab>();
+
+/** Shuts the surface of a held tab and remembers what it was. */
+function shut(id: string): void {
+  const held = heldTabs.get(id);
+  const session = getTextSession(id);
+  if (held && session) {
+    held.editable = session.isEditable();
+    session.setEditable(false);
+  }
+}
+
+/** Whether the surface of a tab takes input; while the tab is held, from its release on. */
+export function setTabEditable(id: string, editable: boolean): void {
+  const held = heldTabs.get(id);
+  if (held) {
+    held.editable = editable;
+  } else {
+    getTextSession(id)?.setEditable(editable);
+  }
+}
+
+/**
  * Makes the writing surfaces of `ids` read-only while typed text could not be
  * kept; the answer gives them their state back.
  */
 export function holdInput(ids: readonly string[]): () => void {
-  const held = ids.flatMap((id) => {
-    const session = getTextSession(id);
-    return session?.isEditable() ? [{ id, session }] : [];
-  });
-  for (const { session } of held) {
-    session.setEditable(false);
+  const mine = new Map<string, HeldTab>();
+  for (const id of ids) {
+    const held = heldTabs.get(id) ?? { holders: 0, editable: undefined };
+    held.holders += 1;
+    mine.set(id, held);
+    if (held.holders === 1) {
+      heldTabs.set(id, held);
+      shut(id);
+    }
   }
   return () => {
-    for (const { id, session } of held) {
-      // A surface that was replaced is gone; the new one has its own state.
-      if (getTextSession(id) === session) {
-        session.setEditable(true);
+    for (const [id, held] of mine) {
+      held.holders -= 1;
+      // A tab closed and opened again meanwhile is another one.
+      if (held.holders === 0 && heldTabs.get(id) === held) {
+        heldTabs.delete(id);
+        if (held.editable !== undefined) {
+          getTextSession(id)?.setEditable(held.editable);
+        }
       }
     }
+    mine.clear();
   };
 }
 
@@ -500,6 +539,8 @@ function megabytes(size: number): string {
 export function setDocumentSource(id: string, source: DocumentSource | null): void {
   if (source) {
     sources.set(id, source);
+    // A new surface of a tab that is held takes no input either.
+    shut(id);
   } else {
     sources.delete(id);
   }
@@ -923,6 +964,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     const discarded = discardDraft(id);
     sources.delete(id);
     saveEpochs.delete(id);
+    heldTabs.delete(id);
     closeSession(id);
     set((state) => {
       const index = state.tabs.indexOf(id);
@@ -1285,6 +1327,11 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           drafted.delete(id);
           sources.delete(id);
           closeSession(id);
+        }
+      }
+      for (const id of [...heldTabs.keys()]) {
+        if (!kept.includes(id)) {
+          heldTabs.delete(id);
         }
       }
       if (kept.length === 0) {
@@ -1986,8 +2033,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
       }
       return replacing(id, async () => {
         const changed = await change();
-        if (changed && get().open[id]) {
-          await reload(id);
+        if (changed && get().open[id] && !(await reload(id))) {
+          // The tab still has the old text, and the next key would write it
+          // over the new one. The error says why the tab is gone.
+          await removeTab(id);
         }
         return changed;
       });

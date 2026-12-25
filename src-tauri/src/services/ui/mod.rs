@@ -17,7 +17,7 @@ use menu::{MenuCommand, MenuItemState, MenuState};
 
 use crate::error::{CommandError, ErrorCode};
 use crate::services::locale::Locale;
-use crate::services::session::lock;
+use crate::services::session::{AutomaticBackup, lock};
 use crate::services::settings::app::{AppSettingsError, AppSettingsStore};
 use crate::services::settings::ui::{UiSettings, WindowState};
 use crate::services::themes::{CustomTheme, ThemeError, ThemeStore};
@@ -74,6 +74,9 @@ pub enum UiEvent {
     /// Files wait to be opened (`open_requests_take`): a second start or
     /// "Öffnen mit" while the app runs.
     OpenRequested,
+    /// The automatic backup at start needs attention: it failed, went into
+    /// another folder than the chosen one or lacks files.
+    AutomaticBackup { result: AutomaticBackup },
 }
 
 /// What happens with a close request of the window.
@@ -98,9 +101,22 @@ pub struct UiService {
     settings: Arc<Mutex<AppSettingsStore>>,
     system_locale: Locale,
     themes: ThemeStore,
-    events: Mutex<Option<Channel<UiEvent>>>,
+    events: Arc<Mutex<Option<Channel<UiEvent>>>>,
     close: Mutex<CloseState>,
     menu: Mutex<MenuState>,
+}
+
+fn send(events: &Mutex<Option<Channel<UiEvent>>>, event: UiEvent) -> bool {
+    match lock(events).as_ref() {
+        Some(channel) => match channel.send(event) {
+            Ok(()) => true,
+            Err(error) => {
+                log::warn!("event not delivered: {error}");
+                false
+            }
+        },
+        None => false,
+    }
 }
 
 impl UiService {
@@ -113,7 +129,7 @@ impl UiService {
             settings,
             system_locale,
             themes: ThemeStore::new(config_dir),
-            events: Mutex::new(None),
+            events: Arc::new(Mutex::new(None)),
             close: Mutex::new(CloseState::Idle),
             menu: Mutex::new(MenuState::default()),
         }
@@ -127,16 +143,15 @@ impl UiService {
 
     /// Sends `event`; `false` if no frontend listens.
     pub fn send(&self, event: UiEvent) -> bool {
-        match lock(&self.events).as_ref() {
-            Some(channel) => match channel.send(event) {
-                Ok(()) => true,
-                Err(error) => {
-                    log::warn!("event not delivered: {error}");
-                    false
-                }
-            },
-            None => false,
-        }
+        send(&self.events, event)
+    }
+
+    /// Tells the frontend about an automatic backup that needs attention.
+    pub fn on_automatic_backup(&self) -> Arc<dyn Fn(AutomaticBackup) + Send + Sync> {
+        let events = Arc::clone(&self.events);
+        Arc::new(move |result| {
+            send(&events, UiEvent::AutomaticBackup { result });
+        })
     }
 
     /// A menu item was chosen; `false` if the frontend did not get it.

@@ -145,10 +145,19 @@ pub enum RecoveryError {
     Io(#[from] io::Error),
 }
 
-/// The keys this run has written drafts under, with the name an older draft
-/// got that lay there. Shared by all [`Drafts`] of one folder.
+/// What this run has written. Shared by all [`Drafts`] of one folder.
 #[derive(Debug, Clone, Default)]
-pub struct OwnDrafts(Arc<Mutex<HashMap<String, Option<String>>>>);
+pub struct OwnDrafts(Arc<Mutex<Own>>);
+
+#[derive(Debug, Default)]
+struct Own {
+    /// The names this run has written drafts under, with the name an older
+    /// draft got that lay there.
+    names: HashMap<String, Option<String>>,
+    /// The name of the draft a tab has now, by its key and the tab: after
+    /// "Speichern unter" two tabs can stand for one file.
+    tabs: HashMap<(String, String), String>,
+}
 
 /// The drafts in one folder.
 #[derive(Debug, Clone)]
@@ -181,40 +190,68 @@ impl Drafts {
         Ok(())
     }
 
-    /// Writes the draft of a tab atomically, replacing the previous one of
-    /// this run. One of an earlier run is put aside.
+    /// Writes the draft of a document that has one tab at most.
     pub fn write(&self, draft: &Draft) -> Result<(), RecoveryError> {
-        let key = draft.key();
-        let mut own = lock(&self.own.0);
-        if !own.contains_key(&key) {
-            let aside = if self.path(&key)?.try_exists()? {
-                let aside = self.free_number(&key)?;
-                fs::rename(self.path(&key)?, self.path(&aside)?)?;
-                Some(aside)
-            } else {
-                None
-            };
-            own.insert(key.clone(), aside);
-        }
-        self.store(&key, draft)
+        self.write_for(draft, "")
     }
 
-    /// The tab was saved or its changes discarded: the draft this run wrote
-    /// for it goes. One of an earlier run stays until the user decides.
+    /// Writes the draft of `tab` atomically, replacing the previous one it
+    /// wrote. One of an earlier run is put aside; while another tab has a
+    /// draft of the same file, this one gets a name of its own.
+    pub fn write_for(&self, draft: &Draft, tab: &str) -> Result<(), RecoveryError> {
+        let key = draft.key();
+        let mut own = lock(&self.own.0);
+        let of_tab = (key.clone(), tab.to_owned());
+        let name = if let Some(name) = own.tabs.get(&of_tab) {
+            name.clone()
+        } else {
+            let name = if own.tabs.values().any(|name| *name == key) {
+                self.free_number(&key, &own)?
+            } else {
+                key
+            };
+            if !own.names.contains_key(&name) {
+                let aside = if self.path(&name)?.try_exists()? {
+                    let aside = self.free_number(&name, &own)?;
+                    fs::rename(self.path(&name)?, self.path(&aside)?)?;
+                    Some(aside)
+                } else {
+                    None
+                };
+                own.names.insert(name.clone(), aside);
+            }
+            own.tabs.insert(of_tab, name.clone());
+            name
+        };
+        self.store(&name, draft)
+    }
+
+    /// As [`Drafts::discard_for`], for a document that has one tab at most.
     pub fn discard(&self, key: &str) -> Result<(), RecoveryError> {
-        // The key stays: a list may still name the older draft by it.
-        if lock(&self.own.0).contains_key(key) {
-            remove_file(&self.path(key)?)?;
+        self.discard_for(key, "")
+    }
+
+    /// `tab` was saved or its changes discarded: the draft it wrote in this
+    /// run goes. One of an earlier run stays until the user decides.
+    pub fn discard_for(&self, key: &str, tab: &str) -> Result<(), RecoveryError> {
+        let mut own = lock(&self.own.0);
+        let of_tab = (key.to_owned(), tab.to_owned());
+        if let Some(name) = own.tabs.get(&of_tab) {
+            // The name stays known: a list may still name the older draft by it.
+            remove_file(&self.path(name)?)?;
+            own.tabs.remove(&of_tab);
         }
         Ok(())
     }
 
-    /// The first name `<key>.<number>` nothing has.
-    fn free_number(&self, key: &str) -> Result<String, RecoveryError> {
+    /// The first name `<key>.<number>` nothing has or had in this run.
+    fn free_number(&self, key: &str, own: &Own) -> Result<String, RecoveryError> {
         let mut number = 1_u32;
         loop {
             let name = format!("{key}.{number}");
-            if !self.path(&name)?.try_exists()? {
+            let known = own.names.contains_key(&name)
+                || own.names.values().flatten().any(|aside| *aside == name);
+            if !known && !self.path(&name)?.try_exists()? {
                 return Ok(name);
             }
             number += 1;
@@ -224,7 +261,7 @@ impl Drafts {
     /// Where a draft listed as `key` lies now: a tab may have needed its name
     /// since.
     fn current_name(&self, key: &str) -> Result<String, RecoveryError> {
-        match lock(&self.own.0).get(key) {
+        match lock(&self.own.0).names.get(key) {
             Some(Some(aside)) => Ok(aside.clone()),
             Some(None) => Err(RecoveryError::NotFound),
             None => Ok(key.to_owned()),
@@ -280,8 +317,8 @@ impl Drafts {
         }
         let key = draft.key();
         let own = lock(&self.own.0);
-        let name = if own.contains_key(&key) || self.path(&key)?.try_exists()? {
-            self.free_number(&key)?
+        let name = if own.names.contains_key(&key) || self.path(&key)?.try_exists()? {
+            self.free_number(&key, &own)?
         } else {
             key
         };
@@ -312,7 +349,7 @@ impl Drafts {
         let mut names = self.names();
         {
             let own = lock(&self.own.0);
-            names.retain(|name| !own.contains_key(name));
+            names.retain(|name| !own.names.contains_key(name));
         }
         let mut drafts: Vec<(String, Draft)> = names
             .into_iter()

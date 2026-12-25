@@ -265,6 +265,9 @@ function OpenView({ t, library }: { t: Translate; library: LibraryInfo }) {
       {notes.migratedFrom !== null && notes.migrationBackup !== null && (
         <Notice icon="info">
           <p>{t('library.notes.migrated', { from: notes.migratedFrom, backup: notes.migrationBackup })}</p>
+          {notes.migrationBackupMissing ? (
+            <p>{t('library.notes.migratedMissing', { names: notes.migrationBackupMissing.join(', ') })}</p>
+          ) : null}
         </Notice>
       )}
       {notes.orphanedFiles > 0 && (

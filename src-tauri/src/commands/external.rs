@@ -340,12 +340,14 @@ pub async fn external_save_as(
         line_ending: request.line_ending,
         overwrite: request.replace,
     };
+    let tab = id.clone();
     let info = blocking(&state.external, move |external| {
         external.save_as(&id, &target, &save)
     })
     .await?;
     // The text is saved; from now on the id finds the draft of the new file.
-    if let Err(error) = state.external_drafts.discard(&external_key(&current)) {
+    let key = external_key(&current);
+    if let Err(error) = state.external_drafts.discard_for(&key, &tab) {
         log::warn!("recovery draft of the first file not removed: {error}");
     }
     Ok(Some(info))

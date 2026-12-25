@@ -105,6 +105,7 @@ fn main() {
         "backup_cancel",
         "backup_check",
         "backup_restore",
+        "backup_open_restored",
         "export_document",
         "export_library_begin",
         "export_library_add",

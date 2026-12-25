@@ -4,6 +4,9 @@
 //!   errors are found;
 //! - the autocorrect changes no correct word and corrects no error wrongly;
 //! - the shipped dictionaries are the files named in `SHA256SUMS`.
+//!
+//! The corpora of ADR 0046 ask the same of the autocorrect with everyday
+//! nouns, names, new words, whole sentences and typing errors.
 
 use std::fs;
 use std::path::PathBuf;
@@ -52,6 +55,7 @@ fn errors() -> Vec<(String, String)> {
 const SPELLING: CheckParts = CheckParts {
     spelling: true,
     rules: false,
+    start: None,
 };
 
 fn flagged(service: &LanguageService, word: &str) -> bool {
@@ -102,6 +106,7 @@ fn the_corpus_meets_the_acceptance_of_phase_12() {
 fn autocorrect(service: &LanguageService, word: &str) -> Result<String, Blocked> {
     let candidate = Candidate {
         word,
+        dot: false,
         enabled: true,
         span: Span::Text,
     };
@@ -171,6 +176,164 @@ fn every_shipped_dictionary_loads() {
     }
 }
 
+/// Runs `check` on all items, several at a time: finding out which word was
+/// meant takes some milliseconds.
+fn each<T: Sync, R: Send>(items: &[T], check: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map_or(4, usize::from);
+    std::thread::scope(|scope| {
+        let running: Vec<_> = items
+            .chunks(items.len().div_ceil(threads).max(1))
+            .map(|part| scope.spawn(|| part.iter().filter_map(&check).collect::<Vec<R>>()))
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|thread| thread.join().unwrap())
+            .collect()
+    })
+}
+
+/// The autocorrect in a text of this language.
+fn corrected(service: &LanguageService, language: &str, word: &str, dot: bool) -> Option<String> {
+    let candidate = Candidate {
+        word,
+        dot,
+        enabled: true,
+        span: Span::Text,
+    };
+    service
+        .autocorrect(
+            candidate,
+            &[language.to_owned()],
+            &OwnWords::default(),
+            &|_, _| false,
+        )
+        .ok()
+}
+
+/// ADR 0046: nouns, names, places, new words, contractions, inflected forms.
+#[test]
+fn the_autocorrect_changes_no_right_word() {
+    let service = service();
+    for (file, languages) in [
+        ("de-richtig.txt", &["de-DE", "de-AT"][..]),
+        ("de-substantive.txt", &["de-DE", "de-AT"]),
+        ("de-klein.txt", &["de-DE", "de-AT"]),
+        ("de-namen.txt", &["de-DE"]),
+        ("de-neu.txt", &["de-DE"]),
+        ("en-richtig.txt", &["en-US", "en-GB"]),
+        ("zweitprobe-en-richtig.txt", &["en-US", "en-GB"]),
+        ("zweitprobe-de-richtig.txt", &["de-DE", "de-AT", "de-CH"]),
+    ] {
+        for language in languages {
+            let changed = each(&lines(file), |word| {
+                corrected(&service, language, word, false).map(|to| format!("{word} -> {to}"))
+            });
+            assert!(changed.is_empty(), "{file}, {language}: {changed:?}");
+        }
+    }
+}
+
+/// The words of a sentence as the editor asks about them: without the signs
+/// around them, and whether a single full stop follows.
+fn words_of(sentence: &str) -> Vec<(&str, bool)> {
+    sentence
+        .split_whitespace()
+        .map(|part| {
+            let start = part.trim_start_matches(|c: char| !c.is_alphanumeric());
+            let word = start.trim_end_matches(|c: char| !c.is_alphanumeric());
+            (word, &start[word.len()..] == ".")
+        })
+        .filter(|(word, _)| !word.is_empty())
+        .collect()
+}
+
+/// ADR 0046: also with abbreviations, addresses, file names and words of
+/// other languages.
+#[test]
+fn the_autocorrect_changes_no_right_sentence() {
+    let service = service();
+    let changed = each(&lines("saetze.txt"), |line| {
+        let (language, sentence) = line.split_once('\t').unwrap();
+        let changed: Vec<String> = words_of(sentence)
+            .into_iter()
+            .filter_map(|(word, dot)| {
+                corrected(&service, language, word, dot).map(|to| format!("{word} -> {to}"))
+            })
+            .collect();
+        (!changed.is_empty()).then(|| format!("{sentence}: {changed:?}"))
+    });
+    assert!(changed.is_empty(), "{changed:#?}");
+}
+
+/// ADR 0046: at least 95 % of the everyday nouns that are no other word when
+/// written small.
+#[test]
+fn everyday_nouns_written_small_get_their_capital() {
+    let service = service();
+    let outcomes = each(&lines("de-substantive.txt"), |noun| {
+        let small = noun.to_lowercase();
+        Some((autocorrect(&service, &small), noun.clone()))
+    });
+    let mut capital = 0;
+    let mut left = Vec::new();
+    let mut wrong = Vec::new();
+    for (outcome, noun) in outcomes {
+        match outcome {
+            Ok(to) if to == noun => capital += 1,
+            Ok(to) => wrong.push(format!("{noun} -> {to}")),
+            Err(Blocked::Correct) => {}
+            Err(_) => left.push(noun),
+        }
+    }
+    println!("nouns that got their capital: {capital}, left alone: {left:?}");
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(
+        capital * 100 >= 95 * (capital + left.len()),
+        "{capital}, {left:?}"
+    );
+}
+
+/// ADR 0046: an error becomes the word that was meant or stays as it is.
+/// `at_least`: how many are corrected; a change of the rule must not lose
+/// them unnoticed.
+#[test]
+fn typing_errors_become_the_word_that_was_meant_or_stay() {
+    let service = service();
+    for (file, language, at_least) in [
+        ("de-fehler.txt", "de-DE", 142),
+        ("de-tippfehler.txt", "de-DE", 250),
+        ("en-fehler.txt", "en-US", 85),
+        ("en-fehler.txt", "en-GB", 85),
+        ("zweitprobe-en-fehler.txt", "en-GB", 19),
+        ("zweitprobe-de-fehler.txt", "de-DE", 67),
+    ] {
+        let errors: Vec<(String, String)> = lines(file)
+            .iter()
+            .map(|line| {
+                let mut parts = line.split('\t').map(str::to_owned);
+                (parts.next().unwrap(), parts.next().unwrap())
+            })
+            .collect();
+        let outcomes = each(&errors, |(error, right)| {
+            let outcome = corrected(&service, language, error, false);
+            Some((outcome, error.clone(), right.clone()))
+        });
+        let mut meant = 0;
+        let mut left = Vec::new();
+        let mut wrong = Vec::new();
+        for (outcome, error, right) in outcomes {
+            match outcome {
+                Some(to) if to == right => meant += 1,
+                Some(to) => wrong.push(format!("{error} -> {to} ({right})")),
+                None => left.push(error),
+            }
+        }
+        println!("{file}, {language}: {meant} corrected, left alone: {left:?}");
+        assert!(wrong.is_empty(), "{file}, {language}: {wrong:?}");
+        assert!(meant >= at_least, "{file}, {language}: {meant}, {left:?}");
+    }
+}
+
 /// F-72 (reported 22 December 2026): a word written small that is correct
 /// only with a capital, like `baum` for `Baum`, is corrected, although other
 /// words are as close (`Raum`, `Saum`, `Bau`). From three letters on.
@@ -233,4 +396,37 @@ fn the_nouns_of_the_corpus_written_small_become_the_noun() {
     println!("nouns written small and corrected: {corrected}");
     assert!(wrong.is_empty(), "{wrong:?}");
     assert!(corrected >= 650, "{corrected}");
+}
+
+/// ADR 0046: at most 2 % of the right sentences are marked (street names cut
+/// short, foreign words, the end of a file name).
+#[test]
+fn right_sentences_are_not_marked() {
+    let service = service();
+    let sentences = lines("saetze.txt");
+    let parts = CheckParts {
+        spelling: true,
+        rules: true,
+        start: None,
+    };
+    let marked = each(&sentences, |line| {
+        let (language, sentence) = line.split_once('\t').unwrap();
+        let checked = service.check(
+            sentence,
+            language,
+            &[],
+            &OwnWords::default(),
+            parts,
+            &AddOns::none(),
+        );
+        let units: Vec<u16> = sentence.encode_utf16().collect();
+        let found: Vec<String> = checked
+            .findings
+            .iter()
+            .map(|f| String::from_utf16_lossy(&units[f.start as usize..f.end as usize]))
+            .collect();
+        (!found.is_empty()).then(|| format!("{sentence}: {found:?}"))
+    });
+    println!("right sentences with a mark: {marked:#?}");
+    assert!(marked.len() * 100 <= 2 * sentences.len(), "{marked:#?}");
 }

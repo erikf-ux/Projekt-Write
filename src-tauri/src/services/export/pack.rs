@@ -20,7 +20,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::filesystem::atomic::{create_new_private, open_read_no_follow, sync_dir};
-use crate::services::backup::archive::{Archive, ArchiveError};
+use crate::services::backup::archive::{Archive, ArchiveError, plausible_size};
 use crate::services::documents::{DocumentFormat, MAX_DOCUMENT_BYTES, MEDIA_PREFIX, media_in};
 use crate::services::media::{self, Decision, MediaKind, MediaLibrary, SubnetPlacement};
 use crate::services::pwrite;
@@ -222,7 +222,9 @@ pub async fn export_pack(
 /// Opens a package and checks everything but the media: the entries, the
 /// manifest and the document. The media follow with [`read_medium`].
 fn open_pack(file: &Path) -> Result<(Archive, PackManifest, Vec<u8>), PackError> {
-    let mut archive = Archive::open(open_read_no_follow(file)?, allowed_entry)?;
+    let file = open_read_no_follow(file)?;
+    let packed = file.metadata()?.len();
+    let mut archive = Archive::open(file, allowed_entry)?;
     for required in [MANIFEST_ENTRY, DOCUMENT_ENTRY] {
         if !archive.names().iter().any(|name| name == required) {
             return Err(refused(format!("{required} is missing")));
@@ -239,6 +241,15 @@ fn open_pack(file: &Path) -> Result<(Archive, PackManifest, Vec<u8>), PackError>
             "format version {}",
             manifest.format_version
         )));
+    }
+    // Said before anything is unpacked; `Archive` counts as well, a manifest
+    // can name wrong sizes.
+    let unpacked = manifest
+        .media
+        .iter()
+        .fold(0u64, |sum, medium| sum.saturating_add(medium.size));
+    if !plausible_size(packed, unpacked) {
+        return Err(refused("unpacked it would be far too large"));
     }
     let document = archive.read(DOCUMENT_ENTRY, MAX_DOCUMENT_BYTES)?;
     if crate::services::documents::sha256_hex(&document) != manifest.document_sha256 {

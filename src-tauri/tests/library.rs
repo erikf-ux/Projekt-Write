@@ -233,6 +233,8 @@ async fn moved_library_needs_confirmation() {
     .await
     .unwrap();
     library.close().await;
+    // The decision holds: the next start opens it without asking.
+    open(&path).await.unwrap().close().await;
 }
 
 #[tokio::test]
@@ -460,6 +462,7 @@ async fn pending_migrations_are_preceded_by_a_checked_backup() {
     project_write_lib::services::backup::restore(
         &path.join(&backup),
         &restored,
+        None,
         std::sync::Arc::new(|_| {}),
     )
     .await
@@ -552,4 +555,145 @@ fn snapshot(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     }
     entries.sort();
     entries
+}
+
+/// A file or folder that cannot be removed, as one that another program has
+/// open on Windows.
+#[cfg_attr(windows, allow(dead_code))]
+struct InUse(PathBuf);
+
+impl InUse {
+    #[cfg(unix)]
+    fn new(path: PathBuf) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        // Enough for a normal user; root needs the attribute.
+        fs::set_permissions(path.parent().unwrap(), fs::Permissions::from_mode(0o500)).unwrap();
+        let _ = std::process::Command::new("chattr")
+            .arg("+i")
+            .arg(&path)
+            .status();
+        Self(path)
+    }
+
+    #[cfg(windows)]
+    fn new(path: PathBuf) -> (Self, fs::File) {
+        use std::os::windows::fs::OpenOptionsExt;
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        (Self(path), file)
+    }
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::process::Command::new("chattr")
+                .arg("-i")
+                .arg(&self.0)
+                .status();
+            let parent = self.0.parent().unwrap();
+            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+        }
+    }
+}
+
+/// "Mit dem Standardprogramm öffnen" puts a copy into `tmp/`; the other
+/// program can still have it open when Project Write starts again.
+#[tokio::test]
+async fn a_temporary_file_in_use_does_not_keep_the_library_closed() {
+    let dir = common::temp_dir("pw-library-in-use-");
+    let path = dir.path().join("lib");
+    create(&path).await.close().await;
+    let copy = path.join("tmp/open/Bericht.pdf");
+    let leftover = path.join(format!(
+        "documents/markdown/.{}.md.{}.pwtmp",
+        Uuid::new_v4().hyphenated(),
+        Uuid::new_v4().simple()
+    ));
+    for file in [copy, leftover] {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, b"x").unwrap();
+        let held = InUse::new(file.clone());
+        let result = open(&path).await;
+        assert!(file.exists(), "the test has to hold the file");
+        drop(held);
+        result.expect("the library opens").close().await;
+        // Free again, it goes the next time.
+        open(&path).await.unwrap().close().await;
+        assert!(!file.exists());
+    }
+}
+
+/// A lost file and an update of the app that brings a new schema: the backup
+/// before the migration is made without it, and the library opens.
+#[tokio::test]
+async fn a_missing_file_does_not_stop_the_migration() {
+    let dir = common::temp_dir("pw-library-migrate-missing-");
+    let path = dir.path().join("lib");
+    create(&path).await.close().await;
+    let database_path = path.join("database/projectwrite.db");
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{suffix}", database_path.display()));
+    }
+    let database = Database::open_file(&database_path, JournalMode::Wal)
+        .await
+        .unwrap();
+    database
+        .migrate_to(Database::supported_version() - 1)
+        .await
+        .unwrap();
+    let lost = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO documents (id, title, format, content_sha256, size_bytes, created_at, updated_at) \
+         VALUES (?, 'Verloren', 'md', ?, 5, '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:00.000Z')",
+    )
+    .bind(lost.hyphenated().to_string())
+    .bind("a".repeat(64))
+    .execute(database.writer())
+    .await
+    .unwrap();
+    database.close().await;
+
+    let (library, report) = Library::open(&path, OpenOptions::default(), Generators::system())
+        .await
+        .unwrap();
+    assert!(report.migration_backup.is_some());
+    assert_eq!(report.migration_backup_missing, ["Verloren"]);
+    assert_eq!(report.documents.missing_files, vec![lost]);
+    library.close().await;
+}
+
+/// A database of 0 bytes (full disk, crash of a sync client, repair of the
+/// file system) is no new library.
+#[tokio::test]
+async fn an_emptied_database_is_damaged_and_not_filled_with_a_new_one() {
+    let dir = common::temp_dir("pw-library-empty-db-");
+    let path = dir.path().join("lib");
+    let library = create(&path).await;
+    let meta = library
+        .documents()
+        .create("Kapitel", DocumentFormat::Md, b"# Text\n")
+        .await
+        .unwrap();
+    library.close().await;
+    let database = path.join("database/projectwrite.db");
+    for side in ["-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{side}", database.display()));
+    }
+    fs::write(&database, b"").unwrap();
+
+    // The second time too: the first one must not have made it look whole.
+    for _ in 0..2 {
+        assert!(matches!(
+            open(&path).await,
+            Err(LibraryError::DatabaseDamaged)
+        ));
+    }
+    let file = path.join(DocumentFormat::Md.relative_path(meta.id));
+    assert_eq!(fs::read(file).unwrap(), b"# Text\n");
 }

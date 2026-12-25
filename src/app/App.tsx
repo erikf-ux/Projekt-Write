@@ -17,6 +17,7 @@ import type { CommandCategory } from '@/modules/commands/types';
 import { DropZone } from '@/modules/documents/DropZone';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { notePlainPasteChord } from '@/modules/editor/paste';
+import { tellAutomaticBackup } from '@/modules/backup/backupStore';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { SettingsDialog } from '@/modules/settings/SettingsDialog';
 import { useUi } from '@/modules/settings/uiStore';
@@ -78,6 +79,8 @@ export function App() {
         void runCommand(event.command);
       } else if (event.kind === 'openRequested') {
         void useWorkspace.getState().takeOpenRequests();
+      } else if (event.kind === 'automaticBackup') {
+        tellAutomaticBackup(event.result);
       } else {
         void requestQuit();
       }
