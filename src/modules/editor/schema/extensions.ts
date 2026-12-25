@@ -6,7 +6,6 @@
 import { LanguagePart } from './lang';
 import type { AnyExtension } from '@tiptap/core';
 import { TableKit } from '@tiptap/extension-table';
-import StarterKit from '@tiptap/starter-kit';
 import { translate, useLocale } from '@/i18n';
 import { Image } from './image';
 import { PdfReference } from './pdfReference';
@@ -28,6 +27,7 @@ import {
   MarkdownTaskList,
 } from './markdownRules';
 import { Footnotes, RawBlock, RawInline } from './raw';
+import { isWebAddress, MarkdownStarterKit } from './typingRules';
 import { schemaExtensions } from '../features';
 
 /** Web links the app may open (section 12). */
@@ -44,16 +44,6 @@ export function internalLinkTarget(href: string): string | null {
   return match?.[1] ?? null;
 }
 
-/**
- * Text that becomes a link by itself, while typing or pasting: addresses
- * with `http://`, `https://`, `mailto:` or `www.`, and e-mail addresses.
- * Not bare domains: in prose a missing space after a full stop ("im.Am",
- * "geht.so") would become a link to a country domain.
- */
-export function isWebAddress(text: string): boolean {
-  return /^(?:https?:\/\/|mailto:|www\.)\S/i.test(text) || /^[^\s@:/]+@[^\s@:/]+\.[^\s@:/]+$/.test(text);
-}
-
 /*
  * The Markdown schema in groups; `src/extensions/builtin.ts` registers them
  * as editor features in this order (Tiptap and the Markdown tokenizers
@@ -63,7 +53,7 @@ export function isWebAddress(text: string): boolean {
 /** Paragraphs, headings, emphasis, code, quotes and rules. */
 export function coreTextExtensions(): AnyExtension[] {
   return [
-    StarterKit.configure({
+    MarkdownStarterKit.configure({
       // An empty paragraph at the end would change the saved file.
       trailingNode: false,
       // Replaced by the Markdown rules of Project Write (markdownRules.ts).
@@ -98,6 +88,8 @@ export function linkExtensions(): AnyExtension[] {
       openOnClick: false,
       autolink: true,
       linkOnPaste: true,
+      // `[Text](Adresse)`, as `**fett**`.
+      markdownLinks: true,
       shouldAutoLink: isWebAddress,
       protocols: [...LINK_PROTOCOLS, 'pwrite', 'pwmedia'],
       HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: null },

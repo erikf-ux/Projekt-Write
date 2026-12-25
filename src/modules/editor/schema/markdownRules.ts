@@ -41,6 +41,7 @@ import { Table } from '@tiptap/extension-table';
 import { escapeLineStarts, linkDestination, linkTitle } from '../markdown/escape';
 import { tokenString } from './attributes';
 import { fastTableTokenizer, guardedTaskListTokenizer } from './tokenizers';
+import { linkBeforePunctuation, taskFromBullet } from './typingRules';
 
 /** Written for an empty paragraph; read back as an empty paragraph. */
 export const EMPTY_PARAGRAPH = '&nbsp;';
@@ -175,6 +176,13 @@ export const MarkdownCodeBlock = CodeBlock.extend({
 });
 
 export const MarkdownLink = Link.extend({
+  // What is typed behind a link is not part of it, least of all a full stop.
+  inclusive: false,
+
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), linkBeforePunctuation(this.type)];
+  },
+
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -318,6 +326,10 @@ export const MarkdownListItem = ListItem.extend({
 });
 
 export const MarkdownTaskItem = TaskItem.extend({
+  addInputRules() {
+    return [taskFromBullet(this.type), ...(this.parent?.() ?? [])];
+  },
+
   // Nested blocks of a task item come as marked's `text` tokens when the
   // task list is itself inside a list; Tiptap would keep them as bare text.
   parseMarkdown(token, helpers) {

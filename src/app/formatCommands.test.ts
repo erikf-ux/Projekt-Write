@@ -3,7 +3,7 @@ import { runCommand, registerCommands, findCommand } from '@/modules/commands/re
 import { useWorkspace, type OpenDocument } from '@/modules/documents/workspaceStore';
 import { isAllowedLink, useLinkDialog } from '@/modules/editor/LinkDialog';
 import { closeAllSessions, getSession, linkAt, openSession } from '@/modules/editor/session';
-import { isWebAddress } from '@/modules/editor/schema/extensions';
+import { isWebAddress } from '@/modules/editor/schema/typingRules';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { createFormatCommands } from './formatCommands';
 
