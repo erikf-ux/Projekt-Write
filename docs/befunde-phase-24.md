@@ -37,24 +37,28 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | DOC-26 | 3     | Zweimal „Beenden“ fragt zweimal, und verworfener Text wird beim nächsten Start angeboten                                                                                                            | behoben |
 | DOC-27 | 3     | Zweimal „Neu laden“ nimmt Eingaben an, die gleich darauf verschwinden                                                                                                                               | behoben |
 | DOC-28 | 3     | Lässt sich ein wiederhergestellter Text nicht zurücklesen, überschreibt ihn der nächste Tastendruck mit dem alten                                                                                   | behoben |
+| DOC-29 | 2     | Text, den ein anderes Programm in eine Bibliotheksdatei geschrieben hat, geht beim nächsten Speichern verloren                                                                                      | behoben |
+| DOC-30 | 2     | Zwei Tabs derselben Datei teilen sich einen Entwurf; Speichern im einen löscht den des anderen                                                                                                      | behoben |
 
 ## Bibliothek und Backup
 
-| Nr.    | Stufe | Befund                                                                                                                                     | Stand     |
-| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| LIB-1  | 2     | Eine einzige fehlende Datei verhindert jedes Backup; nach einem Update öffnet sich die Bibliothek nicht mehr                               | in Arbeit |
-| LIB-2  | 1     | Ging die Uhr vor, löscht die Aufbewahrung das eben erstellte Backup                                                                        | in Arbeit |
-| LIB-3  | 1     | Die Aufbewahrung löscht Backups, die der Nutzer kopiert oder umbenannt hat                                                                 | in Arbeit |
-| LIB-4  | 2     | Ein Backup lässt sich in die offene Bibliothek hinein wiederherstellen                                                                     | in Arbeit |
-| LIB-5  | 2     | „Alte Kopie trotzdem öffnen“ gilt nur bis zum nächsten Start                                                                               | in Arbeit |
-| LIB-6  | 2     | Eine geleerte Datenbank öffnet sich als neue, leere Bibliothek                                                                             | in Arbeit |
-| LIB-7  | 1     | Wer beim Wiederherstellen eines Backups weiterschreibt, überschreibt das wiederhergestellte Dokument                                       | in Arbeit |
-| LIB-8  | 3     | „Backup erstellen“ speichert offene Änderungen nicht vorher                                                                                | in Arbeit |
-| LIB-9  | 2     | „Abbrechen“ beim Prüfen und Wiederherstellen eines Backups wirkt nicht                                                                     | in Arbeit |
-| LIB-10 | 2     | Während der Momentaufnahme eines Backups entstehen keine Entwürfe und es öffnet sich kein Dokument                                         | in Arbeit |
-| LIB-11 | 3     | Nach einem halb gescheiterten Speichern meldet die Statusleiste beim Zurücknehmen „Gespeichert“, obwohl die Datei den anderen Text enthält | behoben   |
-| LIB-12 | 2     | Fehlt der gewählte Backup-Ordner, landet das Backup still auf dem Laufwerk der Bibliothek                                                  | in Arbeit |
-| LIB-13 | 3     | Eine kleine, präparierte Backup-Datei kann das Laufwerk füllen                                                                             | in Arbeit |
+| Nr.    | Stufe | Befund                                                                                                                                     | Stand   |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| LIB-1  | 2     | Eine einzige fehlende Datei verhindert jedes Backup; nach einem Update öffnet sich die Bibliothek nicht mehr                               | behoben |
+| LIB-2  | 1     | Ging die Uhr vor, löscht die Aufbewahrung das eben erstellte Backup                                                                        | behoben |
+| LIB-3  | 1     | Die Aufbewahrung löscht Backups, die der Nutzer kopiert oder umbenannt hat                                                                 | behoben |
+| LIB-4  | 2     | Ein Backup lässt sich in die offene Bibliothek hinein wiederherstellen                                                                     | behoben |
+| LIB-5  | 2     | „Alte Kopie trotzdem öffnen“ gilt nur bis zum nächsten Start                                                                               | behoben |
+| LIB-6  | 2     | Eine geleerte Datenbank öffnet sich als neue, leere Bibliothek                                                                             | behoben |
+| LIB-7  | 1     | Wer beim Wiederherstellen eines Backups weiterschreibt, überschreibt das wiederhergestellte Dokument                                       | behoben |
+| LIB-8  | 3     | „Backup erstellen“ speichert offene Änderungen nicht vorher                                                                                | behoben |
+| LIB-9  | 2     | „Abbrechen“ beim Prüfen und Wiederherstellen eines Backups wirkt nicht                                                                     | behoben |
+| LIB-10 | 2     | Während der Momentaufnahme eines Backups entstehen keine Entwürfe und es öffnet sich kein Dokument                                         | behoben |
+| LIB-11 | 3     | Nach einem halb gescheiterten Speichern meldet die Statusleiste beim Zurücknehmen „Gespeichert“, obwohl die Datei den anderen Text enthält | behoben |
+| LIB-12 | 2     | Fehlt der gewählte Backup-Ordner, landet das Backup still auf dem Laufwerk der Bibliothek                                                  | behoben |
+| LIB-13 | 3     | Eine kleine, präparierte Backup-Datei kann das Laufwerk füllen                                                                             | behoben |
+| LIB-14 | 3     | Eine temporäre Datei, die ein anderes Programm noch benutzt, verhindert das Öffnen der Bibliothek                                          | behoben |
+| LIB-15 | 4     | Scheitert die Kopie der Datenbank ins Backup, spricht die Meldung von einer Aktualisierung                                                 | behoben |
 
 ## KI-Assistent und Sicherheit
 
@@ -148,6 +152,7 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | ED-22 | 2     | Erledigte Aufgaben sehen im Druck unter Windows wie offene aus                                                               | behoben |
 | ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | behoben |
 | ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben |
+| ED-25 | 3     | Tab bei tausenden markierten Zeilen friert das Fenster für Sekunden ein                                                      | behoben |
 
 ## Noch nicht geprüft
 

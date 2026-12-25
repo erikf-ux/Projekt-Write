@@ -20,7 +20,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - `Strg + /` fragt zuerst nach, wenn Markdown Inhalte nicht halten kann, statt sie still zu vereinfachen.
 - Beim Tippen macht `- [ ] ` eine Aufgabe, auch mitten in einer Liste, und `[Text](Adresse)` einen Link. Rechnungen wie `5 * 3 * 2` bleiben stehen.
 - Adressen vor einem Satzzeichen oder in Klammern werden zu Links. Der Link-Dialog ergänzt www- und E-Mail-Adressen und kennt Links auf Bildern; beim Weiterschreiben bleibt der verlinkte Text stehen.
-- In Textdateien, in der Quelltextansicht und in Codeblöcken rückt `Tab` ein, `Umschalt + Tab` nimmt es zurück; `Esc` und danach `Tab` verlässt den Text.
+- In Textdateien, in der Quelltextansicht und in Codeblöcken rückt `Tab` ein, `Umschalt + Tab` nimmt es zurück; `Esc` und danach `Tab` verlässt den Text. Auch viele markierte Zeilen rückt es ohne Verzögerung ein.
 - In schreibgeschützten Dokumenten ändern Formatbefehle und „Rückgängig“ nichts mehr; der Tab lässt sich schließen.
 
 #### Speichern und Wiederherstellen
@@ -34,6 +34,8 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - „Rückgängig“ und „Wiederholen“ speichern und schließen ein offenes Dokument, bevor es in den Papierkorb kommt.
 - Die Historie enthält auch den Stand vor der ersten Änderung, etwa den eines importierten Dokuments, und läuft nach dem Zurückstellen der Uhr weiter.
 - Der Versionsvergleich klappt gleiche Abschnitte ein und springt mit „Vorherige Änderung“ und „Nächste Änderung“ weiter.
+- Text, den ein anderes Programm in eine Datei der Bibliothek geschrieben hat, wird immer zu einer Version, bevor ihn das Speichern ersetzt.
+- Stehen zwei Tabs für dieselbe Datei, sichert die App den ungespeicherten Text beider.
 - Tippen in langen externen Dateien ist so schnell wie in Dokumenten der Bibliothek.
 
 #### Suchen und Ersetzen
@@ -51,6 +53,19 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Ist eine verschwundene Datei wieder da, endet die Frage von selbst. „Weiter bearbeiten“ fragt nicht mehr alle zwei Sekunden. Alte Mac-Zeilenenden werden vor dem Speichern gemeldet.
 - Code: `Tab` übernimmt Vorschläge und springt zum Tabstopp; in Kommentaren und Zeichenketten stören keine Vorschläge mehr. Rückgängig und Wiederholen im Menü wirken auch in Code.
 - Code: neue Tasten wie in VS Code, auch auf deutscher Tastatur (`Strg + L`, `Strg + Umschalt + L`, Falten, zur Klammer springen), Falten in elf weiteren Sprachen, die Kommentartaste für INI, JSON und Diff und Schlüsselwörter für neun weitere Sprachen.
+
+#### Backup und Bibliothek
+
+- Die Aufbewahrung entfernt nur noch die eigenen täglichen Backups, nie selbst benannte Kopien und nie das eben erstellte. Eine zeitweise falsch gestellte Uhr hält die täglichen Backups nicht mehr auf.
+- Beim Wiederherstellen eines Backups gelangt kein Text der bisherigen Bibliothek mehr in die wiederhergestellte. Vor einem Backup werden offene Änderungen gespeichert.
+- „Abbrechen“ wirkt auch bei „Backup prüfen“ und beim Wiederherstellen.
+- Fehlt die Datei eines Dokuments, entsteht das Backup trotzdem und nennt das Dokument; auch nach einem Update öffnet sich die Bibliothek.
+- Eine geleerte Datenbank wird als beschädigt gemeldet und nicht mehr durch eine leere ersetzt.
+- Auch während eines langen Backups werden Entwürfe für die Wiederherstellung gesichert.
+- Ist das gewählte Backup-Ziel nicht erreichbar, sagen es die Einstellungen und die Meldung. Ein fehlgeschlagenes tägliches Backup wird gemeldet.
+- Backups lassen sich nicht mehr in eine Bibliothek hinein wiederherstellen. Eine trotz Hinweis geöffnete alte Kopie öffnet sich beim nächsten Start ohne erneute Rückfrage.
+- Backups und Pakete, die entpackt ungewöhnlich groß wären, werden abgelehnt.
+- Temporäre Dateien, die ein anderes Programm noch benutzt, verhindern das Öffnen der Bibliothek nicht mehr. Lässt sich die Datenbank nicht ins Backup kopieren, spricht die Meldung nicht mehr von einer Aktualisierung.
 
 #### Autokorrektur und Sprachprüfung
 
