@@ -11,7 +11,7 @@ import { Node, type AnyExtension, type JSONContent } from '@tiptap/core';
 import Document from '@tiptap/extension-document';
 import Text from '@tiptap/extension-text';
 import { UndoRedo } from '@tiptap/extensions';
-import type { Node as ProseMirrorNode, Slice } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model';
 
 export const Line = Node.create({
   name: 'line',
@@ -50,6 +50,19 @@ export function plainDocument(text: string): JSONContent {
         line === '' ? { type: 'line' } : { type: 'line', content: [{ type: 'text', text: line }] },
       ),
   };
+}
+
+/**
+ * Pasted text as lines, the empty ones too: ProseMirror's own parser takes
+ * any number of line feeds for one, so the paragraphs of a letter would run
+ * together. Open at both ends: a single line goes into the line at the
+ * cursor.
+ */
+export function plainPastedLines(text: string, schema: Schema): Slice {
+  const lines = text
+    .split(/\r\n?|\n/)
+    .map((line) => schema.node('line', null, line === '' ? null : schema.text(line)));
+  return new Slice(Fragment.from(lines), 1, 1);
 }
 
 /** The lines as text, joined with line feeds. */

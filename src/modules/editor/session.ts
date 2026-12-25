@@ -24,7 +24,7 @@ import { parseMarkdown, serializeMarkdown } from './markdown/adapter';
 import { excerpt, findLosses, type Loss } from './markdown/losses';
 import type { ConversionSource } from './convert';
 import { firstDifference, markdownSchema, type ProbeIssue } from './markdown/probe';
-import { plainClipboardText, plainDocument, plainText } from './plain/schema';
+import { plainClipboardText, plainDocument, plainPastedLines, plainText } from './plain/schema';
 import { isDocumentFile } from '@/modules/documents/importFiles';
 import { mediaReference } from '@/modules/media/mediaUrl';
 import { handleRichPaste } from './paste';
@@ -619,6 +619,8 @@ export class EditorSession implements TextSession {
         ...(isPlain
           ? {
               clipboardTextSerializer: plainClipboardText,
+              clipboardTextParser: (text, _context, _plain, view) =>
+                plainPastedLines(text, view.state.schema),
               // Pasted HTML becomes its text: the minimal schema has no formatting.
               handlePaste: (view, event) => {
                 const text = event.clipboardData?.getData('text/plain');
