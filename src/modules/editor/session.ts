@@ -28,6 +28,7 @@ import { plainClipboardText, plainDocument, plainPastedLines, plainText } from '
 import { isDocumentFile } from '@/modules/documents/importFiles';
 import { mediaReference } from '@/modules/media/mediaUrl';
 import { handleRichPaste, isPictureOnly } from './paste';
+import { linkOf } from './schema/linkEditing';
 import { PDF_REFERENCE } from './schema/pdfReference';
 import { editorExtensions, type EditorSchema } from './features';
 import { formatAdapter, type DocumentFormatAdapter, type OpenedText } from './formats';
@@ -735,7 +736,6 @@ export class EditorSession implements TextSession {
   }
 }
 
-/** The address of the link at a position, if there is one. */
 /** Files of a paste or drop that are no text documents. */
 function mediaFiles(data: DataTransfer | null): File[] {
   // Not every clipboard (or test double) carries a file list.
@@ -743,14 +743,14 @@ function mediaFiles(data: DataTransfer | null): File[] {
   return files ? [...files].filter((file) => !isDocumentFile(file.name)) : [];
 }
 
+/** The address of the link (or linked picture) at a position, if there is one. */
 export function linkAt(document: ProseMirrorNode, position: number): string | null {
   for (const at of [position, position - 1]) {
     if (at < 0 || at >= document.content.size) {
       continue;
     }
-    const link = document.nodeAt(at)?.marks.find((mark) => mark.type.name === 'link');
-    const href: unknown = link?.attrs['href'];
-    if (typeof href === 'string' && href !== '') {
+    const href = linkOf(document.nodeAt(at));
+    if (href !== null) {
       return href;
     }
   }

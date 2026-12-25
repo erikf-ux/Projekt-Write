@@ -414,7 +414,7 @@
   "link.address": "Address",
   "link.apply": "Apply",
   "link.cancel": "Cancel",
-  "link.hint": "Web addresses with http or https, e-mail with mailto, or a relative address such as chapter-2.md.",
+  "link.hint": "A web address with https or www, an e-mail address or a relative address such as chapter-2.md.",
   "link.remove": "Remove link",
   "link.title": "Link",
   "links.missing": "The linked document does not exist (any more) in this library.",

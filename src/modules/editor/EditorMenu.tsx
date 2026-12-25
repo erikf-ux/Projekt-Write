@@ -25,6 +25,7 @@ import { useUi } from '@/modules/settings/uiStore';
 import { buildEditorMenu, type EditorMenuContext, type MenuCommand } from './editorMenuItems';
 import { linkKind, openLink } from './links';
 import { insertPlainText } from './paste';
+import { removeLink } from './schema/linkEditing';
 import { getSession, linkAt } from './session';
 import { hasHeaderRow } from './tables';
 
@@ -292,7 +293,8 @@ function show(
           }
         },
         removeLink: () => {
-          editor.chain().focus().extendMarkRange('link').unsetLink().run();
+          view.dispatch(removeLink(view.state));
+          editor.commands.focus();
         },
       },
       t,

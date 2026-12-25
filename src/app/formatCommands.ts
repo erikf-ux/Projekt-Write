@@ -14,6 +14,7 @@ import { selectedPdfReference, usePdfReferenceDialog } from '@/modules/editor/Pd
 import { getSession } from '@/modules/editor/session';
 import { changeTable, isInTable, toggleHeaderRow } from '@/modules/editor/tables';
 import { imageAlignAt, setImageAlign, type ImageAlign } from '@/modules/editor/schema/image';
+import { selectedLink } from '@/modules/editor/schema/linkEditing';
 import { useLibrary } from '@/modules/library/libraryStore';
 
 const libraryOpen = () => useLibrary.getState().status?.state === 'open';
@@ -173,8 +174,7 @@ export function createFormatCommands(): CommandDefinition[] {
       editor.chain().focus().toggleCodeBlock().run(),
     ),
     format('format.link', 'command.format.link', (editor) => {
-      const href: unknown = editor.getAttributes('link')['href'];
-      useLinkDialog.getState().open(typeof href === 'string' ? href : '');
+      useLinkDialog.getState().open(selectedLink(editor.state));
     }),
     // Media of the library (Phase 8): the picker inserts at the cursor.
     format('format.image', 'command.format.image', () => {

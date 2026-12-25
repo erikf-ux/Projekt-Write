@@ -88,6 +88,30 @@ describe('copying and pasting inside the app', () => {
   });
 });
 
+describe('pasting an address over a selection', () => {
+  it('links the text and leaves the cursor behind it', () => {
+    const session = richSession('Siehe hier.\n');
+    session.editor.commands.setTextSelection({ from: 7, to: 11 });
+    paste(session, { 'text/plain': 'www.example.org\n' });
+    session.editor.commands.insertContent('!');
+    expect(session.text()).toBe('Siehe [hier](http://www.example.org)!.\n');
+  });
+
+  it('links a picture', () => {
+    const session = richSession('![Alt](a.png) Text\n');
+    session.editor.commands.setNodeSelection(1);
+    paste(session, { 'text/plain': 'https://example.org' });
+    expect(session.text()).toBe('[![Alt](a.png)](https://example.org) Text\n');
+  });
+
+  it('replaces the selection with any other text', () => {
+    const session = richSession('Siehe hier.\n');
+    session.editor.commands.setTextSelection({ from: 7, to: 11 });
+    paste(session, { 'text/plain': 'dort drüben' });
+    expect(session.text()).toBe('Siehe dort drüben.\n');
+  });
+});
+
 describe('pasting as plain text', () => {
   it.each([['5 * 3 * 2 = 30'], ['**fett** und `code`'], ['~~weg~~ und __init__'], ['https://example.org']])(
     'keeps the characters as they are with Ctrl+Shift+V: %s',

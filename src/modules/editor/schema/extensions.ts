@@ -87,7 +87,8 @@ export function linkExtensions(): AnyExtension[] {
     MarkdownLink.configure({
       openOnClick: false,
       autolink: true,
-      linkOnPaste: true,
+      // An address pasted over selected text: `linkOnPaste` in linkEditing.ts.
+      linkOnPaste: false,
       // `[Text](Adresse)`, as `**fett**`.
       markdownLinks: true,
       shouldAutoLink: isWebAddress,

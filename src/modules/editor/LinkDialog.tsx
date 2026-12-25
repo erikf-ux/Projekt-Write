@@ -1,8 +1,11 @@
 /**
  * Setting or removing a web link (section 12: "Erlaubt sind nur `http`,
- * `https` und `mailto`"). Relative addresses (`kapitel-2.md`, `#teil`) are
- * allowed as well: they stay in the Markdown file and open nothing.
+ * `https` und `mailto`"). `www.…` and e-mail addresses are completed.
+ * Relative addresses (`kapitel-2.md`, `#teil`) are allowed as well: they
+ * stay in the Markdown file and open a document of the library, if one has
+ * that name.
  */
+import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { useState } from 'react';
 import { create } from 'zustand';
 import { Dialog } from '@/components/Dialog';
@@ -10,6 +13,7 @@ import { useT } from '@/i18n';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { parseMediaReference } from '@/modules/media/mediaUrl';
 import { internalLinkTarget } from './schema/extensions';
+import { removeLink, setLink } from './schema/linkEditing';
 import { getSession } from './session';
 
 interface LinkDialogStore {
@@ -63,28 +67,20 @@ function LinkForm({ initial }: { initial: string }) {
     useLinkDialog.getState().close();
     editor()?.commands.focus();
   };
+  const change = (edit: (state: EditorState) => Transaction) => {
+    const target = editor();
+    target?.view.dispatch(edit(target.state).scrollIntoView());
+    close();
+  };
   const apply = () => {
     setTouched(true);
     if (!valid) {
       return;
     }
-    const target = editor();
-    const value = href.trim();
-    if (target) {
-      const chain = target.chain().focus().extendMarkRange('link');
-      if (target.state.selection.empty && !target.isActive('link')) {
-        chain
-          .insertContent({ type: 'text', text: value, marks: [{ type: 'link', attrs: { href: value } }] })
-          .run();
-      } else {
-        chain.setLink({ href: value }).run();
-      }
-    }
-    useLinkDialog.getState().close();
+    change((state) => setLink(state, href));
   };
   const remove = () => {
-    editor()?.chain().focus().extendMarkRange('link').unsetLink().run();
-    useLinkDialog.getState().close();
+    change(removeLink);
   };
   return (
     <Dialog title={t('link.title')} onClose={close} testId="link-dialog" width="w-[min(480px,92vw)]">

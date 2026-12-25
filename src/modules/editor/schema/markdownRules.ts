@@ -41,6 +41,7 @@ import { Table } from '@tiptap/extension-table';
 import { escapeLineStarts, linkDestination, linkTitle } from '../markdown/escape';
 import { tokenString } from './attributes';
 import { fastTableTokenizer, guardedTaskListTokenizer } from './tokenizers';
+import { linkOnPaste } from './linkEditing';
 import { linkBeforePunctuation, taskFromBullet } from './typingRules';
 
 /** Written for an empty paragraph; read back as an empty paragraph. */
@@ -180,7 +181,7 @@ export const MarkdownLink = Link.extend({
   inclusive: false,
 
   addProseMirrorPlugins() {
-    return [...(this.parent?.() ?? []), linkBeforePunctuation(this.type)];
+    return [...(this.parent?.() ?? []), linkBeforePunctuation(this.type), linkOnPaste()];
   },
 
   addAttributes() {
