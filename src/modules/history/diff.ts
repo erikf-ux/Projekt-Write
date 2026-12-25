@@ -183,16 +183,19 @@ export function changes(rows: readonly SideBySideRow[]): Stretch[] {
 
 /** Equal lines that stay before and after a change. */
 const CONTEXT_LINES = 3;
+/** Equal lines that show or open at a time: a whole book takes long to draw. */
+export const OPEN_ROWS = 1000;
 
 /**
  * The equal rows to fold among `length` rows: all but the lines around the
- * changes. Without a change nothing folds, the text itself is then all there
- * is to see. A single row stays: the one saying so would take its place.
+ * changes. Without a change the text itself is all there is to see: only what
+ * follows its first lines folds. A single row stays: the one saying so would
+ * take its place.
  */
 export function foldedStretches(found: readonly Stretch[], length: number): Stretch[] {
   const first = found[0];
   if (!first) {
-    return [];
+    return length > OPEN_ROWS + 1 ? [{ from: OPEN_ROWS, to: length }] : [];
   }
   return [
     { from: 0, to: first.from - CONTEXT_LINES },

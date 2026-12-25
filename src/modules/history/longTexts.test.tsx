@@ -132,12 +132,16 @@ describe('versions of a book', () => {
     expect(current()).toEqual([expect.stringContaining('Absatz 2900, neu geschrieben')]);
   });
 
-  it('shows a text without a change as it is', async () => {
+  it('shows the beginning of a text without a change and opens the rest in steps', async () => {
     const table = await compare(before);
+    expect(shown(table)).toHaveLength(1001);
     expect(shown(table).slice(0, 3)).toEqual(['Absatz 1', '', 'Absatz 2']);
-    expect(within(table).queryByRole('button')).toBeNull();
+    expect(shown(table).at(-1)).toBe('[4.999 gleiche Zeilen]');
     expect(screen.queryByTestId('history-position')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Nächste Änderung' })).toBeNull();
-    expect(screen.getByText('999 weitere Zeilen nicht gezeigt.')).toBeTruthy();
+
+    fireEvent.click(within(table).getByRole('button'));
+    expect(shown(table)).toHaveLength(2001);
+    expect(shown(table).at(-1)).toBe('[3.999 gleiche Zeilen]');
   });
 });

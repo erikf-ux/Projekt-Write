@@ -23,6 +23,7 @@ import {
   diffLines,
   endOfShown,
   foldedStretches,
+  OPEN_ROWS,
   sideBySide,
   splitLines,
   type SideBySideRow,
@@ -35,8 +36,6 @@ export { useHistory } from './historyStore';
 const CURRENT = 'current';
 /** Rows shown at most; longer comparisons say how many were left out. */
 const MAX_ROWS = 5000;
-/** Lines a folded stretch opens with one click: a whole book takes long to draw. */
-const OPEN_ROWS = 1000;
 
 const KIND_KEYS: Record<VersionKind, MessageKey> = {
   auto: 'history.kind.auto',
