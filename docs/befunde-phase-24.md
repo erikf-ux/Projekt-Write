@@ -212,6 +212,59 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | MESH-6 | 4     | Ein gescheitertes Rückgängig bleibt ohne Meldung; „nichts gefunden“ steht als Eintrag in der Trefferliste; Werte mit Punkt statt Komma | behoben |
 | MESH-7 | 2     | Vorschläge: Zwei Texte zum selben Thema werden nicht verglichen, weil die zuerst gelesenen statt der wichtigsten Wörter zählen         | behoben |
 
+## Struktur, Explorer, Suche
+
+| Nr.   | Stufe | Befund                                                                                                                     | Stand   |
+| ----- | ----- | -------------------------------------------------------------------------------------------------------------------------- | ------- |
+| ST-1  | 2     | „Steuerpruefung“ findet „Steuerprüfung“ nicht, „Wasserstrasse“ nicht „Wasserstraße“                                        | behoben |
+| ST-2  | 2     | Wörter in Anführungszeichen, Klammern oder vor einem Komma finden nichts                                                   | behoben |
+| ST-3  | 2     | Wörter mit Zeichen („Sci-Fi“, „scan_001-neu.svg“) werden in Tags und Dateinamen nie gefunden                               | behoben |
+| ST-4  | 3     | Weiche Trennzeichen zerteilen Wörter im Text und in der Suche                                                              | behoben |
+| ST-5  | 3     | Der Treffer für „C++“ springt zum ersten „c“                                                                               | behoben |
+| ST-6  | 2     | Öffnen eines Mediums, der Galerie oder des Mesh verliert die Stelle im Explorer                                            | behoben |
+| ST-7  | 3     | Nach Löschen oder Verschieben beginnen die Pfeiltasten wieder oben                                                         | behoben |
+| ST-8  | 2     | Nach einem gescheiterten Umbenennen reagiert der Explorer auf keine Taste mehr                                             | behoben |
+| ST-9  | 3     | Ein gelöschtes Tag oder Subnetz bleibt im Filter, und nichts passt mehr                                                    | behoben |
+| ST-10 | 3     | Explorer: keine Sprungsuche durch Tippen; Art eines Eintrags nur als Symbol; lange Titel ohne Tooltip                      | behoben |
+| ST-11 | 3     | „Neues Dokument hier“ legt gleichnamige Dokumente an und lässt die Tastatur im Baum                                        | behoben |
+| ST-12 | 2     | Tags werden schon beim Blättern in der Liste zusammengeführt                                                               | behoben |
+| ST-13 | 3     | Subnetz-Auswahl: Auswahl verlässt die Ansicht, gekürzte Liste ohne Hinweis                                                 | behoben |
+| ST-14 | 4     | Tags sind nach Zeichencode sortiert (Übung nach Zitat)                                                                     | behoben |
+| ST-15 | 3     | Schnelles `Enter` öffnet einen Treffer der vorigen Suche                                                                   | behoben |
+| ST-16 | 3     | „50 Treffer“, obwohl es mehr gibt                                                                                          | behoben |
+| ST-17 | 3     | Lässt sich die Struktur nicht lesen, erscheint ohne Meldung alles als „Nicht zugeordnet“                                   | behoben |
+| ST-18 | 3     | Gelöschte, archivierte oder umbenannte Elemente bleiben in der Trefferliste                                                | behoben |
+| ST-19 | 3     | Treffer in Titel oder Tag öffnen eine leere Suchleiste                                                                     | behoben |
+| ST-20 | 2     | Rückgängig nimmt Kopien und importierten Elementen Subnetze und Tags für immer                                             | behoben |
+| ST-21 | 2     | Am Zeilenende getrennte Wörter in PDFs („Kran-/kenhaus“) werden nicht gefunden; Words geschützter Bindestrich verschwindet | behoben |
+| ST-22 | 3     | Subnetz- und Tag-Auswahl sowie der Filter des Explorers finden „Café“ nicht mit „cafe“; die Galerie hat kein Kontextmenü   | behoben |
+
+## App-Hülle, Einstellungen, Bedienung
+
+| Nr.      | Stufe | Befund                                                                                                                       | Stand   |
+| -------- | ----- | ---------------------------------------------------------------------------------------------------------------------------- | ------- |
+| SHELL-1  | 2     | Tastenkürzel und Menüleiste wirken hinter einem offenen Dialog (`Strg + W` schließt den Tab hinter den Einstellungen)        | behoben |
+| SHELL-2  | 3     | Im Fokusmodus beendet `Esc` den Fokusmodus, statt den Dialog zu schließen                                                    | behoben |
+| SHELL-3  | 2     | `F2` im Explorer benennt das aktive Dokument um, nicht die gewählte Zeile                                                    | behoben |
+| SHELL-4  | 2     | Umbenennen, Filtern und die Pfadzeile tun nichts Sichtbares, solange Suche oder Assistent offen ist                          | behoben |
+| SHELL-5  | 3     | Die Tastatur verliert nach dem Schließen von Tabs, dem Öffnen von Mesh oder Galerie und dem Umwandeln ihren Platz            | behoben |
+| SHELL-6  | 3     | Der aktive Tab liegt bei vielen Tabs außerhalb des sichtbaren Bereichs                                                       | behoben |
+| SHELL-7  | 3     | Zwei schnelle Änderungen an den Einstellungen überschreiben sich                                                             | behoben |
+| SHELL-8  | 3     | Kleines Fenster mit starker Vergrößerung: kein Platz zum Schreiben, Menüs nicht scrollbar                                    | behoben |
+| SHELL-9  | 3     | Einträge der Menüleiste für Format und Code bleiben nach dem Öffnen grau                                                     | behoben |
+| SHELL-10 | 3     | Tastenkürzel ändern: Fokus geht verloren, `Esc` wirkt nicht, Zurücksetzen erzeugt einen Konflikt                             | behoben |
+| SHELL-11 | 3     | Fehlermeldungen werden ungelesen durch Hinweise ersetzt, nicht vorgelesen und von Dialogen verdeckt                          | behoben |
+| SHELL-12 | 3     | Das Kontextmenü bleibt offen, wenn es den Fokus verliert                                                                     | behoben |
+| SHELL-13 | 2     | Dialoge setzen die Schreibmarke nicht in ihr Eingabefeld (Link, Version speichern)                                           | behoben |
+| SHELL-14 | 3     | Lange Dialoge scrollen als Ganzes; Reiter der Einstellungen sind abgeschnitten                                               | behoben |
+| SHELL-15 | 3     | `Tab` in Auswahlgruppen, Fokus der nächsten Rückfrage, `Esc` während einer Zeicheneingabe                                    | behoben |
+| SHELL-16 | 4     | Auslassungspunkte sind uneinheitlich geschrieben                                                                             | behoben |
+| SHELL-17 | 4     | Spalten der Tabelle in den Spracheinstellungen berühren sich                                                                 | behoben |
+| SHELL-18 | 3     | Mit erzwungenen Farben (hoher Kontrast) sind Auswahl und Häkchen unsichtbar                                                  | behoben |
+| SHELL-19 | 4     | Die Vorschau beim Einlesen von Einstellungen zeigt interne Namen                                                             | behoben |
+| SHELL-20 | 4     | Der erste Start erklärt die Autokorrektur nur im Tooltip                                                                     | behoben |
+| SHELL-21 | 4     | Zeitpunkt des letzten Backups steht im Format des Systems statt der Oberfläche; die Pfadzeile bricht in schmalen Fenstern um | behoben |
+
 ## Aussehen
 
 | Nr.   | Stufe | Befund                                                                   | Stand   |
@@ -226,4 +279,4 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Noch nicht geprüft
 
-Struktur und Suche, Rahmen (Menüs, Tastatur, Einstellungen), Aussehen, Texte und Dokumentation, Lieferung (CI, Installer, Abhängigkeiten), Leistung.
+Lieferung (CI, Installer, Abhängigkeiten) und Leistung nur mit den vorhandenen Messungen, nicht in einem eigenen Durchgang.

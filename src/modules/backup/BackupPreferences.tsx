@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import { errorText } from '@/components/errorText';
-import { useT } from '@/i18n';
+import { useLocale, useT } from '@/i18n';
 import { useBackup } from './backupStore';
 
 const FIELDSET = 'mb-4 rounded-pw bg-sidebar p-4';
@@ -15,6 +15,7 @@ const BUTTON =
 
 export function BackupPreferences() {
   const t = useT();
+  const locale = useLocale((state) => state.locale);
   const overview = useBackup((state) => state.overview);
   const error = useBackup((state) => state.error);
   const busy = useBackup((state) => state.busy);
@@ -119,7 +120,11 @@ export function BackupPreferences() {
       </label>
       <p className="text-ui mt-2 text-muted" data-testid="backup-last">
         {overview.lastBackupAt
-          ? t('settings.backup.last', { date: new Date(overview.lastBackupAt).toLocaleString() })
+          ? t('settings.backup.last', {
+              date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
+                new Date(overview.lastBackupAt),
+              ),
+            })
           : t('settings.backup.never')}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">

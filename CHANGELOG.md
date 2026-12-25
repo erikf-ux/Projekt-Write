@@ -98,8 +98,21 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - LanguageTool endet immer mit der App, auch wenn es gerade startet oder die App abstürzt.
 - Word-, Excel- und PowerPoint-Dateien mit sehr vielen „&“ halten das Lesen der Medien nicht mehr auf.
 
+#### Struktur und Suche
+
+- Die Suche findet Wörter mit Umlaut und ß in jeder Schreibweise („Steuerpruefung“, „Wasserstrasse“), Wörter in Anführungszeichen, Klammern oder vor einem Komma und Wörter mit Zeichen in Tags und Dateinamen („Sci-Fi“).
+- In PDFs findet die Suche auch Wörter, die am Zeilenende getrennt sind. PDF- und Office-Dateien werden dafür einmal neu gelesen.
+- Der Explorer behält beim Öffnen, Löschen und Verschieben seine Stelle und springt beim Tippen zum passenden Eintrag.
+- Tags werden erst nach einem Klick auf „Zusammenführen“ zusammengeführt, nicht schon beim Blättern in der Liste.
+- Rückgängig nimmt Kopien und importierten Elementen keine Subnetze und Tags mehr.
+- Die Trefferliste folgt Änderungen: Gelöschte und umbenannte Elemente verschwinden oder zeigen ihren neuen Namen.
+
 #### Oberfläche
 
+- Tastenkürzel und Menüleiste wirken nicht mehr hinter einem offenen Dialog. Dialoge setzen die Schreibmarke in ihr Eingabefeld, und lange Dialoge scrollen nur in ihrem Inhalt.
+- `F2` im Explorer benennt die gewählte Zeile um. Umbenennen, Filtern und die Pfadzeile holen den Explorer nach vorn.
+- Der aktive Tab bleibt auch bei vielen Tabs sichtbar. Kleine Fenster mit starker Vergrößerung behalten Platz zum Schreiben.
+- Fehlermeldungen bleiben stehen, bis sie gelesen sind. Mit erzwungenen Farben (hoher Kontrast) bleiben Auswahl und Häkchen sichtbar.
 - Mengenangaben stehen in der richtigen Form, zum Beispiel „1 Seite“ und „1 Dokument“.
 - In der Auswahl für Bilder und PDF-Verweise zeigen PDFs ohne Vorschau ihr Symbol statt eines defekten Bildes.
 - Beschriftungen im Mesh haben einen Rand in der Farbe der Fläche und bleiben vor Linien lesbar.

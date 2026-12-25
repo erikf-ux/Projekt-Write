@@ -42,7 +42,7 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
     <nav
       aria-label={t('breadcrumbs.label')}
       data-testid="breadcrumbs"
-      className="text-ui flex h-7 shrink-0 items-center gap-2 overflow-hidden border-b border-muted/30 px-3 text-muted"
+      className="text-ui flex h-7 shrink-0 items-center gap-2 overflow-hidden border-b border-muted/30 px-3 whitespace-nowrap text-muted"
     >
       <ol className="flex min-w-0 items-center gap-1">
         {path.length === 0 ? (
@@ -76,7 +76,7 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
             <span aria-hidden="true">›</span>
           </li>
         ))}
-        <li className="min-w-0 truncate text-fg" aria-current="page">
+        <li className="min-w-0 truncate text-fg" aria-current="page" title={title}>
           {title}
         </li>
       </ol>
@@ -103,7 +103,7 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
       <button
         type="button"
         data-testid="breadcrumbs-tags"
-        className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-pw px-1 hover:bg-sidebar hover:text-fg"
+        className="ml-auto inline-flex max-w-1/2 min-w-0 shrink-0 items-center gap-1 rounded-pw px-1 hover:bg-sidebar hover:text-fg"
         aria-label={
           own.length > 0
             ? t('breadcrumbs.tags', { tags: own.map((tag) => tag.name).join(', ') })
@@ -113,8 +113,10 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
           useStructureDialogs.getState().openTags(documentId);
         }}
       >
-        <Tags aria-hidden="true" className="size-3.5" />
-        {own.length > 0 ? own.map((tag) => `#${tag.name}`).join(' ') : t('breadcrumbs.noTags')}
+        <Tags aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate">
+          {own.length > 0 ? own.map((tag) => `#${tag.name}`).join(' ') : t('breadcrumbs.noTags')}
+        </span>
       </button>
     </nav>
   );
