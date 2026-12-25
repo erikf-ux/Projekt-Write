@@ -123,7 +123,9 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Titel und Beschreibung eines Mediums werden auch beim Schließen des Tabs gespeichert.
 - Ein Verweis auf eine PDF-Seite springt jedes Mal dorthin; ein PDF behält beim Tabwechsel seine Stelle; sehr große Seiten bleiben nicht mehr leer; Bild auf/ab blättert erst am Seitenende.
 - Dateien, die zu groß oder nicht lesbar sind, halten den Import der übrigen nicht mehr auf.
-- Die Suchfelder von Galerie, Auswahldialogen und Mesh finden Wörter in jeder Reihenfolge und ohne Rücksicht auf Akzente; die Galerie sucht auch in Beschreibung und Dateiname.
+- Die Suchfelder von Galerie, Explorer, Auswahldialogen, Tags und Mesh finden Wörter in jeder Reihenfolge und ohne Rücksicht auf Akzente; die Galerie sucht auch in Beschreibung und Dateiname.
+- Die Galerie hat dasselbe Kontextmenü wie der Explorer; `Entf` legt ein Medium in den Papierkorb.
+- Die Vorschläge im Mesh finden auch Texte, die nur ihr Thema gemeinsam haben.
 - Das Mesh zeigt nach einem Tabwechsel denselben Ausschnitt; nach einem Wechsel der Bibliothek gilt kein altes Rückgängig mehr; ein Zug während des Anordnens verwirft die übrigen Plätze nicht mehr.
 
 ### Phase 23 – Code-Editor und KI-Assistent

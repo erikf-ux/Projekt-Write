@@ -210,6 +210,7 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | MESH-4 | 3     | Ein Zug während des Anordnens verwirft die Plätze der übrigen Knoten beim nächsten Öffnen                                              | behoben |
 | MESH-5 | 3     | Gerade gespeicherte Plätze können beim Neuladen kurz auf die alten zurückspringen                                                      | behoben |
 | MESH-6 | 4     | Ein gescheitertes Rückgängig bleibt ohne Meldung; „nichts gefunden“ steht als Eintrag in der Trefferliste; Werte mit Punkt statt Komma | behoben |
+| MESH-7 | 2     | Vorschläge: Zwei Texte zum selben Thema werden nicht verglichen, weil die zuerst gelesenen statt der wichtigsten Wörter zählen         | behoben |
 
 ## Aussehen
 

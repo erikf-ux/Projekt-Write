@@ -40,6 +40,8 @@ pub const WEIGHTS: Weights = Weights {
 const MAX_GROUP: usize = 300;
 /// Important words kept per document.
 const TOP_TERMS: usize = 30;
+/// The most important of them, which make candidates.
+const KEY_TERMS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Weights {
@@ -180,8 +182,16 @@ fn jaccard<T: Eq + std::hash::Hash>(a: &HashSet<T>, b: &HashSet<T>) -> f64 {
     }
 }
 
+/// The important words of a text.
+struct TextVector {
+    /// Word and weight, sorted by word; a unit vector.
+    weights: Vec<(u32, f64)>,
+    /// The most important words.
+    key_terms: Vec<u32>,
+}
+
 /// Sparse unit vectors of the most important words per element.
-fn tf_idf(elements: &[AnalysisElement]) -> Vec<Vec<(u32, f64)>> {
+fn tf_idf(elements: &[AnalysisElement]) -> Vec<TextVector> {
     let mut vocabulary: HashMap<String, u32> = HashMap::new();
     let mut counts: Vec<HashMap<u32, f64>> = Vec::with_capacity(elements.len());
     let mut document_frequency: HashMap<u32, u32> = HashMap::new();
@@ -211,6 +221,7 @@ fn tf_idf(elements: &[AnalysisElement]) -> Vec<Vec<(u32, f64)>> {
                 .collect();
             weighted.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
             weighted.truncate(TOP_TERMS);
+            let key_terms = weighted.iter().take(KEY_TERMS).map(|(id, _)| *id).collect();
             let norm = weighted.iter().map(|(_, w)| w * w).sum::<f64>().sqrt();
             if norm > 0.0 {
                 for entry in &mut weighted {
@@ -218,7 +229,10 @@ fn tf_idf(elements: &[AnalysisElement]) -> Vec<Vec<(u32, f64)>> {
                 }
             }
             weighted.sort_by_key(|entry| entry.0);
-            weighted
+            TextVector {
+                weights: weighted,
+                key_terms,
+            }
         })
         .collect()
 }
@@ -348,7 +362,7 @@ pub fn analyze(
             vectors
                 .iter()
                 .enumerate()
-                .flat_map(|(i, vector)| vector.iter().take(10).map(move |(term, _)| (i, *term))),
+                .flat_map(|(i, vector)| vector.key_terms.iter().map(move |term| (i, *term))),
         )
         .filter(|group| group.len() <= 100),
         &mut candidates,
@@ -396,7 +410,7 @@ pub fn analyze(
         let reason = SuggestionReason {
             shared_tags: u32::try_from(shared_tags).unwrap_or(u32::MAX),
             title: round(jaccard(&titles[a], &titles[b])),
-            content: round(cosine(&vectors[a], &vectors[b])),
+            content: round(cosine(&vectors[a].weights, &vectors[b].weights)),
             linked,
             shared_links: u32::try_from(shared_links).unwrap_or(u32::MAX),
             same_folder,
@@ -657,6 +671,45 @@ mod tests {
             element("q", "IMG_0002", "", &[]),
         ];
         assert!(run(&elements, &HashSet::new()).is_empty());
+    }
+
+    #[test]
+    fn two_texts_on_one_subject_are_compared_without_anything_else_in_common() {
+        // Twelve words of the first document are known before those that
+        // matter; most other documents use them as well.
+        let filler = "Montag Besprechung Protokoll Teilnehmer Beschluss Termin Aufgabe \
+                      Frist Notiz Anlage Verteiler Raum";
+        let mut elements = vec![
+            element(
+                "first",
+                "Alpha",
+                &format!("{filler} Gletscher Gletscher Gletscher Moräne Moräne Firn Firn Spalte"),
+                &[],
+            ),
+            element(
+                "second",
+                "Omega",
+                &format!("{filler} Gletscher Gletscher Gletscher Moräne Moräne Firn Firn Zunge"),
+                &[],
+            ),
+        ];
+        for number in 0..150 {
+            let common = if number < 130 { filler } else { "" };
+            let own = format!("{common} eigenes{number} thema{number}");
+            elements.push(element(
+                &format!("n{number}"),
+                &format!("{number}"),
+                &own,
+                &[],
+            ));
+        }
+        let found = run(&elements, &HashSet::new());
+        assert!(
+            found
+                .iter()
+                .any(|c| c.node_a == "first" && c.node_b == "second"),
+            "{found:?}"
+        );
     }
 
     #[test]
