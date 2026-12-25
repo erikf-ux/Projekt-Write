@@ -94,7 +94,11 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 
 ## CI
 
-Der Lauf für diesen Stand steht noch aus.
+| Lauf | Linux                                               | Windows                                                 |
+| ---- | --------------------------------------------------- | ------------------------------------------------------- |
+| 164  | Sperre einer eben geschlossenen Bibliothek (REV-16) | Clippy: Vergleich, der nur unter Windows immer wahr ist |
+
+Beides ist behoben. Clippy läuft seitdem auch im Container für Windows, bevor ein Stand in die CI geht. Lauf 165 steht noch aus.
 
 ## Nächster Schritt
 
