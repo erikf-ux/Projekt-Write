@@ -14,7 +14,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 - **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
 - **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
 - **Tests:** 1.589 Vitest-Tests (vorher 1.070), 883 Rust-Tests (vorher 766), 25 E2E-Specs.
-- **CI:** Lauf 167 und 168 auf Linux und Windows grün, 168 schon mit der Behebung von LIE-1. Lauf 169 prüft noch die kleine Änderung am Mesh (REV-21).
+- **CI:** Lauf 167, 168 und 169 auf Linux und Windows grün, der letzte mit allen Behebungen.
 
 ## Was wurde implementiert?
 
@@ -64,7 +64,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
   - Autokorrektur gegen einen Korpus richtiger Wörter und Tippfehler; ein zweiter Korpus mit 210 richtigen Wörtern blieb unverändert.
   - Bildschirmfotos aller Ansichten in hell und dunkel, Deutsch und Englisch, in mehreren Fenstergrößen und mit 150 und 200 % Zoom.
 - **Geänderte Tests:** Einige alte Tests hielten fehlerhaftes Verhalten fest, zum Beispiel den Abbruch des ganzen Exports bei einer nicht lesbaren Datei. Sie prüfen jetzt das richtige Verhalten. Abgeschwächt wurde kein Test.
-- **CI:** Lauf 167 und 168 auf Linux und Windows grün, Lauf 169 folgt (siehe unten).
+- **CI:** Lauf 169 auf Linux und Windows grün (siehe unten).
 
 ## Was konnte nicht getestet werden und warum?
 
@@ -78,7 +78,8 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
 Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 
 - **Autokorrektur:** 162 von 801 geprüften Substantiven bleiben klein, wenn es dasselbe Wort auch klein geschrieben gibt, zum Beispiel „essen“. Das ist Absicht: Die App rät nicht.
-- **Speicher im Leerlauf** mit der Referenzbibliothek: rund 590 MB im Debug-Build, wie in Phase 23. Das Ziel von 500 MB gilt für das Referenzgerät und ist dort noch zu messen.
+- **Tippen direkt nach dem Öffnen** eines längeren Dokuments liegt unter Linux meist knapp über dem Ziel von 50 ms (95 %), siehe „CI“. Das war schon vor Phase 24 so.
+- **Speicher im Leerlauf** mit der Referenzbibliothek: rund 600 MB im Debug-Build, wie in Phase 23. Das Ziel von 500 MB gilt für das Referenzgerät und ist dort noch zu messen.
 - **Fotos aus früheren Importen** behalten gedrehte Maße in den Angaben; das Bild selbst wird richtig gezeigt.
 - **Mesh:** Werden mehrere Elemente auf einmal auf ein Subnetz gezogen, braucht Rückgängig einen Schritt je Element.
 - **Code:** Die Einrückung lässt sich in der Statusleiste nicht umstellen.
@@ -103,6 +104,7 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 | 166  | grün, 25 von 25 E2E-Specs                                                                                                                                 | Derselbe Test zum Import; sonst grün                                                            |
 | 167  | grün, 25 von 25 E2E-Specs                                                                                                                                 | grün, beide Durchläufe, keine Verbindung nach außen gesehen                                     |
 | 168  | grün, 25 von 25 E2E-Specs                                                                                                                                 | grün, beide Durchläufe, keine Verbindung nach außen gesehen                                     |
+| 169  | grün, 25 von 25 E2E-Specs                                                                                                                                 | grün, beide Durchläufe, keine Verbindung nach außen gesehen                                     |
 
 - Behoben sind die Befunde und der Test, der zu früh weiterging. Clippy läuft seit Lauf 164 auch im Container für Windows, bevor ein Stand in die CI geht.
 - **Beim Vergleich der Messwerte von Lauf 165** fiel auf, dass große Dokumente unter Linux 4 s zum Öffnen brauchten (REV-19). Das ist behoben.
@@ -112,19 +114,19 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 
 Messwerte der CI im Vergleich (Lauf 163 war der Abschluss von Phase 23; die Rechner der CI sind von Lauf zu Lauf unterschiedlich schnell):
 
-| Messung                          | Linux 163        | Linux 167        | Linux 168        | Windows 163      | Windows 167      | Windows 168      |
+| Messung                          | Linux 163        | Linux 168        | Linux 169        | Windows 163      | Windows 168      | Windows 169      |
 | -------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- | ---------------- | ---------------- |
-| Kaltstart mit 10.000 Dokumenten  | 1.820 ms         | 1.165 ms         | 1.530 ms         | 1.784 ms         | 1.308 ms         | 1.833 ms         |
-| 50.000 Wörter öffnen (drei Mal)  | 385, 298, 329 ms | 266, 223, 250 ms | 352, 305, 304 ms | 262, 235, 244 ms | 148, 143, 141 ms | 272, 248, 250 ms |
-| Tippen in 50.000 Wörtern, 95 %   | 42 ms            | 33 ms            | 42 ms            | 20,6 ms          | 18,7 ms          | 18,8 ms          |
-| Galerie, zweiter Durchgang, 95 % | 39 ms            | 32 ms            | 39 ms            | 18,8 ms          | 17,0 ms          | 17,1 ms          |
-| Mesh, Zoom, 95 %                 | 21 ms            | 18 ms            | 18 ms            | 16,7 ms          | 16,6 ms          | 16,9 ms          |
-| Arbeitsspeicher nach allem       | 1.964 MB         | 1.959 MB         | 1.840 MB         | 379 MB           | 334 MB           | 336 MB           |
-| Mesh, erstes Bild (REV-21)       | nicht notiert    | 3.232 ms         | 3.813 ms         | 2.557 ms         | 3.132 ms         | 4.252 ms         |
+| Kaltstart mit 10.000 Dokumenten  | 1.820 ms         | 1.530 ms         | 1.218 ms         | 1.784 ms         | 1.833 ms         | 1.057 ms         |
+| 50.000 Wörter öffnen (drei Mal)  | 385, 298, 329 ms | 352, 305, 304 ms | 267, 241, 284 ms | 262, 235, 244 ms | 272, 248, 250 ms | 147, 136, 150 ms |
+| Tippen in 50.000 Wörtern, 95 %   | 42 ms            | 42 ms            | 33 ms            | 20,6 ms          | 18,8 ms          | 16,9 ms          |
+| Galerie, zweiter Durchgang, 95 % | 39 ms            | 39 ms            | 34 ms            | 18,8 ms          | 17,1 ms          | 16,7 ms          |
+| Mesh, Zoom, 95 %                 | 21 ms            | 18 ms            | 19 ms            | 16,7 ms          | 16,9 ms          | 16,5 ms          |
+| Arbeitsspeicher nach allem       | 1.964 MB         | 1.840 MB         | 1.944 MB         | 379 MB           | 336 MB           | 319 MB           |
+| Mesh, erstes Bild (REV-21)       | 3.227 ms         | 3.813 ms         | 2.251 ms         | 2.557 ms         | 4.252 ms         | 1.752 ms         |
 
-Lauf 167 traf schnelle Rechner, Lauf 168 langsamere: Dort lädt schon die leere Seite unter Windows in 475 statt 408 ms, ähnlich wie in Lauf 163 (499 ms). Verglichen mit Lauf 163 sind die Werte unter Linux gleich oder besser. Unter Windows sind sie etwa gleich, bis auf das erste Bild des Mesh, das REV-21 behebt.
+Lauf 168 traf langsame Rechner, ähnlich wie Lauf 163; Lauf 167 und 169 trafen schnelle. Vergleichen lassen sich deshalb vor allem 163 und 168. Bis auf das erste Bild des Mesh sind die Werte dort etwa gleich oder besser. Das Mesh hat REV-21 behoben: Unter Windows erscheint es in Lauf 169 nach 1,8 s, in Lauf 167 auf ähnlich schnellen Rechnern nach 2,7 bis 3,1 s.
 
-Über dem Ziel lag in Lauf 168 das Tippen in einem Dokument mit 251 Absätzen direkt nach dem Öffnen unter Linux: 54 statt 50 ms (95 %), in Lauf 167 waren es 31 ms. Der Test bricht erst ab 500 ms ab; er soll nur grobe Fehler finden, weil die Rechner der CI schwanken.
+**Nicht am Ziel:** Tippen direkt nach dem Öffnen eines Dokuments mit 251 Absätzen unter Linux. In Lauf 169 waren es 54 ms statt höchstens 50 ms (95 %); die Mitte liegt bei 17 ms, der langsamste Anschlag bei 262 ms. Das war schon vorher so: Fünf grüne Läufe vor Phase 24 lagen zwischen 39 und 77 ms (Lauf 163: 77 ms), die Läufe 165 bis 169 zwischen 31 und 68 ms. Unter Windows sind es 14 bis 21 ms. Der Test bricht erst ab 500 ms ab; er soll nur grobe Fehler finden, weil die Rechner der CI schwanken.
 
 ## Nächster Schritt
 
@@ -134,3 +136,4 @@ Vorschläge für danach:
 
 1. **Handtests unter Windows** mit dem Installer aus diesem CI-Lauf (`docs/handtests.md`).
 2. **Autokorrektur mit dem Wort davor:** „das zimmer“ würde zu „das Zimmer“, „zimmer“ allein bliebe stehen. Das schließt die größte verbliebene Lücke und braucht eine Entscheidung, weil die Regel mehr ändert als heute.
+3. **Eigener Durchgang für die Leistung:** Der Prüflauf dazu brach in dieser Phase ab. Beginnen würde er mit den ersten Anschlägen nach dem Öffnen und dem Speicher im Leerlauf.
