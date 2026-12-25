@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { errorText } from '@/components/errorText';
 import { useLocale, useT } from '@/i18n';
+import { wordFilter } from '@/modules/search/wordFilter';
 import type { CommandError } from '@/types/generated/CommandError';
 import { useStructureDialogs } from './dialogStore';
 import { useStructure } from './structureStore';
@@ -40,11 +41,9 @@ function Manager() {
     return [...tags].sort((a, b) => collator.compare(a.name, b.name));
   }, [tags, locale]);
   const shown = useMemo(() => {
-    const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
-    return sorted
-      .filter((tag) => words.every((word) => tag.name.toLocaleLowerCase(locale).includes(word)))
-      .slice(0, SHOWN);
-  }, [sorted, query, locale]);
+    const matches = wordFilter(query);
+    return sorted.filter((tag) => matches(tag.name)).slice(0, SHOWN);
+  }, [sorted, query]);
 
   const rename = async () => {
     if (!editing) {

@@ -37,6 +37,7 @@ export function SubnetDialog() {
 function SubnetForm({ state }: { state: SubnetDialogState }) {
   const t = useT();
   const locale = useLocale((store) => store.locale);
+  const ratio = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const subnets = useStructure((store) => store.subnets);
   const editing = state.mode === 'edit' ? subnets.find((subnet) => subnet.id === state.id) : undefined;
   const parentId = state.mode === 'create' ? state.parentId : (editing?.parentId ?? null);
@@ -235,8 +236,8 @@ function SubnetForm({ state }: { state: SubnetDialogState }) {
                 {hex === null
                   ? t('subnet.colorFormat')
                   : customOk
-                    ? t('subnet.colorContrastOk', { ratio: contrast.toFixed(1) })
-                    : t('subnet.colorContrastLow', { ratio: contrast.toFixed(1) })}
+                    ? t('subnet.colorContrastOk', { ratio: ratio.format(contrast) })
+                    : t('subnet.colorContrastLow', { ratio: ratio.format(contrast) })}
               </p>
             </div>
           ) : null}

@@ -4,6 +4,7 @@
  * them, names that start with the text first. Built for a thousand tags
  * and more (reference library).
  */
+import { fold, wordFilter } from '@/modules/search/wordFilter';
 import type { TagSummary } from '@/types/generated/TagSummary';
 import type { Placement } from './structureStore';
 
@@ -37,19 +38,22 @@ export function rankTags(
   locale: string,
 ): RankedTag[] {
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
-  const needle = query.trim().toLocaleLowerCase(locale);
-  const words = needle.split(/\s+/).filter(Boolean);
+  const needle = fold(query.trim());
+  const matches = wordFilter(query);
   const excluded = new Set(exclude);
   const ranked: (RankedTag & { prefix: boolean })[] = [];
   for (const tag of tags) {
     if (excluded.has(tag.id)) {
       continue;
     }
-    const name = tag.name.toLocaleLowerCase(locale);
-    if (!words.every((word) => name.includes(word))) {
+    if (!matches(tag.name)) {
       continue;
     }
-    ranked.push({ tag, count: counts.get(tag.id) ?? 0, prefix: needle !== '' && name.startsWith(needle) });
+    ranked.push({
+      tag,
+      count: counts.get(tag.id) ?? 0,
+      prefix: needle !== '' && fold(tag.name).startsWith(needle),
+    });
   }
   ranked.sort(
     (a, b) =>

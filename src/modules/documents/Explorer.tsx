@@ -56,12 +56,10 @@ import {
 import { useLocale, useT } from '@/i18n';
 import { focusTextSession } from '@/modules/editor/session';
 import { useMedia } from '@/modules/media/mediaStore';
-import { useUi } from '@/modules/settings/uiStore';
 import { useStructureDialogs } from '@/modules/structure/dialogStore';
 import { useStructure, type Placement } from '@/modules/structure/structureStore';
 import { TagCombobox } from '@/modules/structure/TagCombobox';
 import { colorValue, pathTo, type SubnetIndex } from '@/modules/structure/tree';
-import type { CommandError } from '@/types/generated/CommandError';
 import type { DocumentFormat } from '@/types/generated/DocumentFormat';
 import type { MediaKind } from '@/types/generated/MediaKind';
 import {
@@ -80,6 +78,7 @@ import {
   type Row,
 } from './explorerRows';
 import { useExplorer } from './explorerStore';
+import { mediaMenuItems, report } from './mediaMenu';
 import { freeTitle, mediaTabId, useWorkspace } from './workspaceStore';
 
 export { RECENT_LIMIT };
@@ -595,99 +594,11 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   /** The menu of a medium: where it is listed decides what it offers. */
   const openMediaMenu = (row: MediaRow, position: { x: number; y: number }) => {
     setSelected(row.key);
-    const { media: medium } = row;
-    if (row.group === 'trash') {
-      setMenu({
-        ...position,
-        label: medium.title,
-        items: [
-          {
-            id: 'restore',
-            label: t('explorer.restore'),
-            onSelect: () => void mediaStore().restore(medium.id),
-          },
-          { id: 'purge', label: t('explorer.purge'), onSelect: () => void mediaStore().purge(medium.id) },
-        ],
-      });
-      return;
-    }
-    const favorite = medium.favoritedAt !== null;
-    const items: ContextMenuItem[] = [
-      {
-        id: 'open',
-        label: t('explorer.media.open'),
-        onSelect: () => {
-          openMedia(medium.id);
-        },
-      },
-      {
-        id: 'openExternal',
-        label: t('media.view.openExternal'),
-        onSelect: () => void mediaStore().openExternal(medium.id),
-      },
-      {
-        id: 'favorite',
-        label: favorite ? t('explorer.unfavorite') : t('explorer.favorite'),
-        onSelect: () => void mediaStore().setFavorite(medium.id, !favorite),
-      },
-    ];
-    if (medium.archivedAt === null) {
-      items.push(
-        {
-          id: 'moveTo',
-          label: t('structure.moveTo'),
-          onSelect: () => {
-            dialogs().openPicker({ mode: 'moveDocument', documentId: medium.id });
-          },
-        },
-        {
-          id: 'assignTo',
-          label: t('structure.assignTo'),
-          onSelect: () => {
-            dialogs().openPicker({ mode: 'assignDocument', documentId: medium.id });
-          },
-        },
-      );
-    }
-    if (row.subnetId) {
-      const subnetId = row.subnetId;
-      if (row.secondary) {
-        items.push({
-          id: 'primary',
-          label: t('structure.makePrimary', { subnet: subnetName(subnetId) }),
-          onSelect: () => {
-            report(structure().setPrimary(medium.id, subnetId));
-          },
-        });
-      }
-      items.push({
-        id: 'unassign',
-        label: t('structure.removeFrom', { subnet: subnetName(subnetId) }),
-        onSelect: () => {
-          report(structure().unassign(medium.id, subnetId));
-        },
-      });
-    }
-    items.push(
-      {
-        id: 'tags',
-        label: t('tags.edit'),
-        onSelect: () => {
-          dialogs().openTags(medium.id);
-        },
-      },
-      {
-        id: 'archive',
-        label: medium.archivedAt === null ? t('explorer.archive') : t('explorer.unarchive'),
-        onSelect: () => void mediaStore().archive(medium.id, medium.archivedAt === null),
-      },
-      {
-        id: 'delete',
-        label: t('explorer.delete'),
-        shortcut: t('keys.delete'),
-        onSelect: () => void mediaStore().remove(medium.id),
-      },
-    );
+    const { media: medium, subnetId } = row;
+    const items = mediaMenuItems(medium, t, {
+      ...(subnetId ? { subnet: { id: subnetId, name: subnetName(subnetId), secondary: row.secondary } } : {}),
+      inTrash: row.group === 'trash',
+    });
     setMenu({ ...position, label: medium.title, items });
   };
 
@@ -1511,15 +1422,6 @@ const RowView = memo(function RowView({
     </div>
   );
 });
-
-/** Shows what went wrong in a structural action started from the Explorer. */
-function report(result: Promise<CommandError | null>): void {
-  void result.then((error) => {
-    if (error) {
-      useUi.getState().showNotice({ tone: 'error', key: 'structure.failed', error });
-    }
-  });
-}
 
 /** Opens the entries on the way to the row `key`. */
 function openPlaceOf(key: string, index: SubnetIndex): void {

@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { useLocale, useT } from '@/i18n';
 import { ColorDot } from '@/modules/documents/Explorer';
+import { wordFilter } from '@/modules/search/wordFilter';
 import { useUi } from '@/modules/settings/uiStore';
 import { useStructureDialogs, type PickerState } from './dialogStore';
 import { useElementTitle } from './elementTitle';
@@ -41,7 +42,7 @@ function Picker({ state }: { state: PickerState }) {
   const index = useMemo(() => buildIndex(subnets, locale), [subnets, locale]);
   const matching = useMemo(() => {
     const excluded = state.mode === 'moveSubnet' ? subtree(index, state.subnetId) : new Set<string>();
-    const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
+    const matches = wordFilter(query);
     const list = inTreeOrder(index)
       .filter((subnet) => !excluded.has(subnet.id))
       .map((subnet) => ({
@@ -51,7 +52,7 @@ function Picker({ state }: { state: PickerState }) {
           .map((entry) => entry.name)
           .join(PATH_SEPARATOR),
       }))
-      .filter((entry) => words.every((word) => entry.path.toLocaleLowerCase(locale).includes(word)));
+      .filter((entry) => matches(entry.path));
     const special =
       state.mode === 'assignDocument'
         ? []
@@ -62,8 +63,8 @@ function Picker({ state }: { state: PickerState }) {
               path: t(state.mode === 'moveSubnet' ? 'structure.topLevel' : 'explorer.group.unassigned'),
             },
           ];
-    return [...(words.length === 0 ? special : []), ...list];
-  }, [index, query, locale, state, t]);
+    return [...(query.trim() === '' ? special : []), ...list];
+  }, [index, query, state, t]);
   const entries = matching.slice(0, SHOWN);
 
   const close = () => {

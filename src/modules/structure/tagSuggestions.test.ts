@@ -43,6 +43,13 @@ describe('tag suggestions (ADR 0032)', () => {
     expect(names('xyz')).toEqual([]);
   });
 
+  it('finds a tag with accents without typing them', () => {
+    const accents = [tag('u', 'Café München'), tag('b', 'Mücke')];
+    const found = rankTags(accents, new Map(), 'mu cafe', [], 'de');
+    expect(found.map((entry) => entry.tag.name)).toEqual(['Café München']);
+    expect(rankTags(accents, new Map(), 'mu', [], 'de')[0]?.tag.name).toBe('Mücke');
+  });
+
   it('ranks a thousand tags quickly', () => {
     const many = Array.from({ length: 1000 }, (_, index) => tag(`t${String(index)}`, `Tag ${String(index)}`));
     const byElement = Object.fromEntries(

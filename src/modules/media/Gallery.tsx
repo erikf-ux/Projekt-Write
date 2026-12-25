@@ -1,15 +1,23 @@
 /**
  * The media gallery (section 17: "Galerie, virtualisiert, mit
  * Vorschaubildern aus `thumbnails/`"). Only the rows in view exist in the
- * DOM. One tab stop: arrow keys move, Enter opens. Thumbnails come from the
+ * DOM. One tab stop: arrow keys move, Enter opens, Delete moves to the
+ * trash, the menu key shows the menu of the Explorer. Thumbnails come from the
  * media handler; an SVG shows itself (as an image, never in the DOM); a PDF
  * without a thumbnail gets one drawn from page 1, one at a time.
  */
 import { FileUp, FolderUp, Search } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { useLocale, useT } from '@/i18n';
+import {
+  ContextMenu,
+  isContextMenuKey,
+  positionBelow,
+  type ContextMenuState,
+} from '@/components/ContextMenu';
+import { translate, useLocale, useT } from '@/i18n';
 import { MediaIcon } from '@/modules/documents/Explorer';
+import { mediaMenuItems } from '@/modules/documents/mediaMenu';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { wordFilter } from '@/modules/search/wordFilter';
 import type { MediaKind } from '@/types/generated/MediaKind';
@@ -121,6 +129,7 @@ interface TileProps {
   version: number;
   onSelect: (index: number) => void;
   onOpen: (id: string) => void;
+  onMenu: (index: number, position: { x: number; y: number }) => void;
 }
 
 /**
@@ -136,6 +145,7 @@ const GalleryTile = memo(function GalleryTile({
   version,
   onSelect,
   onOpen,
+  onMenu,
 }: TileProps) {
   const t = useT();
   return (
@@ -162,6 +172,10 @@ const GalleryTile = memo(function GalleryTile({
       onDoubleClick={() => {
         onOpen(medium.id);
       }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onMenu(index, { x: event.clientX, y: event.clientY });
+      }}
     >
       <div className="min-h-0 flex-1 overflow-hidden rounded-pw bg-sidebar">
         <Thumbnail medium={medium} version={version} />
@@ -183,6 +197,7 @@ export function Gallery({ hidden }: { hidden: boolean }) {
   const [kind, setKind] = useState<KindFilter>('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ width: 800, top: 0, height: 600 });
 
@@ -233,6 +248,19 @@ export function Gallery({ hidden }: { hidden: boolean }) {
     scroller.current?.focus({ preventScroll: true });
   }, []);
 
+  const openMenu = useCallback(
+    (index: number, position: { x: number; y: number }) => {
+      const medium = shown[index];
+      if (medium) {
+        select(index);
+        const items = mediaMenuItems(medium, (key, params) => translate(locale, key, params));
+        setMenu({ ...position, label: medium.title, items });
+      }
+    },
+    // Not `t`, which is new in every render: the tiles would never skip one.
+    [shown, select, locale],
+  );
+
   useEffect(() => {
     pdfsInView.clear();
     if (!hidden) {
@@ -276,6 +304,13 @@ export function Gallery({ hidden }: { hidden: boolean }) {
       setSelected(shown.length - 1);
     } else if (event.key === 'Enter' && shown[current]) {
       openMedia(shown[current].id);
+    } else if (event.key === 'Delete' && shown[current]) {
+      void useMedia.getState().remove(shown[current].id);
+    } else if (isContextMenuKey(event)) {
+      const tile = document.getElementById(tileId(current));
+      if (tile) {
+        openMenu(current, positionBelow(tile));
+      }
     } else {
       return;
     }
@@ -389,11 +424,20 @@ export function Gallery({ hidden }: { hidden: boolean }) {
                 version={versions[medium.id] ?? 0}
                 onSelect={select}
                 onOpen={openMedia}
+                onMenu={openMenu}
               />
             );
           })}
         </div>
       </div>
+      {menu ? (
+        <ContextMenu
+          {...menu}
+          onClose={() => {
+            setMenu(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

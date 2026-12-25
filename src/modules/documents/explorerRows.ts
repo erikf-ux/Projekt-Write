@@ -13,6 +13,7 @@ import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import type { RecentFileEntry } from '@/types/generated/RecentFileEntry';
 import type { SubnetSummary } from '@/types/generated/SubnetSummary';
+import { wordFilter } from '@/modules/search/wordFilter';
 import { NO_PLACEMENT, type Placement } from '@/modules/structure/structureStore';
 import { buildIndex, type SubnetIndex } from '@/modules/structure/tree';
 
@@ -168,10 +169,10 @@ export function explorerModel(input: ModelInput, base?: ExplorerBase): ExplorerM
   const { locale, filter, placements } = input;
   const { sorted, sortedMedia, index } =
     base ?? explorerBase(input.documents, input.subnets, locale, input.media ?? []);
-  const text = filter.text.trim().toLocaleLowerCase(locale);
+  const matchesText = wordFilter(filter.text);
   const filtering = isFiltering(filter);
   const matches = (element: { id: string; title: string }) => {
-    if (text !== '' && !element.title.toLocaleLowerCase(locale).includes(text)) {
+    if (!matchesText(element.title)) {
       return false;
     }
     if (filter.tagIds.length === 0) {
@@ -256,7 +257,7 @@ export function explorerModel(input: ModelInput, base?: ExplorerBase): ExplorerM
   const files = filtering
     ? filter.tagIds.length > 0
       ? []
-      : input.recentFiles.filter((file) => file.name.toLocaleLowerCase(locale).includes(text))
+      : input.recentFiles.filter((file) => matchesText(file.name))
     : input.recentFiles;
 
   return {
