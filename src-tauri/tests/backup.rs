@@ -324,7 +324,7 @@ async fn a_backup_holds_no_earlier_backups_and_nothing_outside_the_list() {
 
     // Keeping the newest one of this library.
     let library_id = library.backups().library_id();
-    assert_eq!(backup::prune(&backups_dir, library_id, 1).unwrap(), 1);
+    assert_eq!(backup::prune(&backups_dir, library_id, 1, None).unwrap(), 1);
     assert_eq!(
         backup::own_backups(&backups_dir, library_id).unwrap(),
         std::slice::from_ref(&second.path)
@@ -668,7 +668,7 @@ fn hard_kills_while_backing_up_leave_no_finished_looking_file() {
         }
         // The next start clears what was left.
         assert!(backup::remove_partial(&target, library_id).is_ok());
-        backup::prune(&target, library_id, 3).unwrap();
+        backup::prune(&target, library_id, 3, None).unwrap();
     }
     println!("{KILLS} kills, {partial_seen} times a partial file was left");
     // The library itself is whole and opens.

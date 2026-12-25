@@ -1203,12 +1203,16 @@ impl LibrarySession {
             .get::<crate::services::settings::library::BackupKeep>()
             .await
             .unwrap_or(7);
-        let last_backup_at = backup::control::newest_backup(&target, library.manifest().id)
-            .and_then(|time| {
-                let millis = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
-                crate::clock::Timestamp::from_unix_millis(i64::try_from(millis).ok()?)
-            })
-            .map(crate::clock::Timestamp::to_iso);
+        let last_backup_at = backup::control::newest_backup(
+            &target,
+            library.manifest().id,
+            std::time::SystemTime::now(),
+        )
+        .and_then(|time| {
+            let millis = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+            crate::clock::Timestamp::from_unix_millis(i64::try_from(millis).ok()?)
+        })
+        .map(crate::clock::Timestamp::to_iso);
         Ok(BackupOverview {
             target: display_path(&target),
             default_target,
@@ -1469,7 +1473,12 @@ async fn run_backup(
         .get::<crate::services::settings::library::BackupKeep>()
         .await
         .unwrap_or(7);
-    if let Err(error) = backup::prune(target, backups.library_id(), keep as usize) {
+    if let Err(error) = backup::prune(
+        target,
+        backups.library_id(),
+        keep as usize,
+        Some(&outcome.path),
+    ) {
         log::warn!("old backups not removed: {error}");
     }
     Ok(outcome.summary)

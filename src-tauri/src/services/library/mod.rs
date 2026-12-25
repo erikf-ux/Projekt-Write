@@ -991,8 +991,19 @@ async fn backup_before_migration(
         )
         .await
         .map_err(|error| LibraryError::BackupFailed(error.to_string()))?;
-    crate::services::backup::prune(&target, manifest.id, PRE_MIGRATION_BACKUPS_KEPT)?;
-    prune_pre_migration_backups(root)?;
+    // The backup is there: an old one that cannot be removed (in use, read
+    // only) must not keep the library closed.
+    if let Err(error) = crate::services::backup::prune(
+        &target,
+        manifest.id,
+        PRE_MIGRATION_BACKUPS_KEPT,
+        Some(&outcome.path),
+    ) {
+        log::warn!("old backups before migrations not removed: {error}");
+    }
+    if let Err(error) = prune_pre_migration_backups(root) {
+        log::warn!("old database copies not removed: {error}");
+    }
     let name = outcome
         .path
         .file_name()
@@ -1015,7 +1026,9 @@ fn prune_pre_migration_backups(root: &SafeRoot) -> Result<(), LibraryError> {
         .filter(|path| {
             path.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("projectwrite-schema-") && n.ends_with(".db"))
+                .and_then(|n| n.strip_prefix("projectwrite-schema-")?.strip_suffix(".db"))
+                .and_then(|n| n.split_once('-'))
+                .is_some_and(|(_, stamp)| crate::services::backup::is_stamp(stamp))
         })
         .collect();
     // Names end with a fixed-width UTC time stamp: newest last after sorting

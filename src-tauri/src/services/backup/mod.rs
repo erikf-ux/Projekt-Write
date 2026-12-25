@@ -226,10 +226,32 @@ pub fn backup_name(library_id: Uuid, generators: &Generators) -> String {
     )
 }
 
-fn is_own_backup(name: &str, library_id: Uuid) -> bool {
+/// Whether `stamp` is a time as [`backup_name`] writes it:
+/// `YYYYMMDDTHHMMSSmmmZ`.
+pub(crate) fn is_stamp(stamp: &str) -> bool {
+    stamp.len() == 19
+        && stamp.bytes().enumerate().all(|(index, byte)| match index {
+            8 => byte == b'T',
+            18 => byte == b'Z',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
+/// The time in the name of a backup of this library, `None` for every other
+/// file. Copies and files the user named ("… - Kopie.pwbackup") are not the
+/// app's to count or to remove.
+fn own_stamp<'a>(name: &'a str, library_id: Uuid, extension: &str) -> Option<&'a str> {
     let id = library_id.simple().to_string();
-    name.starts_with(&format!("projectwrite-{}-", &id[..8]))
-        && name.ends_with(&format!(".{EXTENSION}"))
+    let stamp = name
+        .strip_prefix("projectwrite-")?
+        .strip_prefix(&id[..8])?
+        .strip_prefix('-')?
+        .strip_suffix(extension)?;
+    is_stamp(stamp).then_some(stamp)
+}
+
+fn is_own_backup(name: &str, library_id: Uuid) -> bool {
+    own_stamp(name, library_id, ".pwbackup").is_some()
 }
 
 /// Backups of this library in `dir`, oldest first (the name ends with a
@@ -254,10 +276,17 @@ pub fn own_backups(dir: &Path, library_id: Uuid) -> io::Result<Vec<PathBuf>> {
 }
 
 /// Removes all but the newest `keep` backups of this library in `dir`;
-/// returns how many went.
-pub fn prune(dir: &Path, library_id: Uuid, keep: usize) -> io::Result<usize> {
-    let backups = own_backups(dir, library_id)?;
-    let excess = backups.len().saturating_sub(keep);
+/// returns how many went. `made` is the backup that was just made and
+/// checked: it always stays, at least it is left. Backups with a later time
+/// than its own were made while the clock was ahead; they go first.
+pub fn prune(dir: &Path, library_id: Uuid, keep: usize, made: Option<&Path>) -> io::Result<usize> {
+    let mut backups = own_backups(dir, library_id)?;
+    let excess = backups.len().saturating_sub(keep.max(1));
+    if let Some(made) = made.and_then(Path::file_name) {
+        backups.retain(|path| path.file_name() != Some(made));
+        // Stable: within both groups the oldest stays first.
+        backups.sort_by_key(|path| path.file_name() < Some(made));
+    }
     for path in backups.iter().take(excess) {
         fs::remove_file(path)?;
     }
@@ -267,16 +296,12 @@ pub fn prune(dir: &Path, library_id: Uuid, keep: usize) -> io::Result<usize> {
 /// Removes `.part` files of this library that an interrupted backup left in
 /// `dir`.
 pub fn remove_partial(dir: &Path, library_id: Uuid) -> io::Result<usize> {
-    let id = library_id.simple().to_string();
-    let prefix = format!("projectwrite-{}-", &id[..8]);
-    let suffix = format!(".{EXTENSION}{PART_SUFFIX}");
     let mut removed = 0;
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries.filter_map(Result::ok) {
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
-            if name.starts_with(&prefix)
-                && name.ends_with(&suffix)
+            if own_stamp(name, library_id, ".pwbackup.part").is_some()
                 && entry.file_type().is_ok_and(|kind| kind.is_file())
             {
                 fs::remove_file(entry.path())?;
@@ -900,9 +925,14 @@ mod tests {
             "projectwrite-11111111-20261111T100000000Z.pwbackup",
             id
         ));
-        assert!(!is_own_backup(
+        for named_by_the_user in [
             "projectwrite-0b0e5a3e-20261111T100000000Z.pwbackup.part",
-            id
-        ));
+            "projectwrite-0b0e5a3e-20261111T100000000Z - Kopie.pwbackup",
+            "projectwrite-0b0e5a3e-20261111T100000000Z (1).pwbackup",
+            "projectwrite-0b0e5a3e-Abgabe.pwbackup",
+            "projectwrite-0b0e5a3e-2026111100000000000.pwbackup",
+        ] {
+            assert!(!is_own_backup(named_by_the_user, id), "{named_by_the_user}");
+        }
     }
 }
