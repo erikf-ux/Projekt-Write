@@ -189,6 +189,7 @@ impl Exporter for PackExporter {
                 location: crate::security::paths::display_path(file),
                 documents: 1,
                 media,
+                missing: Vec::new(),
             })
         })
     }

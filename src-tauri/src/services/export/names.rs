@@ -3,7 +3,8 @@
 //! * Names come from titles and original names and must be valid on all
 //!   three systems: no `< > : " / \ | ? *` or control characters, no
 //!   trailing dot or space, none of the reserved Windows names (`CON`,
-//!   `NUL`, `COM1` …), at most 120 characters. Repeats get ` (2)`, ` (3)` …
+//!   `NUL`, `COM1` …), at most 120 characters and 240 bytes (file systems
+//!   on Linux allow 255). Repeats get ` (2)`, ` (3)` …
 //! * Links in the exported Markdown: `pwmedia://<id>` becomes the relative
 //!   path of the copied file (`#page=<n>` stays), `pwrite://<id>` the
 //!   relative path of the exported document or, if there is none, the link
@@ -18,6 +19,9 @@ use crate::services::documents::{INTERNAL_LINK_PREFIX, MEDIA_PREFIX};
 
 /// Longest part of an exported path, in characters.
 pub const MAX_NAME_CHARS: usize = 120;
+/// Longest part of an exported path, in bytes, with room for a number and
+/// the extension.
+const MAX_NAME_BYTES: usize = 240;
 
 const RESERVED: [&str; 22] = [
     "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
@@ -40,6 +44,9 @@ pub fn safe_name(title: &str, fallback: &str) -> String {
         .collect();
     name = name.split_whitespace().collect::<Vec<_>>().join(" ");
     name = name.chars().take(MAX_NAME_CHARS).collect();
+    while name.len() > MAX_NAME_BYTES {
+        name.pop();
+    }
     while name.ends_with('.') || name.ends_with(' ') {
         name.pop();
     }
@@ -84,6 +91,18 @@ impl UniqueNames {
     }
 }
 
+/// `text` as Markdown that shows exactly this text.
+pub fn escape_markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if matches!(ch, '\\' | '[' | ']' | '*' | '_' | '`' | '<' | '&') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
 /// Percent-encodes a relative path for a Markdown link; `/` stays.
 pub fn encode_path(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
@@ -123,6 +142,55 @@ fn id_at(text: &str) -> Option<Uuid> {
     (id.hyphenated().to_string() == candidate).then_some(id)
 }
 
+/// Whether the character at `index` is escaped by a backslash.
+fn escaped(text: &str, index: usize) -> bool {
+    let before = text.as_bytes()[..index].iter().rev();
+    before.take_while(|byte| **byte == b'\\').count() % 2 == 1
+}
+
+/// Where the `[` stands that belongs to the `]` right after `text`, within
+/// the same paragraph.
+fn opening_bracket(text: &str) -> Option<usize> {
+    let from = text.rfind("\n\n").unwrap_or(0);
+    let mut depth = 0_usize;
+    for (index, ch) in text[from..].char_indices().rev() {
+        let index = from + index;
+        match ch {
+            ']' if !escaped(text, index) => depth += 1,
+            '[' if !escaped(text, index) => {
+                if depth == 0 {
+                    return Some(index);
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The length of the end of a link, from after its address: a `>`, a title
+/// and the closing `)`.
+fn link_end(tail: &str) -> Option<usize> {
+    let mut rest = tail.trim_start_matches(|ch: char| !ch.is_whitespace() && ch != ')');
+    rest = rest.trim_start();
+    let closing = match rest.chars().next()? {
+        quote @ ('"' | '\'') => Some(quote),
+        '(' => Some(')'),
+        _ => None,
+    };
+    if let Some(closing) = closing {
+        let end = rest
+            .char_indices()
+            .skip(1)
+            .find(|(index, ch)| *ch == closing && !escaped(rest, *index))?
+            .0;
+        rest = rest[end + 1..].trim_start();
+    }
+    rest = rest.strip_prefix(')')?;
+    Some(tail.len() - rest.len())
+}
+
 /// Rewrites the links of an exported Markdown text (see the module notes).
 pub fn rewrite_links(markdown: &str, targets: &LinkTargets) -> String {
     let mut out = String::with_capacity(markdown.len());
@@ -150,32 +218,27 @@ pub fn rewrite_links(markdown: &str, targets: &LinkTargets) -> String {
             && let Some(id) = id_at(after)
         {
             let tail = &after[36..];
-            match targets.documents.get(&id) {
-                Some(path) => {
-                    out.push_str(before);
-                    out.push_str(&encode_path(path));
-                    rest = tail;
-                }
-                None => {
-                    // `[text](pwrite://id)` becomes `text`, `<pwrite://id>`
-                    // goes; anything else loses the address only.
-                    if let Some(open) = before.strip_suffix("](").map(str::len)
-                        && let Some(bracket) = before[..open].rfind('[')
-                        && let Some(close) = tail.find(')')
-                    {
-                        out.push_str(&before[..bracket]);
-                        out.push_str(&before[bracket + 1..open]);
-                        rest = &tail[close + 1..];
-                    } else if let (Some(head), Some(after)) =
-                        (before.strip_suffix('<'), tail.strip_prefix('>'))
-                    {
-                        out.push_str(head);
-                        rest = after;
-                    } else {
-                        out.push_str(before);
-                        rest = tail;
-                    }
-                }
+            out.push_str(before);
+            rest = tail;
+            if let Some(path) = targets.documents.get(&id) {
+                out.push_str(&encode_path(path));
+                continue;
+            }
+            // `[text](pwrite://id)` becomes `text`, `<pwrite://id>` goes;
+            // anything else loses the address only.
+            let text = out.strip_suffix("](<").or(out.strip_suffix("]("));
+            if let Some(text) = text.map(str::len)
+                && let Some(bracket) = opening_bracket(&out[..text])
+                && let Some(end) = link_end(tail)
+            {
+                out.truncate(text);
+                out.remove(bracket);
+                rest = &tail[end..];
+            } else if out.ends_with('<')
+                && let Some(after) = tail.strip_prefix('>')
+            {
+                out.pop();
+                rest = after;
             }
             continue;
         }
@@ -213,6 +276,8 @@ mod tests {
             MAX_NAME_CHARS
         );
         assert_eq!(safe_name("Straße & Häuser", "x"), "Straße & Häuser");
+        // File systems count bytes: 120 of these signs are 360.
+        assert!(safe_name(&"文".repeat(300), "x").len() <= MAX_NAME_BYTES);
     }
 
     #[test]
@@ -261,5 +326,23 @@ mod tests {
             rewrite_links(&markdown, &LinkTargets::default()),
             "Vor dem Ziel nach, auch ."
         );
+    }
+
+    #[test]
+    fn a_link_that_becomes_text_keeps_everything_inside_it() {
+        let text = |markdown: String| rewrite_links(&markdown, &LinkTargets::default());
+        // A picture that links to a document stays a picture.
+        assert_eq!(
+            text(format!("Vor [![Karte](karte.png)](pwrite://{B}) nach")),
+            "Vor ![Karte](karte.png) nach"
+        );
+        assert_eq!(
+            text(format!("[![Karte](pwmedia://{A})](pwrite://{B})")),
+            format!("![Karte](pwmedia://{A})")
+        );
+        assert_eq!(text(format!("[a [b] c](pwrite://{B}).")), "a [b] c.");
+        assert_eq!(text(format!("[a \\] b](pwrite://{B}).")), "a \\] b.");
+        assert_eq!(text(format!("[x](pwrite://{B} \"Kapitel (1)\") y")), "x y");
+        assert_eq!(text(format!("[x](<pwrite://{B}>) y")), "x y");
     }
 }

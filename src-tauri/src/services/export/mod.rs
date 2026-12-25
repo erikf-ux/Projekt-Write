@@ -12,7 +12,7 @@ pub mod exporters;
 pub mod names;
 pub mod pack;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -87,6 +87,9 @@ pub struct ExportOutcome {
     pub location: String,
     pub documents: u32,
     pub media: u32,
+    /// Titles of documents that are not in a library export: their file
+    /// could not be read. `index.md` names them too.
+    pub missing: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -95,8 +98,10 @@ pub(crate) struct LibraryExport {
     target: PathBuf,
     /// Document id → path in the export (`/`).
     documents: BTreeMap<Uuid, String>,
-    /// Ids of `.pwrite` documents still to come.
-    pending: BTreeSet<Uuid>,
+    /// `.pwrite` documents still to come, with their title.
+    pending: BTreeMap<Uuid, String>,
+    /// Titles of documents whose file could not be read.
+    missing: Vec<String>,
     /// Medium id → path in the export, for those copied so far.
     media: BTreeMap<Uuid, String>,
     media_names: UniqueNames,
@@ -113,6 +118,15 @@ pub struct Exports {
     database: Database,
     generators: Generators,
     open: ExportRegistry,
+}
+
+/// Where `dir` lies for archived documents.
+fn in_archive(dir: &str) -> String {
+    if dir.is_empty() {
+        ARCHIVE_FOLDER.to_owned()
+    } else {
+        format!("{ARCHIVE_FOLDER}/{dir}")
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -217,11 +231,13 @@ impl Exports {
             location: crate::security::paths::display_path(file),
             documents: 1,
             media: media_count,
+            missing: Vec::new(),
         })
     }
 
     /// Copies a medium (not in the trash) into `dir` under its original name;
-    /// returns the name, or `None` for a medium that is gone.
+    /// returns the name, or `None` for a medium that is gone or whose file
+    /// cannot be read (one lost picture must not stop an export).
     async fn copy_medium(
         &self,
         id: Uuid,
@@ -242,7 +258,17 @@ impl Exports {
         };
         let source = self
             .root
-            .resolve(&media::relative_path(kind, &row.id, &row.extension))?;
+            .resolve_file(&media::relative_path(kind, &row.id, &row.extension));
+        let Ok(source) = source else {
+            return Ok(None);
+        };
+        let data =
+            tokio::task::spawn_blocking(move || read_limited(&source, media::MAX_FILE_BYTES))
+                .await
+                .map_err(|error| ExportError::Io(io::Error::other(error)))?;
+        let Ok(data) = data else {
+            return Ok(None);
+        };
         let original = Path::new(&row.original_name);
         let stem = original
             .file_stem()
@@ -253,7 +279,6 @@ impl Exports {
         let dir = dir.to_owned();
         tokio::task::spawn_blocking(move || -> io::Result<()> {
             fs::create_dir_all(&dir)?;
-            let data = read_limited(&source, media::MAX_FILE_BYTES)?;
             write_atomic(&target, &data)
         })
         .await
@@ -283,7 +308,6 @@ impl Exports {
         }
         let target = parent.join(top_names.take(&name, ""));
         let staging = parent.join(format!(".{}.partial-{}", name, export_id.simple()));
-        fs::create_dir_all(&staging)?;
 
         let pool = self.database.reader();
         let documents = crate::database::documents::list_active(pool).await?;
@@ -296,14 +320,20 @@ impl Exports {
             .filter(|row| row.is_primary && row.element.kind == ElementKind::Document)
             .map(|row| (row.element.id.as_str(), row.subnet_id.as_str()))
             .collect();
-        // Folder of each subnet: the names of its path, unique among siblings.
+        // Folder of each subnet: the names of its path, unique among its
+        // siblings and the files next to it. The names the export uses
+        // itself are taken from the start.
         let mut folder_of: BTreeMap<String, String> = BTreeMap::new();
-        let mut siblings: BTreeMap<String, UniqueNames> = BTreeMap::new();
+        let mut names_in: BTreeMap<String, UniqueNames> = BTreeMap::new();
+        let top = names_in.entry(String::new()).or_default();
+        top.take("index", "md");
+        top.take(ARCHIVE_FOLDER, "");
+        top.take(MEDIA_FOLDER, "");
         fn folder(
             id: &str,
             by_id: &BTreeMap<&str, &crate::database::structure::SubnetRow>,
             folder_of: &mut BTreeMap<String, String>,
-            siblings: &mut BTreeMap<String, UniqueNames>,
+            names_in: &mut BTreeMap<String, UniqueNames>,
             depth: usize,
         ) -> String {
             if let Some(known) = folder_of.get(id) {
@@ -313,13 +343,18 @@ impl Exports {
                 return String::new();
             };
             let parent = match (&row.parent_id, depth < 64) {
-                (Some(parent), true) => folder(parent, by_id, folder_of, siblings, depth + 1),
+                (Some(parent), true) => folder(parent, by_id, folder_of, names_in, depth + 1),
                 _ => String::new(),
             };
-            let name = siblings
+            let name = names_in
                 .entry(parent.clone())
                 .or_default()
                 .take(&safe_name(&row.name, "Subnetz"), "");
+            // The same folder may come below "Archiv".
+            names_in
+                .entry(in_archive(&parent))
+                .or_default()
+                .take(&name, "");
             let path = if parent.is_empty() {
                 name
             } else {
@@ -328,7 +363,10 @@ impl Exports {
             folder_of.insert(id.to_owned(), path.clone());
             path
         }
-        let mut files_in: BTreeMap<String, UniqueNames> = BTreeMap::new();
+        for row in &subnets {
+            folder(&row.id, &by_id, &mut folder_of, &mut names_in, 0);
+        }
+        let mut missing = Vec::new();
         let mut planned: BTreeMap<Uuid, String> = BTreeMap::new();
         let mut formats: BTreeMap<Uuid, (DocumentFormat, String)> = BTreeMap::new();
         for row in &documents {
@@ -338,16 +376,17 @@ impl Exports {
             let Some(format) = DocumentFormat::parse(&row.format) else {
                 continue;
             };
+            // Left out before any link to it is written.
+            if self.root.resolve_file(&format.relative_path(id)).is_err() {
+                missing.push(row.title.clone());
+                continue;
+            }
             let mut dir = primary
                 .get(row.id.as_str())
-                .map(|subnet| folder(subnet, &by_id, &mut folder_of, &mut siblings, 0))
+                .and_then(|subnet| folder_of.get(*subnet).cloned())
                 .unwrap_or_default();
             if row.archived_at.is_some() {
-                dir = if dir.is_empty() {
-                    ARCHIVE_FOLDER.to_owned()
-                } else {
-                    format!("{ARCHIVE_FOLDER}/{dir}")
-                };
+                dir = in_archive(&dir);
             }
             // Written as it is, or converted to Markdown by the frontend.
             let written_as = if direct.contains(&format) {
@@ -356,7 +395,7 @@ impl Exports {
                 DocumentFormat::Md
             };
             let extension = written_as.extension();
-            let file = files_in
+            let file = names_in
                 .entry(dir.clone())
                 .or_default()
                 .take(&safe_name(&row.title, "Dokument"), extension);
@@ -372,26 +411,46 @@ impl Exports {
             staging,
             target,
             documents: planned,
-            pending: BTreeSet::new(),
+            pending: BTreeMap::new(),
+            missing,
             media: BTreeMap::new(),
             media_names: UniqueNames::default(),
             written: 0,
         };
+        fs::create_dir_all(&export.staging)?;
         let mut to_convert = Vec::new();
-        for (id, (format, title)) in &formats {
-            if direct.contains(format) {
-                let path = self.root.resolve(&format.relative_path(*id))?;
-                let data = read_limited(&path, MAX_DOCUMENT_BYTES)?;
-                let text = String::from_utf8_lossy(&data).into_owned();
-                self.write_into(&mut export, *id, &text, format.is_markdown())
-                    .await?;
-            } else {
-                export.pending.insert(*id);
+        let mut result = Ok(());
+        for (id, (format, title)) in formats {
+            if !direct.contains(&format) {
                 to_convert.push(ExportItem {
                     id: id.hyphenated().to_string(),
                     title: title.clone(),
                 });
+                export.pending.insert(id, title);
+                continue;
             }
+            let Ok(data) = self
+                .root
+                .resolve_file(&format.relative_path(id))
+                .map_err(io::Error::other)
+                .and_then(|path| read_limited(&path, MAX_DOCUMENT_BYTES))
+            else {
+                export.documents.remove(&id);
+                export.missing.push(title);
+                continue;
+            };
+            let text = String::from_utf8_lossy(&data);
+            result = self
+                .write_into(&mut export, id, &text, format.is_markdown())
+                .await;
+            if result.is_err() {
+                break;
+            }
+        }
+        if let Err(error) = result {
+            // Nothing half done stays next to the user's files.
+            let _ = fs::remove_dir_all(&export.staging);
+            return Err(error);
         }
         let written = export.written;
         lock(&self.open).insert(export_id, export);
@@ -478,7 +537,7 @@ impl Exports {
         let mut export = lock(&self.open)
             .remove(&export_id)
             .ok_or(ExportError::UnknownExport)?;
-        if !export.pending.remove(&id) {
+        if export.pending.remove(&id).is_none() {
             lock(&self.open).insert(export_id, export);
             return Err(ExportError::NotFound);
         }
@@ -487,8 +546,9 @@ impl Exports {
         result
     }
 
-    /// Writes `index.md` and renames the export to its name. Documents the
-    /// frontend did not send are listed as missing.
+    /// Writes `index.md` and renames the export to its name. Documents whose
+    /// file could not be read and those the frontend did not send are listed
+    /// as missing.
     pub async fn finish_library_export(
         &self,
         export_id: Uuid,
@@ -501,27 +561,46 @@ impl Exports {
         let mut entries: Vec<(&Uuid, &String)> = export.documents.iter().collect();
         entries.sort_by(|a, b| a.1.cmp(b.1));
         for (id, path) in entries {
-            if export.pending.contains(id) {
+            if export.pending.contains_key(id) {
                 continue;
             }
             let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
             if current_dir.as_deref() != Some(dir) {
                 index.push_str(&format!(
                     "\n## {}\n\n",
-                    if dir.is_empty() { "Ohne Subnetz" } else { dir }
+                    if dir.is_empty() {
+                        "Ohne Subnetz".to_owned()
+                    } else {
+                        names::escape_markdown(dir)
+                    }
                 ));
                 current_dir = Some(dir.to_owned());
             }
             let title = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
-            index.push_str(&format!("- [{title}]({})\n", names::encode_path(path)));
+            index.push_str(&format!(
+                "- [{}]({})\n",
+                names::escape_markdown(title),
+                names::encode_path(path)
+            ));
+        }
+        let mut missing = export.missing;
+        missing.extend(export.pending.into_values());
+        if !missing.is_empty() {
+            index.push_str("\n## Nicht exportiert\n\n");
+            for title in &missing {
+                index.push_str(&format!("- {}\n", names::escape_markdown(title)));
+            }
         }
         let staging = export.staging.clone();
         let target = export.target.clone();
         let documents = export.written;
         let media_count = u32::try_from(export.media.len()).unwrap_or(u32::MAX);
         tokio::task::spawn_blocking(move || -> io::Result<()> {
-            write_atomic(&staging.join("index.md"), index.as_bytes())?;
-            fs::rename(&staging, &target)?;
+            write_atomic(&staging.join("index.md"), index.as_bytes())
+                .and_then(|()| fs::rename(&staging, &target))
+                .inspect_err(|_| {
+                    let _ = fs::remove_dir_all(&staging);
+                })?;
             if let Some(parent) = target.parent() {
                 sync_dir(parent)?;
             }
@@ -533,6 +612,7 @@ impl Exports {
             location: crate::security::paths::display_path(&export.target),
             documents,
             media: media_count,
+            missing,
         })
     }
 
