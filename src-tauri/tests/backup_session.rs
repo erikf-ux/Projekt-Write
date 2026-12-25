@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use project_write_lib::clock::{Generators, ManualClock, RandomIds, Timestamp};
 use project_write_lib::error::ErrorCode;
 use project_write_lib::services::backup;
+use project_write_lib::services::documents::DocumentFormat;
 use project_write_lib::services::session::{AppDirs, LibrarySession};
 use project_write_lib::services::settings::app::AppSettingsStore;
 use uuid::Uuid;
@@ -170,5 +171,101 @@ async fn restoring_can_be_cancelled_and_switches_the_library_only_when_asked() {
     assert_eq!(session.library_path().await.unwrap(), old);
     session.open_restored().await.unwrap();
     assert!(session.library_path().await.unwrap().starts_with(&parent));
+    session.close().await;
+}
+
+/// Adds two documents and takes the file of "Verloren" away, as a virus
+/// scanner or a sync client does.
+async fn lose_a_document(session: &LibrarySession, library: &Path) {
+    let lost = session
+        .with_documents(|documents| async move {
+            documents
+                .create("Kapitel", DocumentFormat::Md, b"# Text\n")
+                .await
+                .unwrap();
+            Ok(documents
+                .create("Verloren", DocumentFormat::Md, b"# Weg\n")
+                .await
+                .unwrap()
+                .id)
+        })
+        .await
+        .unwrap();
+    fs::remove_file(library.join(DocumentFormat::Md.relative_path(lost))).unwrap();
+}
+
+/// One lost file does not cost the backup of all the others; the backup
+/// names it, also when it is checked later.
+#[tokio::test]
+async fn a_missing_file_is_named_and_does_not_stop_the_backup() {
+    let dir = common::temp_dir("pw-backup-missing-");
+    let (session, path) = session_with_library(dir.path(), Generators::system()).await;
+    lose_a_document(&session, &path).await;
+    let made = session.create_backup(|_| {}).await.unwrap();
+    assert_eq!((made.documents, made.missing), (1, 1));
+    assert_eq!(made.missing_names, ["Verloren"]);
+
+    let file = backup::own_backups(
+        &path.join("backups"),
+        Uuid::parse_str(&made.library_id).unwrap(),
+    )
+    .unwrap()
+    .remove(0);
+    let scratch = dir.path().join("Prüfung");
+    fs::create_dir_all(&scratch).unwrap();
+    let checked = backup::check_summary(&file, &scratch, None, Arc::new(|_| {}))
+        .await
+        .unwrap();
+    assert_eq!(checked, made);
+    // What is there can be restored.
+    let parent = dir.path().join("Ziel");
+    fs::create_dir_all(&parent).unwrap();
+    session
+        .restore_backup(&file, &parent, |_| {})
+        .await
+        .unwrap();
+    let status = serde_json::to_value(session.open_restored().await.unwrap()).unwrap();
+    assert_eq!(status["library"]["notes"]["missingFiles"], 1);
+    session.close().await;
+}
+
+/// The chosen drive is not connected: the settings and the automatic backup
+/// at start say so, with the folder; the backup goes into the library.
+#[tokio::test]
+async fn a_backup_target_that_is_gone_is_named() {
+    let dir = common::temp_dir("pw-backup-stick-");
+    let (session, path) = session_with_library(dir.path(), Generators::system()).await;
+    let stick = dir.path().join("STICK");
+    fs::create_dir_all(&stick).unwrap();
+    let overview = session
+        .set_backup_target(Some(stick.clone()))
+        .await
+        .unwrap();
+    assert_eq!(overview.missing_target, None);
+    fs::remove_dir_all(&stick).unwrap();
+    let overview = session.backup_overview().await.unwrap();
+    assert!(overview.default_target);
+    let named = overview.missing_target.unwrap();
+    assert!(named.ends_with("STICK"), "{named}");
+    lose_a_document(&session, &path).await;
+    session.close().await;
+    drop(session);
+
+    // The next start.
+    let session = session_with(dir.path(), Generators::system());
+    session.enable_automatic_backups(std::time::Duration::ZERO);
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    session.on_automatic_backup(Arc::new(move |result| {
+        let _ = sender.send(result);
+    }));
+    session.open_configured().await;
+    let told = tokio::time::timeout(std::time::Duration::from_secs(20), receiver.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(told.missing_target, Some(named));
+    assert_eq!(told.missing_names, ["Verloren"]);
+    assert_eq!(told.error, None);
+    assert_eq!(names(&path.join("backups")).len(), 1);
     session.close().await;
 }

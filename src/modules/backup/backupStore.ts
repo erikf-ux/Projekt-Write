@@ -10,6 +10,7 @@ import { holdInput, useWorkspace } from '@/modules/documents/workspaceStore';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { type Notice, useUi } from '@/modules/settings/uiStore';
 import { call, callWithProgress } from '@/services/ipc';
+import type { AutomaticBackup } from '@/types/generated/AutomaticBackup';
 import type { BackupOverview } from '@/types/generated/BackupOverview';
 import type { BackupProgress } from '@/types/generated/BackupProgress';
 import type { CommandError } from '@/types/generated/CommandError';
@@ -29,6 +30,44 @@ async function saveDocuments(): Promise<{ id: string; title: string } | null> {
       .flatMap((id) => open[id] ?? [])
       .find((document) => !document.external && document.state !== 'saved') ?? null
   );
+}
+
+/** What is not in a backup, or not where the user wants it. */
+function remarks(about: {
+  target?: string | null | undefined;
+  missing: number;
+  missingNames: string[];
+}): NonNullable<Notice['details']> {
+  const details: NonNullable<Notice['details']> = [];
+  if (about.target) {
+    details.push({ key: 'backup.targetMissing', params: { target: about.target } });
+  }
+  if (about.missing > 0) {
+    const names = about.missingNames.join(', ');
+    details.push({
+      key: 'backup.missingFiles',
+      params: {
+        count: about.missing,
+        names: about.missing > about.missingNames.length ? `${names}, …` : names,
+      },
+    });
+  }
+  return details;
+}
+
+/** The automatic backup at start needs attention (once, from Rust). */
+export function tellAutomaticBackup(result: AutomaticBackup): void {
+  useUi.getState().showNotice({
+    tone: 'error',
+    key: result.error ? 'backup.automaticFailed' : 'backup.automaticDone',
+    ...(result.error ? { error: result.error } : {}),
+    details: remarks({
+      // A backup that failed lies nowhere.
+      target: result.error ? null : result.missingTarget,
+      missing: result.missing,
+      missingNames: result.missingNames,
+    }),
+  });
 }
 
 interface BackupStore {
@@ -110,7 +149,7 @@ export const useBackup = create<BackupStore>((set, get) => {
           );
         return false;
       }
-      const details: NonNullable<Notice['details']> = [];
+      const details = remarks({ target: get().overview?.missingTarget, ...result.value });
       if (unsaved) {
         details.push({ key: 'backup.withoutUnsaved', params: { title: unsaved.title } });
       }
@@ -148,14 +187,16 @@ export const useBackup = create<BackupStore>((set, get) => {
       if (!result.value) {
         return false;
       }
+      const details = remarks(result.value);
       useUi.getState().showNotice({
-        tone: 'info',
+        tone: details.length > 0 ? 'error' : 'info',
         key: 'backup.checkPassed',
         params: {
           documents: result.value.documents,
           media: result.value.media,
           date: result.value.createdAt.slice(0, 10),
         },
+        details,
       });
       return true;
     },

@@ -109,6 +109,7 @@ impl AppState {
         let language_tool = Arc::new(LanguageTool::new(Arc::clone(&settings)));
         let ai = Arc::new(AiService::for_app(Arc::clone(&settings)));
         let session = LibrarySession::new(dirs, generators, settings, &outcome);
+        session.on_automatic_backup(ui.on_automatic_backup());
         Ok(Self {
             session,
             ui,

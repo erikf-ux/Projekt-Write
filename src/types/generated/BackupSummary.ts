@@ -3,4 +3,12 @@
 /**
  * What a checked backup holds.
  */
-export type BackupSummary = { createdAt: string, appVersion: string, schemaVersion: bigint, libraryId: string, documents: number, media: number, bytes: number, };
+export type BackupSummary = { createdAt: string, appVersion: string, schemaVersion: bigint, libraryId: string, documents: number, media: number, bytes: number, 
+/**
+ * Documents and media whose file was missing.
+ */
+missing: number, 
+/**
+ * The names of the first of them.
+ */
+missingNames: Array<string>, };

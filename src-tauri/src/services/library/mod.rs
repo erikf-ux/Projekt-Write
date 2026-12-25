@@ -161,6 +161,8 @@ pub struct OpenReport {
     pub schema_version: i64,
     /// Database copy made before migrating, relative to the library.
     pub migration_backup: Option<String>,
+    /// What this backup does not contain because the file was missing.
+    pub migration_backup_missing: Vec<String>,
     /// Entries removed from `tmp/`.
     pub cleared_tmp_entries: usize,
     /// Result of comparing the document folders with the database.
@@ -235,6 +237,7 @@ impl Library {
             schema_version_before: 0,
             schema_version: migrated.version,
             migration_backup: None,
+            migration_backup_missing: Vec::new(),
             cleared_tmp_entries: 0,
             documents: DocumentScan::default(),
         };
@@ -301,7 +304,9 @@ impl Library {
         )
         .await
         {
-            Ok((schema_version_before, schema_version, migration_backup)) => {
+            Ok((schema_version_before, schema_version, made)) => {
+                let (migration_backup, migration_backup_missing) =
+                    made.map_or((None, Vec::new()), |made| (Some(made.0), made.1));
                 times.step("check and migration");
                 if let Err(error) = media::recover_imports(&root, &database, &import_journals).await
                 {
@@ -344,6 +349,7 @@ impl Library {
                     schema_version_before,
                     schema_version,
                     migration_backup,
+                    migration_backup_missing,
                     cleared_tmp_entries,
                     documents,
                 };
@@ -384,7 +390,7 @@ impl Library {
         generators: &Generators,
         journal: JournalMode,
         manifest: &LibraryManifest,
-    ) -> Result<(i64, i64, Option<String>), LibraryError> {
+    ) -> Result<(i64, i64, Option<MigrationBackup>), LibraryError> {
         // WAL: every table but the search tables now, the whole database in
         // the background (ADR 0020, decision 14; ADR 0040, decision 5).
         // Rollback journal: a long read there holds back every write, so the
@@ -968,6 +974,10 @@ fn check_guarded_paths(root: &SafeRoot) -> Result<(), LibraryError> {
     Ok(())
 }
 
+/// A backup before a migration: its path in the library and the names of
+/// what it does not contain.
+type MigrationBackup = (String, Vec<String>);
+
 /// Copies the database before a migration (section 18: "mit Sicherung
 /// vorab") and checks the copy. Keeps the newest copies only.
 async fn backup_before_migration(
@@ -976,7 +986,7 @@ async fn backup_before_migration(
     version: i64,
     generators: &Generators,
     manifest: &LibraryManifest,
-) -> Result<String, LibraryError> {
+) -> Result<MigrationBackup, LibraryError> {
     // Section 21: a full backup before every migration (ADR 0021,
     // decision 7). Nothing else runs yet, so the lock is a fresh one.
     root.create_dir_all(PRE_MIGRATION_BACKUPS_DIR)?;
@@ -1018,7 +1028,7 @@ async fn backup_before_migration(
         .to_owned();
     let relative = format!("{PRE_MIGRATION_BACKUPS_DIR}/{name}");
     log::info!("library backed up to {relative} before migrating from schema {version}");
-    Ok(relative)
+    Ok((relative, outcome.summary.missing_names))
 }
 
 /// Database copies of versions before Phase 10 (`projectwrite-schema-*.db`):

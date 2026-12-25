@@ -13,6 +13,10 @@ migratedFrom: number | null,
  */
 migrationBackup: string | null, 
 /**
+ * What that backup does not contain because the file was missing.
+ */
+migrationBackupMissing?: Array<string>, 
+/**
  * Files without database entry (reported, not deleted).
  */
 orphanedFiles: number, 

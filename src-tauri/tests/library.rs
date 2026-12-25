@@ -555,6 +555,45 @@ fn snapshot(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     entries
 }
 
+/// A lost file and an update of the app that brings a new schema: the backup
+/// before the migration is made without it, and the library opens.
+#[tokio::test]
+async fn a_missing_file_does_not_stop_the_migration() {
+    let dir = common::temp_dir("pw-library-migrate-missing-");
+    let path = dir.path().join("lib");
+    create(&path).await.close().await;
+    let database_path = path.join("database/projectwrite.db");
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{suffix}", database_path.display()));
+    }
+    let database = Database::open_file(&database_path, JournalMode::Wal)
+        .await
+        .unwrap();
+    database
+        .migrate_to(Database::supported_version() - 1)
+        .await
+        .unwrap();
+    let lost = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO documents (id, title, format, content_sha256, size_bytes, created_at, updated_at) \
+         VALUES (?, 'Verloren', 'md', ?, 5, '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:00.000Z')",
+    )
+    .bind(lost.hyphenated().to_string())
+    .bind("a".repeat(64))
+    .execute(database.writer())
+    .await
+    .unwrap();
+    database.close().await;
+
+    let (library, report) = Library::open(&path, OpenOptions::default(), Generators::system())
+        .await
+        .unwrap();
+    assert!(report.migration_backup.is_some());
+    assert_eq!(report.migration_backup_missing, ["Verloren"]);
+    assert_eq!(report.documents.missing_files, vec![lost]);
+    library.close().await;
+}
+
 /// A database of 0 bytes (full disk, crash of a sync client, repair of the
 /// file system) is no new library.
 #[tokio::test]

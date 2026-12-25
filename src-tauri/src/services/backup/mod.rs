@@ -109,6 +109,18 @@ pub struct BackupManifest {
     pub library_format_version: u32,
     pub created_at: String,
     pub files: Vec<BackupFile>,
+    /// What the database names but the library no longer had as a file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<MissingFile>,
+}
+
+/// A document or medium whose file was not there when the backup was made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingFile {
+    pub path: String,
+    /// The title of the document or the name of the medium.
+    pub name: String,
 }
 
 /// What a checked backup holds.
@@ -124,7 +136,14 @@ pub struct BackupSummary {
     pub media: u32,
     #[ts(type = "number")]
     pub bytes: u64,
+    /// Documents and media whose file was missing.
+    pub missing: u32,
+    /// The names of the first of them.
+    pub missing_names: Vec<String>,
 }
+
+/// So many names of missing files are shown.
+const MISSING_NAMES_SHOWN: usize = 10;
 
 impl BackupManifest {
     fn summary(&self) -> BackupSummary {
@@ -145,6 +164,13 @@ impl BackupManifest {
             documents: count("documents/"),
             media: count("media/"),
             bytes: self.files.iter().map(|file| file.size).sum(),
+            missing: u32::try_from(self.missing.len()).unwrap_or(u32::MAX),
+            missing_names: self
+                .missing
+                .iter()
+                .take(MISSING_NAMES_SHOWN)
+                .map(|file| file.name.clone())
+                .collect(),
         }
     }
 }
@@ -395,7 +421,7 @@ impl Backups {
         create_private_dir(&staging.dir)?;
 
         // Step 1: a fixed state under the write lock.
-        let files = {
+        let (files, missing) = {
             let _guard = self.write_lock.lock().await;
             let files = self.library_files().await?;
             progress(BackupProgress {
@@ -410,12 +436,14 @@ impl Backups {
                 .map_err(|error| BackupError::Database(error.to_string()))?;
             let root = self.root.clone();
             let dir = staging.dir.clone();
-            let list = files.clone();
-            tokio::task::spawn_blocking(move || link_all(&root, &dir, &list))
+            tokio::task::spawn_blocking(move || link_all(&root, &dir, files))
                 .await
-                .map_err(|error| BackupError::Io(io::Error::other(error)))??;
-            files
+                .map_err(|error| BackupError::Io(io::Error::other(error)))??
         };
+        let missing = self.named(missing).await?;
+        if !missing.is_empty() {
+            log::warn!("backup without {} files that are missing", missing.len());
+        }
         if cancel.load(Ordering::Relaxed) {
             return Err(BackupError::Cancelled);
         }
@@ -450,6 +478,7 @@ impl Backups {
             library_format_version: self.library_format_version,
             created_at: self.generators.now().to_iso(),
             files: Vec::new(),
+            missing,
         };
         let dir = staging.dir.clone();
         let writer_cancel = cancel.clone();
@@ -504,6 +533,29 @@ impl Backups {
         })
     }
 
+    /// Files that are missing, with the names the user knows.
+    async fn named(&self, paths: Vec<String>) -> Result<Vec<MissingFile>, BackupError> {
+        let mut missing = Vec::with_capacity(paths.len());
+        for path in paths {
+            let id = Path::new(&path).file_stem().and_then(|stem| stem.to_str());
+            let query = if path.starts_with("media/") {
+                "SELECT original_name FROM media WHERE id = ?"
+            } else {
+                "SELECT title FROM documents WHERE id = ?"
+            };
+            let name: Option<String> = sqlx::query_scalar(query)
+                .bind(id)
+                .fetch_optional(self.database.writer())
+                .await
+                .map_err(|error| BackupError::Database(error.to_string()))?;
+            missing.push(MissingFile {
+                name: name.unwrap_or_else(|| path.clone()),
+                path,
+            });
+        }
+        Ok(missing)
+    }
+
     /// The files of the library that a backup holds, from the database.
     async fn library_files(&self) -> Result<Vec<String>, BackupError> {
         let pool = self.database.writer();
@@ -542,22 +594,40 @@ impl Backups {
     }
 }
 
-/// Links (or copies) every file into `dir` under its relative path.
-fn link_all(root: &SafeRoot, dir: &Path, files: &[String]) -> Result<(), BackupError> {
+/// Links (or copies) every file into `dir` under its relative path. Returns
+/// the files that are there and those that are missing.
+fn link_all(
+    root: &SafeRoot,
+    dir: &Path,
+    files: Vec<String>,
+) -> Result<(Vec<String>, Vec<String>), BackupError> {
+    let mut missing = Vec::new();
+    let mut there = Vec::with_capacity(files.len());
     for relative in files {
-        let source = root.resolve(relative)?;
-        let target = dir.join("files").join(relative);
+        let source = root.resolve(&relative)?;
+        let kind = match source.symlink_metadata() {
+            Ok(metadata) => metadata.file_type(),
+            // One lost file must not cost the backup of all the others.
+            // Without `library.json` nothing could be restored.
+            Err(error) if error.kind() == io::ErrorKind::NotFound && relative != MANIFEST_FILE => {
+                missing.push(relative);
+                continue;
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let target = dir.join("files").join(&relative);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
-        if source.symlink_metadata()?.file_type().is_symlink() {
+        if kind.is_symlink() {
             return Err(refused(format!("{relative} is a link")));
         }
         if fs::hard_link(&source, &target).is_err() {
             fs::copy(&source, &target)?;
         }
+        there.push(relative);
     }
-    Ok(())
+    Ok((there, missing))
 }
 
 /// A writer that fails once the work was cancelled: large files stop in the

@@ -6,6 +6,7 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NoticeBar } from '@/components/NoticeBar';
 import { useLocale } from '@/i18n';
 import { documentColumns } from '@/modules/documents/documentColumns';
 import { setDocumentSource, useWorkspace } from '@/modules/documents/workspaceStore';
@@ -15,7 +16,7 @@ import type { BackupOverview } from '@/types/generated/BackupOverview';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import type { LibraryStatus } from '@/types/generated/LibraryStatus';
 import { BackupPreferences } from './BackupPreferences';
-import { useBackup } from './backupStore';
+import { tellAutomaticBackup, useBackup } from './backupStore';
 
 const ID = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
@@ -36,6 +37,7 @@ const summary: DocumentSummary = {
 const overview: BackupOverview = {
   target: '/home/a/ProjectWrite/backups',
   defaultTarget: true,
+  missingTarget: null,
   sameDrive: false,
   automatic: true,
   keep: 7,
@@ -67,6 +69,8 @@ function mockBackend() {
     texts: { alt: 'Stand von heute', wiederhergestellt: 'Stand von gestern' },
     order: [] as string[],
     saveFails: false,
+    missingNames: [] as string[],
+    missingTarget: null as string | null,
     finishRestore: null as null | (() => void),
     cancelRestore: null as null | (() => void),
     channel: -1,
@@ -88,7 +92,7 @@ function mockBackend() {
         state.texts[state.current] = request['text'] ?? '';
         return summary;
       case 'backup_overview':
-        return overview;
+        return { ...overview, missingTarget: state.missingTarget };
       case 'backup_create':
         return {
           createdAt: '2026-12-25T10:00:00.000Z',
@@ -98,6 +102,8 @@ function mockBackend() {
           documents: 1,
           media: 0,
           bytes: 1,
+          missing: state.missingNames.length,
+          missingNames: state.missingNames,
         };
       case 'backup_restore':
         state.channel = (args as unknown as { onProgress: { id: number } }).onProgress.id;
@@ -176,6 +182,35 @@ describe('backup', () => {
       key: 'backup.done',
       details: [{ key: 'backup.withoutUnsaved', params: { title: 'Kapitel 1' } }],
     });
+  });
+
+  it('names missing files and a target that is gone, in the notice and the settings', async () => {
+    const backend = mockBackend();
+    backend.missingNames = ['Verloren'];
+    backend.missingTarget = '/media/a/STICK';
+    render(<BackupPreferences />);
+    expect((await screen.findByTestId('backup-target-missing')).textContent).toContain('/media/a/STICK');
+    expect(screen.getByTestId('backup-reset-target')).toBeTruthy();
+    await act(async () => {
+      await useBackup.getState().create();
+    });
+    const details = [
+      { key: 'backup.targetMissing', params: { target: '/media/a/STICK' } },
+      { key: 'backup.missingFiles', params: { count: 1, names: 'Verloren' } },
+    ];
+    expect(useUi.getState().notice).toMatchObject({ tone: 'error', key: 'backup.done', details });
+
+    // The automatic backup at start says the same, once.
+    tellAutomaticBackup({
+      missingTarget: '/media/a/STICK',
+      missing: 1,
+      missingNames: ['Verloren'],
+      error: null,
+    });
+    const notice = useUi.getState().notice;
+    expect(notice).toMatchObject({ tone: 'error', key: 'backup.automaticDone', details });
+    render(<NoticeBar notice={notice} onClose={() => undefined} />);
+    expect(screen.getByTestId('notice').textContent).toContain('Verloren');
   });
 
   it('never writes text of the old library into the restored one', async () => {

@@ -130,6 +130,10 @@ pub struct OpenNotes {
     pub migrated_from: Option<i64>,
     /// Database copy made before the migration (relative to the library).
     pub migration_backup: Option<String>,
+    /// What that backup does not contain because the file was missing.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
+    pub migration_backup_missing: Vec<String>,
     /// Files without database entry (reported, not deleted).
     pub orphaned_files: u32,
     /// Documents whose file is missing.
@@ -145,6 +149,7 @@ impl OpenNotes {
                 .as_ref()
                 .map(|_| report.schema_version_before),
             migration_backup: report.migration_backup.clone(),
+            migration_backup_missing: report.migration_backup_missing.clone(),
             orphaned_files: count(report.documents.orphaned_files.len()),
             missing_files: count(report.documents.missing_files.len()),
         }
@@ -268,8 +273,11 @@ pub struct LibrarySession {
     unpacking: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     /// A restored library that waits to be opened.
     restored: Mutex<Option<PathBuf>>,
+    /// Gets what the user has to know about the automatic backup.
+    on_automatic: Mutex<Option<OnAutomaticBackup>>,
     /// The daily automatic backup at start (off in end-to-end runs that ask).
     automatic_backups: AtomicBool,
+    automatic_delay: Mutex<std::time::Duration>,
 }
 
 impl LibrarySession {
@@ -295,7 +303,9 @@ impl LibrarySession {
             backup: Arc::new(Mutex::new(backup::control::Activity::default())),
             unpacking: Arc::new(Mutex::new(None)),
             restored: Mutex::new(None),
+            on_automatic: Mutex::new(None),
             automatic_backups: AtomicBool::new(automatic_backups_wanted()),
+            automatic_delay: Mutex::new(backup::control::AUTOMATIC_DELAY),
         }
     }
 
@@ -1094,6 +1104,9 @@ pub struct BackupOverview {
     pub target: String,
     /// `backups/` of the library.
     pub default_target: bool,
+    /// The chosen folder while it is not there (drive not connected, folder
+    /// removed). Backups go into `backups/` of the library until then.
+    pub missing_target: Option<String>,
     /// The target lies on the drive of the library (section 21: warn).
     pub same_drive: bool,
     pub automatic: bool,
@@ -1130,6 +1143,51 @@ impl Drop for Running {
         let mut current = lock(&self.activity);
         current.running = false;
         current.cancel = None;
+    }
+}
+
+/// Where backups of the open library go.
+struct BackupTarget {
+    path: PathBuf,
+    /// `backups/` of the library.
+    default: bool,
+    /// The chosen folder if it is not there, as text.
+    missing: Option<String>,
+}
+
+/// What the user has to know about the automatic backup at start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AutomaticBackup {
+    /// The chosen folder was not there; the backup is in the library folder.
+    pub missing_target: Option<String>,
+    /// Documents and media whose file was missing, and the first names.
+    pub missing: u32,
+    pub missing_names: Vec<String>,
+    /// Why there is no backup.
+    pub error: Option<CommandError>,
+}
+
+type OnAutomaticBackup = Arc<dyn Fn(AutomaticBackup) + Send + Sync>;
+
+impl AutomaticBackup {
+    fn failed(error: CommandError, missing_target: Option<String>) -> Self {
+        Self {
+            missing_target,
+            missing: 0,
+            missing_names: Vec::new(),
+            error: Some(error),
+        }
+    }
+
+    fn is_worth_telling(&self) -> bool {
+        self.missing_target.is_some()
+            || self.missing > 0
+            || self
+                .error
+                .as_ref()
+                .is_some_and(|error| error.code != ErrorCode::BackupCancelled)
     }
 }
 
@@ -1188,6 +1246,12 @@ pub(crate) fn backup_error(error: backup::BackupError) -> CommandError {
 }
 
 impl LibrarySession {
+    /// For tests, which do not wait half a minute for it.
+    pub fn enable_automatic_backups(&self, delay: std::time::Duration) {
+        self.automatic_backups.store(true, Ordering::Relaxed);
+        *lock(&self.automatic_delay) = delay;
+    }
+
     /// End-to-end runs measure the app; a backup in the middle would disturb
     /// them.
     pub fn disable_automatic_backups(&self) {
@@ -1196,11 +1260,19 @@ impl LibrarySession {
 
     /// The backup target of `library`: the chosen folder if it still exists,
     /// else its `backups/`.
-    fn backup_target_of(&self, library: &Library) -> Result<(PathBuf, bool), CommandError> {
+    fn backup_target_of(&self, library: &Library) -> Result<BackupTarget, CommandError> {
         let id = library.manifest().id.hyphenated().to_string();
         let chosen = lock(&self.settings).get().backup_targets.get(&id).cloned();
-        if let Some(path) = chosen.map(PathBuf::from).filter(|path| path.is_dir()) {
-            return Ok((path, false));
+        if let Some(path) = chosen
+            .as_deref()
+            .map(Path::new)
+            .filter(|path| path.is_dir())
+        {
+            return Ok(BackupTarget {
+                path: path.to_owned(),
+                default: false,
+                missing: None,
+            });
         }
         library
             .root()
@@ -1213,7 +1285,11 @@ impl LibrarySession {
             .root()
             .resolve(crate::services::library::layout::BACKUPS_DIR)
             .map_err(|_| CommandError::new(ErrorCode::FileSystem))?;
-        Ok((path, true))
+        Ok(BackupTarget {
+            path,
+            default: true,
+            missing: chosen.map(|path| display_path(Path::new(&path))),
+        })
     }
 
     /// What the settings show about backups.
@@ -1224,7 +1300,11 @@ impl LibrarySession {
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
             Slot::Closed { .. } => return Err(CommandError::new(ErrorCode::LibraryNotOpen)),
         };
-        let (target, default_target) = self.backup_target_of(library)?;
+        let BackupTarget {
+            path: target,
+            default: default_target,
+            missing: missing_target,
+        } = self.backup_target_of(library)?;
         let settings = library.settings();
         let automatic = settings
             .get::<crate::services::settings::library::BackupAutomatic>()
@@ -1247,6 +1327,7 @@ impl LibrarySession {
         Ok(BackupOverview {
             target: display_path(&target),
             default_target,
+            missing_target,
             same_drive: !default_target && backup::control::same_drive(&target, library.path()),
             automatic,
             keep,
@@ -1354,7 +1435,7 @@ impl LibrarySession {
             Slot::Moving => return Err(CommandError::new(ErrorCode::LibraryBusy)),
             Slot::Closed { .. } => return Err(CommandError::new(ErrorCode::LibraryNotOpen)),
         };
-        let (target, _) = self.backup_target_of(library)?;
+        let target = self.backup_target_of(library)?.path;
         Ok((library.backups(), library.settings(), target))
     }
 
@@ -1480,14 +1561,25 @@ impl LibrarySession {
         }
     }
 
+    /// Who hears about an automatic backup that needs attention.
+    pub fn on_automatic_backup(&self, tell: OnAutomaticBackup) {
+        *lock(&self.on_automatic) = Some(tell);
+    }
+
     /// Section 21: once a day at start, in the background.
     fn start_automatic_backup(&self, library: &Library) {
         if !self.automatic_backups.load(Ordering::Relaxed) {
             return;
         }
-        let Ok((target, _)) = self.backup_target_of(library) else {
-            return;
+        let (target, missing_target) = match self.backup_target_of(library) {
+            Ok(target) => (target.path, target.missing),
+            Err(error) => {
+                log::warn!("no automatic backup: {:?}", error.code);
+                return;
+            }
         };
+        let tell = lock(&self.on_automatic).clone();
+        let delay = *lock(&self.automatic_delay);
         let backups = library.backups();
         let settings = library.settings();
         let activity = self.backup.clone();
@@ -1497,7 +1589,7 @@ impl LibrarySession {
             log::warn!("partial backups not removed: {error}");
         }
         tokio::spawn(async move {
-            tokio::time::sleep(backup::control::AUTOMATIC_DELAY).await;
+            tokio::time::sleep(delay).await;
             let automatic = settings
                 .get::<crate::services::settings::library::BackupAutomatic>()
                 .await
@@ -1509,13 +1601,29 @@ impl LibrarySession {
             let Ok(_running) = Running::start(&activity, cancel.clone()) else {
                 return;
             };
-            match run_backup(&backups, &settings, &target, cancel, |_| {}).await {
-                Ok(summary) => log::info!(
-                    "automatic backup: {} documents, {} media",
-                    summary.documents,
-                    summary.media
-                ),
-                Err(error) => log::warn!("automatic backup failed: {:?}", error.code),
+            let result = match run_backup(&backups, &settings, &target, cancel, |_| {}).await {
+                Ok(summary) => {
+                    log::info!(
+                        "automatic backup: {} documents, {} media",
+                        summary.documents,
+                        summary.media
+                    );
+                    AutomaticBackup {
+                        missing_target,
+                        missing: summary.missing,
+                        missing_names: summary.missing_names,
+                        error: None,
+                    }
+                }
+                Err(error) => {
+                    log::warn!("automatic backup failed: {:?}", error.code);
+                    AutomaticBackup::failed(error, missing_target)
+                }
+            };
+            if let Some(tell) = tell
+                && result.is_worth_telling()
+            {
+                tell(result);
             }
         });
     }
