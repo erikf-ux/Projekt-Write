@@ -30,9 +30,13 @@ Jeder Test nennt, was zu tun ist, und was als bestanden gilt. Ergebnisse bitte i
    - Bei einer `.md`-Datei „Öffnen mit“ → Project Write wählen.
 5. **Ordnerdialog:** Beim ersten Start „Ordner wählen“ öffnet den echten Windows-Dialog; die gewählte Bibliothek wird angelegt.
 6. **Drucken:** Datei › Drucken öffnet den Systemdialog; „Microsoft Print to PDF“ ergibt eine PDF mit Bild und Seitenumbrüchen. Auch ohne Hintergrundgrafiken ist der Haken einer erledigten Aufgabe zu sehen.
-7. Über „Apps & Features“ deinstallieren.
+7. **Link auf das Fenster ziehen:** aus dem Browser einen Link auf den Explorer und auf die Schreibfläche ziehen.
+   - **Erwartet:** Project Write bleibt stehen; nie erscheint die Webseite im Fenster.
+8. **Speichern unter (Code):** eine `.py`-Datei öffnen, „Speichern unter …“, als Namen nur `helfer` eingeben.
+   - **Erwartet:** Die Datei heißt `helfer.py`. Gibt es sie schon, fragt Windows oder die App vor dem Ersetzen.
+9. Über „Apps & Features“ deinstallieren.
    - **Erwartet:** Programm und Startmenüeintrag sind weg; der Bibliotheksordner ist unverändert da.
-8. Dasselbe mit dem MSI-Paket (`msiexec` oder Doppelklick), Schritte 2, 3 und 7.
+10. Dasselbe mit dem MSI-Paket (`msiexec` oder Doppelklick), Schritte 2, 3 und 9.
 
 **Bestanden:** alle Schritte wie erwartet, die Bibliothek ist nach der Deinstallation vollständig.
 
@@ -49,7 +53,7 @@ Jeder Test nennt, was zu tun ist, und was als bestanden gilt. Ergebnisse bitte i
 
 ## 3. Tastatur (Windows und Linux)
 
-Ohne Maus, nur mit `Tab`, `Umschalt + Tab`, Pfeiltasten, `Enter`, `Escape`, `Shift + F10` und der Kontextmenütaste:
+Ohne Maus, nur mit `Tab`, `Umschalt + Tab`, Pfeiltasten, `Enter`, `Escape`, `Umschalt + F10` und der Kontextmenütaste:
 
 1. Durch die ganze Arbeitsfläche wandern: Aktivitätsleiste, Explorer, Tabs, Schreibfläche, Statusleiste.
    - **Erwartet:** Der Fokus ist immer sichtbar und die Reihenfolge logisch; man kommt aus keinem Bereich nicht mehr heraus (außer aus Dialogen, siehe 2). In Textdateien, in der Quelltextansicht und in Code rückt `Tab` ein; dort führt `Escape` und danach `Tab` weiter.
@@ -66,7 +70,7 @@ NVDA unter Windows, Orca unter Linux:
 1. Die Befehlspalette ansagen lassen: Titel, die aktive Option beim Blättern und die Zahl der Treffer.
 2. Dialoge: Der Titel wird beim Öffnen angesagt; Schaltflächen haben verständliche Namen.
 3. Den Explorer-Baum ansagen lassen: Ebene, auf- und zugeklappt, Name.
-4. Statusmeldungen wie „Gespeichert“, „Kein Treffer“ oder ein Exportergebnis werden angesagt, ohne den Fokus zu verschieben.
+4. Statusmeldungen wie „Gespeichert“, „Keine Treffer“ oder ein Exportergebnis werden angesagt, ohne den Fokus zu verschieben.
 5. Unterstreichungen der Sprachprüfung: Das Kontextmenü mit den Vorschlägen ist per Tastatur erreichbar und wird angesagt.
 
 **Bestanden:** Alles ist ohne Bildschirm bedienbar und verständlich. Bitte jede Stelle notieren, an der der Screenreader schweigt oder Unverständliches sagt.
@@ -88,7 +92,7 @@ Referenzgerät nach Abschnitt 6: ein vier Jahre alter Mittelklasse-Laptop, 8 GB 
      - Windows: Task-Manager › Details, „Arbeitssatz (privat)“ von `project-write.exe` und allen `msedgewebview2.exe` der App;
      - Linux: zum Beispiel `smem -P 'project-write|WebKit'` (Paket `smem`), Spalte PSS.
    - **Mesh mit 1.000 Knoten:** Zoomen und Verschieben fühlen sich flüssig an. Genaue Bildzeiten liefert die automatische Messung aus Schritt 1.
-3. **LanguageTool:** mit einer echten Installation (Java 17, LanguageTool 6.x) einschalten, einen Absatz prüfen und dabei beobachten, ob Verbindungen nach außen entstehen (Windows: `Get-NetTCPConnection`; Linux: `ss -tnp`).
+3. **LanguageTool:** mit einer echten Installation (Java 17, LanguageTool 6.x) einschalten, einen Absatz prüfen und dabei beobachten, ob Verbindungen nach außen entstehen (Windows: `Get-NetTCPConnection`; Linux: `ss -tnp`). Danach die App im Task-Manager beenden: Auch `java.exe` endet.
 
 Zielwerte: `docs/leistung-und-barrierefreiheit.md`.
 
