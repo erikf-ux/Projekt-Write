@@ -130,7 +130,7 @@ function keepRepeatedDefinitions(tokenizer: {
       if (token.tag in links) {
         const count = (repeated.get(links) ?? 0) + 1;
         repeated.set(links, count);
-        token.tag += `${REPEATED}${count}`;
+        token.tag += REPEATED + String(count);
       }
     }
     return token;
