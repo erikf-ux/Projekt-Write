@@ -885,6 +885,29 @@ async fn a_damaged_search_index_is_found_and_rebuilt() {
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
 }
 
+/// FTS5 checks with the segments a connection remembers from its last
+/// search; written by another connection meanwhile, they look damaged.
+#[tokio::test]
+async fn a_check_after_searching_and_writing_finds_no_damage() {
+    use project_write_lib::database::diagnostics;
+    use project_write_lib::services::library::DatabaseCheck;
+
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    for number in 0..12 {
+        let title = format!("Logbuch {number}");
+        document(&library, &title, DocumentFormat::Txt, "Kompass und Sextant").await;
+        for _ in 0..4 {
+            assert_eq!(search(&library, "Kompass").await.len(), number + 1);
+        }
+        let reader = library.database().reader();
+        assert!(diagnostics::quick_check(reader).await.unwrap(), "{number}");
+        assert!(diagnostics::integrity_check(reader).await.unwrap());
+        assert_eq!(library.check_database().await, DatabaseCheck::Passed);
+    }
+    library.close().await;
+}
+
 /// F-66 (ADR 0040): every edit leaves deleted entries in the index until
 /// its segments are merged; merging gives the space back, and the index
 /// answers as before.
