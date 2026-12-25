@@ -98,11 +98,12 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | 164  | Sperre einer eben geschlossenen Bibliothek (REV-16)                                                                                                       | Clippy: Vergleich, der nur unter Windows immer wahr ist                                         |
 | 165  | Fußzeile der Startseite (REV-18); ein Test, der schon bei der Zwischenmeldung einer Wiederherstellung weiterging; Galerie einmal 54 statt höchstens 50 ms | Anfrage an eine fremde Adresse (REV-17); Fußzeile (REV-18); Import einer Textdatei ohne Meldung |
+| 166  | läuft noch                                                                                                                                                | Derselbe Test zum Import; sonst grün                                                            |
 
 - Behoben sind die Befunde und der Test, der zu früh weiterging. Clippy läuft seit Lauf 164 auch im Container für Windows, bevor ein Stand in die CI geht.
 - **Beim Vergleich der Messwerte von Lauf 165** fiel auf, dass große Dokumente unter Linux 4 s zum Öffnen brauchten (REV-19). Das ist behoben.
 - **Galerie:** Im direkten Vergleich ist sie gegenüber Phase 23 höchstens 2 ms je Bild langsamer. Der Rest war Schwankung des Rechners; die Grenze bleibt.
-- **Import ohne Meldung:** Die Ursache ist nicht gefunden, der Fehler trat hier auch unter Last nicht auf. Der Test nennt jetzt den Zustand der App, falls er wieder fehlschlägt.
+- **Import ohne Meldung:** Die App hat richtig gearbeitet (Lauf 166). Seit dieser Phase bleiben Fehlermeldungen stehen, bis man sie schließt; die Meldung zum Import verdeckt eine frühere nur kurz. Der Test fragte unter Windows weiter das alte, schon entfernte Element ab und sucht jetzt gezielt die neue Meldung.
 
 ## Nächster Schritt
 

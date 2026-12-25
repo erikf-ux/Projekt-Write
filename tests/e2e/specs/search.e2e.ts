@@ -305,7 +305,9 @@ describe('Global search (Phase 9)', () => {
 
   it('rebuilds the index from the settings', async () => {
     await runFromPalette('search.rebuild');
-    await expect($('[data-testid="notice"]')).toHaveText(expect.stringContaining('Suchindex neu aufgebaut'));
+    await expect($('[data-testid="notice"][data-tone="info"]')).toHaveText(
+      expect.stringContaining('Suchindex neu aufgebaut'),
+    );
     await openSearch();
     expect((await search('Leuchtturm')).map((hit) => hit.id)).toEqual([roster]);
     expect(await $$('[data-testid="search-results"] [data-hit]').getElements()).toHaveLength(1);

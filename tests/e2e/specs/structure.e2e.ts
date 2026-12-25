@@ -205,7 +205,9 @@ describe('Subnets and tags (Phase 7)', () => {
     });
     await browser.keys(['Control', 'z']);
     await subnetRow('Projekte').waitForExist({ timeoutMsg: 'undo did not bring the subnet back' });
-    await expect($('[data-testid="notice"]')).toHaveText(expect.stringContaining('Rückgängig gemacht'));
+    await expect($('[data-testid="notice"][data-tone="info"]')).toHaveText(
+      expect.stringContaining('Rückgängig gemacht'),
+    );
     expect(await subnetId('Projekte')).toBe(projects);
     await expand('Projekte');
     await expect(subnetRow('Roman')).toHaveAttribute('aria-level', '2');

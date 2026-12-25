@@ -160,23 +160,6 @@ async function startDiagnosis(): Promise<unknown> {
   });
 }
 
-/** Where an import stands: what the window shows and the last lines of the app's log (without contents). */
-async function importState(): Promise<string> {
-  const shown = await browser.execute(() => ({
-    tabs: [...document.querySelectorAll('[data-testid="tabs"] [role="tab"]')].map((tab) => tab.textContent),
-    dialogs: [...document.querySelectorAll('[role="dialog"]')].map(
-      (dialog) => (dialog as HTMLElement).dataset['testid'] ?? '',
-    ),
-    status: [...document.querySelectorAll('[role="status"], [role="alert"]')].map(
-      (entry) => entry.textContent,
-    ),
-    overlay: document.querySelector('[data-testid="drop-overlay"]') !== null,
-    active: document.activeElement?.outerHTML.slice(0, 200) ?? '',
-  }));
-  const log = fs.readFileSync(path.join(appDirs, 'logs', 'project-write.log'), 'utf8');
-  return `${JSON.stringify(shown)}\n${log.trimEnd().split('\n').slice(-25).join('\n')}`;
-}
-
 describe('Project Write – Phase 3 workbench', () => {
   before(async () => {
     await pinMainWindow();
@@ -350,7 +333,9 @@ describe('Project Write – Phase 3 workbench', () => {
       const tabsBefore = (await tabTitles()).length;
       await $('[data-testid="explorer"] [role="tree"]').click();
       await browser.keys(['Control', 'n']);
-      await expect($('[data-testid="notice"]')).toHaveText(expect.stringContaining('mehreren Befehlen'));
+      await expect($('[data-testid="notice"][data-tone="error"]')).toHaveText(
+        expect.stringContaining('mehreren Befehlen'),
+      );
       expect((await tabTitles()).length).toBe(tabsBefore);
       await expect($('[data-testid="command-palette"]')).not.toBeExisting();
 
@@ -510,12 +495,12 @@ describe('Project Write – Phase 3 workbench', () => {
       );
     };
     await drop('Importiert.md', '# Import\r\nText aus einer Datei\r\n', 'text/markdown');
-    try {
-      await expect($('[data-testid="notice"]')).toHaveText(expect.stringContaining('Importiert: 1'));
-    } catch (error) {
-      // CI run 165 on Windows: no notice within 20 s, and nothing said why.
-      throw new Error(`the import did not report: ${await importState()}`, { cause: error });
-    }
+    // The error about Ctrl+N from above is still there, and the notice covers
+    // it. By its tone: the driver on Windows reads "null" from an element that
+    // has gone, and the matcher would go on asking that one.
+    await expect($('[data-testid="notice"][data-tone="info"]')).toHaveText(
+      expect.stringContaining('Importiert: 1'),
+    );
     await browser.waitUntil(async () => (await tabTitles()).includes('Importiert'), {
       timeoutMsg: 'the imported document was not opened',
     });
