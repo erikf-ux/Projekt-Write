@@ -367,7 +367,11 @@ export function holdInput(ids: readonly string[]): () => void {
   };
 }
 
-/** Whether a tab holds changes that are neither in its file nor its document. */
+/**
+ * Whether a tab holds changes that are neither in its file nor its document.
+ * Works out the text of the tab: for what asks at every key there is
+ * `showsUnsavedChanges`.
+ */
 export function hasUnsavedChanges(document: OpenDocument): boolean {
   if (!document.loaded || document.readOnly) {
     return false;
@@ -389,6 +393,17 @@ export function hasUnsavedChanges(document: OpenDocument): boolean {
   }
   const request = saveRequestOf(document);
   return request.kind === 'blocked' || request.text !== document.savedText;
+}
+
+/**
+ * The same for marks and menus. A change counts at once; whether the text is
+ * that of the file again is seen when the typing pauses (`writeDraft`).
+ */
+export function showsUnsavedChanges(document: OpenDocument): boolean {
+  if (document.state === 'saved') {
+    return hasUnsavedChanges(document);
+  }
+  return document.loaded && !document.readOnly;
 }
 
 /** Why the text of a tab is not in its file; `null`: nobody has tried. */
@@ -824,6 +839,10 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
     clearDraftTimer(id);
     const document = get().open[id];
     if (!document?.loaded || document.readOnly || !hasUnsavedChanges(document)) {
+      if (document?.external && document.state === 'pending') {
+        // Every change was taken back.
+        patch(id, { state: 'saved' });
+      }
       await discardDraft(id);
       return true;
     }

@@ -11,7 +11,7 @@ import { useExplorer } from '@/modules/documents/explorerStore';
 import {
   activeDocument,
   freeTitle,
-  hasUnsavedChanges,
+  showsUnsavedChanges,
   MESH_TAB,
   useWorkspace,
 } from '@/modules/documents/workspaceStore';
@@ -517,7 +517,7 @@ export function createAppCommands(): CommandDefinition[] {
           return false;
         }
         if (document.external) {
-          return document.state === 'error' || hasUnsavedChanges(document);
+          return document.state === 'error' || showsUnsavedChanges(document);
         }
         return document.state === 'pending' || document.state === 'error';
       },

@@ -5,9 +5,11 @@ import { useUi } from '@/modules/settings/uiStore';
 import type { UiState } from '@/types/generated/UiState';
 import {
   AUTOSAVE_DELAY_MS,
+  DRAFT_DELAY_MS,
   externalTabId,
   hasUnsavedChanges,
   setDocumentSource,
+  showsUnsavedChanges,
   useWorkspace,
 } from './workspaceStore';
 
@@ -214,6 +216,22 @@ describe('external files', () => {
     await vi.waitFor(() => {
       expect(backend.saves).toHaveLength(2);
     });
+  });
+
+  it('marks a change at once and compares the text only when the typing pauses', async () => {
+    const saveRequest = vi.fn(() => ({ kind: 'text' as const, text: editorText }));
+    setDocumentSource(TAB, { saveRequest, acceptLosses: () => undefined });
+    expect(showsUnsavedChanges(tab())).toBe(false);
+    for (const text of ['Größe\n1', 'Größe\n12', 'Größe\n1', 'Größe\n']) {
+      type(TAB, text);
+      expect(showsUnsavedChanges(tab())).toBe(true);
+    }
+    // Working out the text of a book at every key would make typing slow.
+    expect(saveRequest).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(DRAFT_DELAY_MS);
+    // Everything was taken back.
+    expect(tab().state).toBe('saved');
+    expect(showsUnsavedChanges(tab())).toBe(false);
   });
 
   it('asks before closing a tab with changes', async () => {

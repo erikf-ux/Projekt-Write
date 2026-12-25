@@ -33,7 +33,7 @@ import { Explorer, EXPLORER_READY_MARK, LIBRARY_OPENING_MARK } from '@/modules/d
 import { OutsideChangeDialog } from '@/modules/documents/OutsideChangeDialog';
 import {
   activeDocument,
-  hasUnsavedChanges,
+  showsUnsavedChanges,
   MESH_TAB,
   setOpenRequestsReady,
   useWorkspace,
@@ -263,7 +263,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
     const marker =
       document.state === 'error' || document.state === 'blocked'
         ? ('error' as const)
-        : external && hasUnsavedChanges(document)
+        : external && showsUnsavedChanges(document)
           ? ('unsaved' as const)
           : undefined;
     return [
@@ -433,7 +433,7 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
                   lineEnding: current.external.lineEnding,
                   textFile: current.format !== 'pwrite' && !current.readOnly,
                   fileReadOnly: current.external.fileReadOnly,
-                  unsaved: hasUnsavedChanges(current),
+                  unsaved: showsUnsavedChanges(current),
                   onEncoding: (encoding) => {
                     workspace.setEncoding(current.id, encoding);
                   },
