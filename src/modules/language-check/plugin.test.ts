@@ -6,7 +6,7 @@ import { useUi } from '@/modules/settings/uiStore';
 import type { UiState } from '@/types/generated/UiState';
 import { MASK, blockText, wordBefore } from './extract';
 import { DEFAULT_CHECK_SETTINGS, useLanguage } from './languageStore';
-import { LanguageCheck, clearCheckCache, findingAt, replaceFinding } from './plugin';
+import { LanguageCheck, WORD_PAUSE_MS, clearCheckCache, findingAt, replaceFinding } from './plugin';
 
 const DOC = '1f8a9a4e-6c39-4d6b-9b7e-6c0f5d2a1b3c';
 
@@ -75,6 +75,14 @@ function type(target: Editor, text: string) {
     if (!handled) {
       view.dispatch(view.state.tr.insertText(character, from, to));
     }
+  }
+}
+
+/** Types like a person: the answers of Rust arrive between the keys. */
+async function write(target: Editor, text: string, pause = 20) {
+  for (const character of text) {
+    type(target, character);
+    await vi.advanceTimersByTimeAsync(pause);
   }
 }
 
@@ -266,7 +274,8 @@ describe('autocorrect', () => {
     expect(calls.autocorrect).toEqual([{ word: 'uhr', span: 'text' }]);
     target.commands.setTextSelection(target.state.doc.content.size - 2);
     type(target, 'Fesnter.');
-    await vi.advanceTimersByTimeAsync(10);
+    // A full stop may be inside an address: the word is asked after a pause.
+    await vi.advanceTimersByTimeAsync(WORD_PAUSE_MS + 10);
     expect(calls.autocorrect).toEqual([
       { word: 'uhr', span: 'text' },
       { word: 'Fesnter', span: 'quote' },
@@ -284,5 +293,105 @@ describe('autocorrect', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(calls.autocorrect).toEqual([]);
     target.destroy();
+  });
+});
+
+describe('which words the autocorrect is asked about', () => {
+  let target: Editor;
+
+  beforeEach(async () => {
+    settings(true);
+    corrections = {
+      https: 'http',
+      doesn: 'does',
+      couldn: 'could',
+      beispiel: 'Beispiel',
+      projekte: 'Projekte',
+      haus: 'Haus',
+      baum: 'Baum',
+      info: 'Info',
+      docx: 'doch',
+      foto: 'Foto',
+      urlaub: 'Urlaub',
+    };
+    target = editor('<p></p>');
+    await vi.advanceTimersByTimeAsync(10);
+    target.commands.setTextSelection(1);
+  });
+
+  afterEach(() => {
+    target.destroy();
+  });
+
+  it.each(["She doesn't go. ", 'She doesn’t go. ', "He couldn't, he says. ", "Wie geht's? "])(
+    'asks a word with an apostrophe as a whole: %s',
+    async (text) => {
+      await write(target, text);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(target.state.doc.textContent).toBe(text);
+      expect(calls.autocorrect.map((c) => c.word)).not.toContain('doesn');
+      expect(calls.autocorrect.map((c) => c.word)).not.toContain('couldn');
+    },
+  );
+
+  it.each([
+    'Siehe https://www.beispiel.info/projekte/haus.html dort. ',
+    'Auf www.beispiel.info oder haus.de. ',
+    'An info@beispiel.de, max.haus@beispiel.de ',
+    'In bericht_2024.docx, foto.jpg und C:/projekte/haus. ',
+    'In C:\\projekte\\haus und haus_baum ',
+    'Mit #urlaub, @haus und 5baum. ',
+    'Der Befehl --info oder x=haus. ',
+  ])('leaves addresses, file names and the like alone: %s', async (text) => {
+    await write(target, text);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(target.state.doc.textContent).toBe(text);
+  });
+
+  it.each([
+    ['Ein haus, ein baum; ', 'Ein Haus, ein Baum; '],
+    ['Ein haus? Ein baum! ', 'Ein Haus? Ein Baum! '],
+    ['„Das haus“ und "ein baum" ', '„Das Haus“ und "ein Baum" '],
+    ["Das ›haus‹, der »baum« und 'haus' ", "Das ›Haus‹, der »Baum« und 'Haus' "],
+    ['(im haus) und [am baum] ', '(im Haus) und [am Baum] '],
+    ['Das haus: ein baum. Ja. ', 'Das Haus: ein Baum. Ja. '],
+    ['Das haus… und der baum... Ja. ', 'Das Haus… und der Baum... Ja. '],
+  ])('asks at punctuation, quotation marks and brackets: %s', async (text, corrected) => {
+    await write(target, text);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(target.state.doc.textContent).toBe(corrected);
+  });
+
+  it('asks the word before a full stop at the end of the text after a pause', async () => {
+    await write(target, 'Ein baum.');
+    // It could still become an address.
+    expect(target.state.doc.textContent).toBe('Ein baum.');
+    await vi.advanceTimersByTimeAsync(WORD_PAUSE_MS);
+    expect(target.state.doc.textContent).toBe('Ein Baum.');
+    // Enter needs no pause, and the word is asked once.
+    calls.autocorrect = [];
+    await write(target, ' Ein haus.');
+    target.view.someProp('handleKeyDown', (f) =>
+      f(target.view, new KeyboardEvent('keydown', { key: 'Enter' })),
+    );
+    await vi.advanceTimersByTimeAsync(WORD_PAUSE_MS * 2);
+    expect(target.state.doc.textContent).toBe('Ein Baum. Ein Haus.');
+    expect(calls.autocorrect.filter((c) => c.word === 'haus')).toHaveLength(1);
+  });
+
+  it('takes the correction back when the full stop turns out to be inside an address', async () => {
+    await write(target, 'Auf haus.');
+    await vi.advanceTimersByTimeAsync(WORD_PAUSE_MS);
+    expect(target.state.doc.textContent).toBe('Auf Haus.');
+    await write(target, 'de und ');
+    expect(target.state.doc.textContent).toBe('Auf haus.de und ');
+    expect(target.state.selection.from).toBe(target.state.doc.content.size - 1);
+    expect(calls.rejected).toEqual([]);
+  });
+
+  it('leaves inline code alone while it is typed', async () => {
+    await write(target, 'Nimm `haus baum` und haus ');
+    expect(target.state.doc.textContent).toBe('Nimm haus baum und Haus ');
+    expect(target.getHTML()).toContain('<code>haus baum</code>');
   });
 });

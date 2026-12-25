@@ -114,3 +114,48 @@ export function wordBefore(text: string, offset: number): { start: number; word:
   const word = text.slice(start, offset);
   return word === '' ? null : { start, word };
 }
+
+/** Signs after a word that may also be inside something longer: `haus.de`, `https://`, `doesn't`. */
+const GOES_ON = /[.:'’]/;
+/** All that may stand between a blank and a word: opening quotation marks and brackets, dashes. */
+const OPENING = /^[([{"'„“”‚‘’«»‹›–—…]*$/u;
+
+export interface FinishedWord {
+  start: number;
+  word: string;
+  /** Whether a full stop follows: `max.` is an abbreviation, `max` is not. */
+  dot: boolean;
+}
+
+/**
+ * The word that is finished at `offset`, with the signs after it left out.
+ * Null when it is only a part of something the autocorrect must not touch
+ * (condition 5 looks at the word alone and cannot see it): an address, a
+ * path, a file name or a word with digits (`haus.de`, `info@haus`,
+ * `C:/haus`, `5baum`), and a word with an apostrophe at its end (`doin'`).
+ */
+export function finishedWord(text: string, offset: number): FinishedWord | null {
+  let end = offset;
+  while (end > 0 && GOES_ON.test(text[end - 1] ?? '')) {
+    end -= 1;
+  }
+  const found = wordBefore(text, end);
+  if (!found) {
+    return null;
+  }
+  let token = found.start;
+  while (token > 0 && !/\s/.test(text[token - 1] ?? '')) {
+    token -= 1;
+  }
+  const before = text.slice(token, found.start);
+  const after = text.slice(end, offset);
+  if (!OPENING.test(before) || (/['’]/.test(after) && !/['‚‘’]$/.test(before))) {
+    return null;
+  }
+  return { ...found, dot: /^\.(?!\.)/.test(after) };
+}
+
+/** Whether inline code was opened with a backtick before `offset` and is still being typed. */
+export function insideOpenCode(text: string, offset: number): boolean {
+  return /(?:^|[\s([{"'„“”‚‘’«»‹›])`[^`]*$/u.test(text.slice(0, offset));
+}

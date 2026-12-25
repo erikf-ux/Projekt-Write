@@ -23,18 +23,28 @@ import { call } from '@/services/ipc';
 import type { CheckedText } from '@/types/generated/CheckedText';
 import type { Finding } from '@/types/generated/Finding';
 import type { Span } from '@/types/generated/Span';
-import { blockText, wordBefore, type CheckPart } from './extract';
+import { blockText, finishedWord, insideOpenCode, type CheckPart } from './extract';
 import { checkSettings, documentLanguage, useLanguage } from './languageStore';
 
 /** Pause after typing before paragraphs are checked. */
 export const CHECK_DELAY_MS = 400;
 /** How long a correction stays marked. */
 export const FLASH_MS = 1500;
+/** Pause after `baum.` until the full stop counts as the end of the word. */
+export const WORD_PAUSE_MS = 800;
 const BATCH_TEXTS = 60;
 const BATCH_CHARS = 30_000;
 const CACHE_LIMIT = 40_000;
 /** Characters that finish a word. */
-const WORD_END = /^[\s.,;:!?)\]}"'»«“”‘’…]$/u;
+const WORD_END = /^[\s,;!?)\]}"»«›‹“”‘…]$/u;
+/**
+ * Characters that finish a word only if nothing follows them directly:
+ * `haus.de`, `https://` and `doesn't` go on. The word is asked at the next
+ * character of `WORD_END` or after a pause.
+ */
+const MAYBE_WORD_END = /^[.:'’]$/;
+/** What makes `haus.` an address after all: `haus.de`, `haus.2`. */
+const ADDRESS_GOES_ON = /^[\p{Ll}\p{N}/\\_@-]/u;
 
 export interface FindingSpec {
   finding: Finding;
@@ -73,6 +83,7 @@ type Meta =
   | { kind: 'pending'; pending: Pending }
   | { kind: 'drop'; id: number }
   | { kind: 'corrected'; id: number; correction: Correction }
+  | { kind: 'withdrawn' }
   | { kind: 'unflash' }
   | { kind: 'rejected' };
 
@@ -253,6 +264,8 @@ function applyState(tr: Transaction, value: LanguageState, newState: EditorState
         last: meta.correction,
         flash: { from: meta.correction.from, to: meta.correction.to },
       };
+    case 'withdrawn':
+      return { ...next, last: null, flash: null };
     case 'unflash':
       return { ...next, flash: null };
     case 'rejected':
@@ -314,6 +327,8 @@ function spanOf(
 class Checker {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A word before a full stop that waits for a pause. */
+  private waiting: { timer: ReturnType<typeof setTimeout>; id: number } | null = null;
   private running = false;
   private destroyed = false;
   private nextId = 1;
@@ -370,6 +385,9 @@ class Checker {
     }
     if (this.flashTimer !== null) {
       clearTimeout(this.flashTimer);
+    }
+    if (this.waiting !== null) {
+      clearTimeout(this.waiting.timer);
     }
   }
 
@@ -478,8 +496,45 @@ class Checker {
     this.schedule(0);
   }
 
-  /** A word was finished at `end` (before the typed character). */
-  wordFinished(state: EditorState, end: number): void {
+  /** The text goes on: a word before a full stop waits no longer. */
+  private stopWaiting(): void {
+    if (this.waiting !== null) {
+      const { timer, id } = this.waiting;
+      this.waiting = null;
+      clearTimeout(timer);
+      queueMicrotask(() => {
+        this.dispatchMeta({ kind: 'drop', id });
+      });
+    }
+  }
+
+  /**
+   * A character is about to be typed at `from`. Returns true when it was
+   * inserted here: `haus.` was corrected after a pause and goes on as
+   * `haus.de`, so the typed word comes back in the same step.
+   */
+  typing(state: EditorState, from: number, to: number, text: string): boolean {
+    this.stopWaiting();
+    const last = languageCheckKey.getState(state)?.last;
+    if (
+      !last ||
+      from !== last.to + 1 ||
+      !ADDRESS_GOES_ON.test(text) ||
+      !/^[.:]$/.test(state.doc.textBetween(last.to, from))
+    ) {
+      return false;
+    }
+    const tr = state.tr.insertText(text, from, to).insertText(last.original, last.from, last.to);
+    this.view.dispatch(tr.setMeta(languageCheckKey, { kind: 'withdrawn' } satisfies Meta).scrollIntoView());
+    return true;
+  }
+
+  /**
+   * A word was finished at `end` (before the typed character), or may be
+   * (`maybe`): then it is asked after a pause, if the text has not gone on.
+   */
+  wordFinished(state: EditorState, end: number, maybe = false): void {
+    this.stopWaiting();
     const settings = checkSettings();
     if (!this.options.enabled || !settings.enabled || !settings.autocorrect) {
       return;
@@ -498,26 +553,49 @@ class Checker {
     if (!block) {
       return;
     }
-    const offset = end - $end.start();
-    const found = wordBefore(block.text, offset);
+    const found = finishedWord(block.text, end - $end.start());
     // The shortest word the autocorrect changes: `uhr` for `Uhr` (Rust
     // MIN_LENGTH_CAPITAL, F-72). The rule itself runs in Rust.
-    if (!found || found.word.length < 3) {
+    if (!found || found.word.length < 3 || insideOpenCode(block.text, found.start)) {
       return;
     }
     const part = block.parts.find((p) => p.offset <= found.start && found.start < p.offset + p.text.length);
     const pending: Pending = {
       id: this.nextId,
       from: $end.start() + found.start,
-      to: end,
+      to: $end.start() + found.start + found.word.length,
       word: found.word,
     };
     this.nextId += 1;
     const span = spanOf(state, pending.from, part, this.options.documentId);
     queueMicrotask(() => {
       this.dispatchMeta({ kind: 'pending', pending });
-      void this.ask(pending, span, part?.language ?? null);
+      if (!maybe) {
+        void this.ask(pending, span, part?.language ?? null);
+        return;
+      }
+      const timer = setTimeout(() => {
+        this.waiting = null;
+        if (this.endsAfterSign(pending.id)) {
+          void this.ask(pending, span, part?.language ?? null);
+        } else {
+          this.dispatchMeta({ kind: 'drop', id: pending.id });
+        }
+      }, WORD_PAUSE_MS);
+      this.waiting = { timer, id: pending.id };
     });
+  }
+
+  /** Whether only a sign such as a full stop follows the waiting word, then a blank or the end. */
+  private endsAfterSign(id: number): boolean {
+    const { state } = this.view;
+    const word = languageCheckKey.getState(state)?.pending.find((p) => p.id === id);
+    if (!word || word.to > state.doc.content.size) {
+      return false;
+    }
+    const $to = state.doc.resolve(word.to);
+    const rest = $to.parent.textBetween($to.parentOffset, $to.parent.content.size, undefined, ' ');
+    return /^[.:'’]+(?:\s|$)/.test(rest);
   }
 
   private async ask(pending: Pending, span: Span, language: string | null): Promise<void> {
@@ -623,9 +701,18 @@ export const LanguageCheck = Extension.create<LanguageCheckOptions>({
               Decoration.inline(value.flash.from, value.flash.to, { class: 'pw-check-corrected' }),
             ]);
           },
-          handleTextInput: (view, from, _to, text) => {
-            if (!view.composing && WORD_END.test(text)) {
-              checkers.get(view)?.wordFinished(view.state, from);
+          handleTextInput: (view, from, to, text) => {
+            const checker = checkers.get(view);
+            if (!checker || view.composing) {
+              return false;
+            }
+            if (checker.typing(view.state, from, to, text)) {
+              return true;
+            }
+            if (WORD_END.test(text)) {
+              checker.wordFinished(view.state, from);
+            } else if (MAYBE_WORD_END.test(text)) {
+              checker.wordFinished(view.state, from, true);
             }
             return false;
           },
