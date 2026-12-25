@@ -277,6 +277,7 @@
   "external.changed.saveCopy": "Save as copy …",
   "external.changed.text": "“{name}” was changed outside Project Write. Which version should count?",
   "external.changed.title": "File changed outside",
+  "external.changed.unsaved": "The text in this tab has changes that are not saved yet. “Reload” discards them.",
   "external.decide": "Decide …",
   "external.dialog.open": "Open file",
   "external.dialog.newCode": "New code file",

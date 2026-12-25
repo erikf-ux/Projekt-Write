@@ -3,10 +3,14 @@
  * external file was changed or removed while its tab is open. Closing the
  * dialog postpones the decision; a note above the text reopens it, and the
  * tab is not saved until the user decides.
+ *
+ * The dialog comes while the user types: no button has the focus, or the
+ * next space or line break would answer it, and the answer could throw the
+ * unsaved text away.
  */
 import { Dialog } from '@/components/Dialog';
 import { translate, useLocale, useT } from '@/i18n';
-import { useWorkspace, type OpenDocument } from './workspaceStore';
+import { hasUnsavedChanges, useWorkspace, type OpenDocument } from './workspaceStore';
 
 interface OutsideChangeDialogProps {
   document: OpenDocument;
@@ -25,6 +29,9 @@ export function OutsideChangeDialog({ document }: OutsideChangeDialogProps) {
   const dialogTitle = (key: 'external.dialog.saveCopy' | 'external.dialog.saveAs') =>
     translate(useLocale.getState().locale, key);
   const changed = external.outside === 'changed';
+  // Loading again throws the unsaved text away: say so, and do not offer it
+  // as the usual answer.
+  const unsaved = hasUnsavedChanges(document);
   return (
     <Dialog
       title={t(changed ? 'external.changed.title' : 'external.missing.title')}
@@ -32,19 +39,24 @@ export function OutsideChangeDialog({ document }: OutsideChangeDialogProps) {
         workspace().deferOutside(id, true);
       }}
       testId="outside-change"
+      focusPanel
       width="w-[min(520px,92vw)]"
     >
       <p className="text-ui">
         {t(changed ? 'external.changed.text' : 'external.missing.text', { name: external.name })}
       </p>
+      {changed && unsaved ? (
+        <p className="text-ui mt-2" data-testid="outside-unsaved">
+          {t('external.changed.unsaved')}
+        </p>
+      ) : null}
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         {changed ? (
           <>
             <button
               type="button"
-              data-autofocus
               data-choice="reload"
-              className={`${BUTTON} bg-accent font-medium text-surface`}
+              className={`${BUTTON} ${unsaved ? 'border border-danger text-danger' : 'bg-accent font-medium text-surface'}`}
               onClick={() => void workspace().reloadExternal(id)}
             >
               {t('external.changed.reload')}
@@ -70,7 +82,6 @@ export function OutsideChangeDialog({ document }: OutsideChangeDialogProps) {
           <>
             <button
               type="button"
-              data-autofocus
               data-choice="saveAs"
               className={`${BUTTON} bg-accent font-medium text-surface`}
               onClick={() => void workspace().saveAs(id, dialogTitle('external.dialog.saveAs'))}

@@ -13,6 +13,12 @@ interface DialogProps {
   testId?: string;
   /** Escape is handled by the content (e.g. while recording a shortcut). */
   escapeDisabled?: boolean;
+  /**
+   * For a dialog that opens by itself, maybe in the middle of a word: the
+   * focus goes to the dialog, not to a control, so that the next key typed
+   * (Space, Enter) answers nothing.
+   */
+  focusPanel?: boolean;
   width?: string;
 }
 
@@ -54,6 +60,7 @@ export function Dialog({
   children,
   testId,
   escapeDisabled = false,
+  focusPanel = false,
   width = 'w-[min(720px,92vw)]',
 }: DialogProps) {
   const t = useT();
@@ -71,9 +78,10 @@ export function Dialog({
         ? active
         : lastFocusOutside;
     const focusFirst = () => {
-      const first =
-        element?.querySelector<HTMLElement>('[data-autofocus]') ??
-        element?.querySelector<HTMLElement>(FOCUSABLE);
+      const first = focusPanel
+        ? null
+        : (element?.querySelector<HTMLElement>('[data-autofocus]') ??
+          element?.querySelector<HTMLElement>(FOCUSABLE));
       (first ?? element)?.focus();
     };
     focusFirst();
@@ -112,7 +120,7 @@ export function Dialog({
         previous.focus();
       }
     };
-  }, []);
+  }, [focusPanel]);
 
   // Escape closes the innermost dialog wherever the focus is (also on the
   // page itself after a control inside disappeared).
@@ -149,7 +157,8 @@ export function Dialog({
     if (!first || !last) {
       return;
     }
-    if (event.shiftKey && document.activeElement === first) {
+    const atStart = document.activeElement === first || document.activeElement === panel.current;
+    if (event.shiftKey && atStart) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {

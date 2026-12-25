@@ -277,6 +277,7 @@
   "external.changed.saveCopy": "Als Kopie speichern …",
   "external.changed.text": "„{name}“ wurde außerhalb von Project Write geändert. Welche Fassung soll gelten?",
   "external.changed.title": "Datei wurde außerhalb geändert",
+  "external.changed.unsaved": "Der Text in diesem Tab hat Änderungen, die noch nicht gespeichert sind. „Neu laden“ verwirft sie.",
   "external.decide": "Entscheiden …",
   "external.dialog.open": "Datei öffnen",
   "external.dialog.newCode": "Neue Code-Datei",

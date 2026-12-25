@@ -25,6 +25,15 @@ describe('Dialog', () => {
     expect(outer).not.toHaveBeenCalled();
   });
 
+  it('focuses itself instead of a control when it opens by itself', () => {
+    render(
+      <Dialog title="Test" onClose={vi.fn()} testId="panel" focusPanel>
+        <button type="button">Erster</button>
+      </Dialog>,
+    );
+    expect(document.activeElement).toBe(screen.getByTestId('panel'));
+  });
+
   it('keeps the focus inside and returns it afterwards', () => {
     const trigger = document.createElement('button');
     document.body.append(trigger);
