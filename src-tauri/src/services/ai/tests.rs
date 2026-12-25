@@ -243,7 +243,7 @@ async fn model_lists_send_only_the_key() {
         }
     );
     let (line, headers, body) = split(&server.requests()[0]);
-    assert_eq!(line, "GET /v1beta/models HTTP/1.1");
+    assert_eq!(line, "GET /v1beta/models?pageSize=1000 HTTP/1.1");
     let names: Vec<&str> = headers.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["host", "accept", "x-goog-api-key"]);
     assert_eq!(headers[2].1, "g-key");

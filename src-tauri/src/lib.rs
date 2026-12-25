@@ -12,6 +12,7 @@ pub mod database;
 pub mod error;
 pub mod filesystem;
 pub mod logging;
+pub mod process;
 pub mod security;
 pub mod services;
 pub mod state;
@@ -210,6 +211,11 @@ pub fn run() {
 /// without a prompt of its own, WebKitGTK lets the page read it; macOS
 /// allows it anyway. Only the app's own scripts run in the window (CSP,
 /// section 20).
+///
+/// The window shows the app and nothing else: every other address is
+/// refused, wherever it comes from (a dropped link, a link a click handler
+/// missed), and so is every further window. Otherwise the page would take
+/// the place of the app and of the text not saved yet.
 fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
     let config = app
         .config()
@@ -219,8 +225,21 @@ fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std:
         .find(|window| window.label == "main")
         .cloned()
         .ok_or("tauri.conf.json has no main window")?;
+    // The page of a development build comes from the Vite server.
+    let dev_server = tauri::is_dev()
+        .then(|| app.config().build.dev_url.clone())
+        .flatten();
     tauri::WebviewWindowBuilder::from_config(app, &config)?
         .enable_clipboard_access()
+        .on_navigation(move |url| {
+            let own = security::navigation::is_own_address(url, dev_server.as_ref());
+            if !own {
+                // Without the address: it can say what the user reads.
+                log::warn!("the window did not leave the app (scheme {})", url.scheme());
+            }
+            own
+        })
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
         .build()?;
     Ok(())
 }

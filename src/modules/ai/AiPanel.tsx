@@ -24,6 +24,7 @@ import {
   type AiTurn,
 } from './aiStore';
 import { PROVIDER_KEYS } from './AiPreviewDialog';
+import { codeOfAnswer } from './answerCode';
 
 export const AI_QUESTION_ID = 'pw-ai-question';
 
@@ -67,7 +68,7 @@ function Turn({ turn, onNote }: { turn: AiTurn; onNote: (note: Note) => void }) 
       onNote({ key: 'ai.panel.noEditor', tone: 'error' });
       return;
     }
-    session.insertText(turn.answer);
+    session.insertText(session.kind === 'code' ? codeOfAnswer(turn.answer) : turn.answer);
     onNote({ key: 'ai.panel.inserted', tone: 'info' });
   };
   return (
@@ -123,6 +124,7 @@ export function AiPanel() {
   const field = useRef<HTMLTextAreaElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const attachName = useId();
+  const tooLongId = useId();
 
   useEffect(() => {
     void useAi.getState().refreshKeys();
@@ -134,6 +136,22 @@ export function AiPanel() {
     end.current?.scrollIntoView({ block: 'end' });
   }, [conversation.length, running, error]);
 
+  useEffect(() => {
+    if (running !== 'answer') {
+      return;
+    }
+    // The button that opened the preview is switched off meanwhile, and
+    // "Abbrechen" goes away with the request: the keyboard must not end up
+    // nowhere with either of them.
+    const keepFocus = () => {
+      if (document.activeElement === document.body) {
+        field.current?.focus();
+      }
+    };
+    keepFocus();
+    return keepFocus;
+  }, [running]);
+
   if (settings?.enabled !== true) {
     return null;
   }
@@ -142,6 +160,8 @@ export function AiPanel() {
   const providerName = t(PROVIDER_KEYS[provider]);
   const model = modelFor(settings, provider);
   const busy = running !== null || pending !== null;
+  // Said, not cut off: a pasted text would lose its end without a word.
+  const excess = Math.max(0, charCount(draft) - MAX_QUESTION_CHARS);
   // Why a question cannot go out yet: shown with a way to the settings.
   const blocker: MessageKey | null =
     keys?.store === 'unavailable'
@@ -156,7 +176,7 @@ export function AiPanel() {
 
   const submit = async () => {
     setNote(null);
-    if (draft.trim() === '' || busy) {
+    if (draft.trim() === '' || excess > 0 || busy) {
       return;
     }
     let attachment: AiAttachment | null = null;
@@ -277,11 +297,12 @@ export function AiPanel() {
           ref={field}
           id={AI_QUESTION_ID}
           rows={4}
-          maxLength={MAX_QUESTION_CHARS}
           className="text-ui w-full resize-y rounded-pw border border-muted bg-surface px-2 py-1 text-fg"
           data-testid="ai-question"
           value={draft}
-          disabled={running === 'answer'}
+          readOnly={running === 'answer'}
+          aria-invalid={excess > 0}
+          aria-describedby={excess > 0 ? tooLongId : undefined}
           onChange={(event) => {
             store().setDraft(event.target.value);
           }}
@@ -292,6 +313,16 @@ export function AiPanel() {
             }
           }}
         />
+        {excess > 0 ? (
+          <p
+            id={tooLongId}
+            className="text-ui mt-1 text-danger"
+            role="status"
+            data-testid="ai-question-too-long"
+          >
+            {t('ai.panel.questionTooLong', { count: excess })}
+          </p>
+        ) : null}
         <fieldset className="text-ui mt-1 flex flex-wrap gap-x-3 gap-y-1">
           <legend className="mb-0.5 text-muted">{t('ai.panel.attach')}</legend>
           {ATTACH_CHOICES.map((choice) => (
@@ -324,7 +355,7 @@ export function AiPanel() {
             type="button"
             className={PRIMARY}
             data-testid="ai-send"
-            disabled={draft.trim() === '' || busy}
+            disabled={draft.trim() === '' || excess > 0 || busy}
             onClick={() => void submit()}
           >
             {t('ai.panel.send')}
