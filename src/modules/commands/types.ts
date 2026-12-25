@@ -71,6 +71,8 @@ export type CommandId =
   | 'editor.toggleSource'
   | 'code.goToLine'
   | 'code.toggleWrap'
+  | 'code.foldAll'
+  | 'code.unfoldAll'
   | 'statistics.show'
   | 'language.document'
   | 'language.part'

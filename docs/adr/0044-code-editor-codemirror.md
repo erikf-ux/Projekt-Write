@@ -70,7 +70,9 @@ Tiptap kann Code nur als Block ohne Zeilennummern, Faltung, mehrere Cursor und S
    - Kommentar umschalten (`Ctrl + /`).
    - Gehe zu Zeile (`Ctrl + G`).
    - Zeilenumbruch umschalten (`Alt + Z`). Standard ist aus, wie in VS Code.
-   - Vervollständigung aus der Sprache und aus Wörtern der Datei.
+   - Vervollständigung aus der Sprache und aus Wörtern der Datei, in Kommentaren und Zeichenketten nur auf Wunsch (`Ctrl + Leertaste`). `Enter` oder `Tab` übernimmt.
+   - Tasten wie in VS Code (Phase 24, `code/keys.ts`): `Tab` ohne Auswahl bis zum nächsten Tabstopp, `Ctrl + L` wählt die Zeile, `Ctrl + Shift + L` alle Vorkommen, `Ctrl + U` nimmt den letzten Cursor zurück, `Ctrl + Shift + Enter` fügt darüber eine Zeile ein, `Ctrl + Shift + ß` und `Ctrl + Shift + ´` falten, `Ctrl + Shift + ^` springt zur passenden Klammer.
+   - Was die Sprachpakete auslassen (Falten nach Einrückung, Kommentarzeichen, Schlüsselwörter), ergänzt `code/languageExtras.ts` (Phase 24).
 5. **Suchen und Ersetzen über die Suchleiste der App.**
    - Dieselben Optionen wie in anderen Dokumenten: Groß/klein, ganzes Wort, regulärer Ausdruck.
    - Die eigene Suchleiste von CodeMirror wird nicht gezeigt.

@@ -12,21 +12,27 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
-  completeAnyWord,
   completionKeymap,
 } from '@codemirror/autocomplete';
 import {
   defaultKeymap,
   history,
   historyKeymap,
-  indentWithTab,
   isolateHistory,
   redo,
   toggleComment,
   undo,
 } from '@codemirror/commands';
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
-import { highlightSelectionMatches, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
+import {
+  bracketMatching,
+  foldAll,
+  foldGutter,
+  foldKeymap,
+  indentOnInput,
+  indentUnit,
+  unfoldAll,
+} from '@codemirror/language';
+import { highlightSelectionMatches, selectNextOccurrence } from '@codemirror/search';
 import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state';
 import {
   crosshairCursor,
@@ -56,6 +62,8 @@ import {
   type Indentation,
 } from './codeSurface';
 import { defaultIndentation, detectIndentation, TAB_WIDTH } from './indentation';
+import { codeKeys } from './keys';
+import { wordCompletion } from './languageExtras';
 import { loadLanguage } from './languages';
 import * as find from './search';
 import { codeTheme } from './theme';
@@ -85,9 +93,6 @@ function labelExtension(label: string): Extension {
     translate: 'no',
   });
 }
-
-/** Words of the file as completions, in every language (decision 4). */
-const wordCompletion = EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]);
 
 export class CodeSession implements CodeSurface {
   readonly kind = 'code';
@@ -135,9 +140,10 @@ export class CodeSession implements CodeSurface {
         rectangularSelection(),
         crosshairCursor(),
         highlightActiveLine(),
-        highlightSelectionMatches(),
+        highlightSelectionMatches({ highlightWordAroundCursor: true }),
         wordCompletion,
         find.codeSearch,
+        codeKeys,
         keymap.of([
           ...closeBracketsKeymap,
           ...defaultKeymap,
@@ -145,9 +151,6 @@ export class CodeSession implements CodeSurface {
           ...foldKeymap,
           ...completionKeymap,
           { key: 'Mod-d', run: selectNextOccurrence, preventDefault: true },
-          { key: 'Mod-Shift-l', run: selectSelectionMatches, preventDefault: true },
-          // Decision 11: Tab indents; Esc and then Tab leaves the editor.
-          indentWithTab,
         ]),
         codeTheme,
         this.language.of([]),
@@ -315,6 +318,16 @@ export class CodeSession implements CodeSurface {
     this.view.dispatch({ effects: this.wrapping.reconfigure(this.wrap ? EditorView.lineWrapping : []) });
     this.updateStatus();
     return this.wrap;
+  }
+
+  foldAll(): void {
+    foldAll(this.view);
+    this.view.focus();
+  }
+
+  unfoldAll(): void {
+    unfoldAll(this.view);
+    this.view.focus();
   }
 
   toggleComment(): void {

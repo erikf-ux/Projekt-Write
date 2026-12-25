@@ -131,6 +131,18 @@ describe('CodeSession', () => {
     });
   });
 
+  it('closes and opens every fold', () => {
+    const session = open('eins\n', { language: 'csharp', fileName: 'a.cs' });
+    session.replaceText('class A\n{\n    int x;\n}\nclass B\n{\n    int y;\n}\n');
+    const folds = () => session.root.querySelectorAll('.cm-foldPlaceholder').length;
+    return vi.waitFor(() => {
+      session.foldAll();
+      expect(folds()).toBe(2);
+      session.unfoldAll();
+      expect(folds()).toBe(0);
+    });
+  });
+
   it('ends with its tab', () => {
     const session = open('x\n');
     session.destroy();

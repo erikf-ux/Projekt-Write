@@ -6,21 +6,27 @@
 import { StreamLanguage, type StreamParser } from '@codemirror/language';
 import type { Extension } from '@codemirror/state';
 import type { CodeLanguage } from '@/types/generated/CodeLanguage';
+import { withExtras } from './languageExtras';
 
 function legacy(parser: StreamParser<unknown>): Extension {
   return StreamLanguage.define(parser);
 }
 
-/** JSX belongs to `.jsx` and `.tsx` only: in `.ts` it would misread `<T>(x) => x`. */
+/** In TypeScript JSX belongs to `.tsx` only: in `.ts` it would misread `<T>(x) => x`. */
 function hasJsx(fileName: string): boolean {
-  return /\.(jsx|tsx)$/i.test(fileName);
+  return /\.tsx$/i.test(fileName);
 }
 
 /** Loads the language support of `language` for the file `fileName`. */
 export async function loadLanguage(language: CodeLanguage, fileName: string): Promise<Extension> {
+  return withExtras(language, fileName, await loadSupport(language, fileName));
+}
+
+async function loadSupport(language: CodeLanguage, fileName: string): Promise<Extension> {
   switch (language) {
     case 'javascript':
-      return (await import('@codemirror/lang-javascript')).javascript({ jsx: hasJsx(fileName) });
+      // `.js` files hold JSX too, and nothing else reads differently with it.
+      return (await import('@codemirror/lang-javascript')).javascript({ jsx: true });
     case 'typescript':
       return (await import('@codemirror/lang-javascript')).javascript({
         typescript: true,

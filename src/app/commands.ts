@@ -795,6 +795,24 @@ export function createAppCommands(): CommandDefinition[] {
       },
     },
     {
+      id: 'code.foldAll',
+      category: 'view',
+      titleKey: 'command.code.foldAll',
+      isAvailable: () => activeCode() !== undefined,
+      run: () => {
+        activeCode()?.foldAll();
+      },
+    },
+    {
+      id: 'code.unfoldAll',
+      category: 'view',
+      titleKey: 'command.code.unfoldAll',
+      isAvailable: () => activeCode() !== undefined,
+      run: () => {
+        activeCode()?.unfoldAll();
+      },
+    },
+    {
       id: 'find.show',
       category: 'edit',
       titleKey: 'command.find.show',

@@ -113,9 +113,16 @@ export const suppressedBrowserChords: ReadonlySet<string> = new Set([
 
 /**
  * Chords a focused code editor handles itself (ADR 0044): comment lines,
- * and move by syntax. They reach no command while the focus is in code.
+ * move by syntax, take the last cursor back and select more by syntax. They
+ * reach no command while the focus is in code.
  */
-export const codeEditorChords: ReadonlySet<string> = new Set(['Ctrl+/', 'Alt+ArrowLeft', 'Alt+ArrowRight']);
+export const codeEditorChords: ReadonlySet<string> = new Set([
+  'Ctrl+/',
+  'Alt+ArrowLeft',
+  'Alt+ArrowRight',
+  'Ctrl+U',
+  'Ctrl+I',
+]);
 
 const NAMED_KEYS = new Set([
   'Space',

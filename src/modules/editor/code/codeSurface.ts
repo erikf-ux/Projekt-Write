@@ -29,7 +29,7 @@ export interface CodeSessionOptions {
   id: string;
   text: string;
   language: CodeLanguage;
-  /** Name of the file: `.jsx` and `.tsx` need JSX in the parser. */
+  /** Name of the file: `.tsx` needs JSX in the parser. */
   fileName: string;
   /** Accessible name of the editor. */
   label: string;
@@ -47,6 +47,9 @@ export interface CodeSurface extends TextSession {
   goToLine(line: number, column?: number): void;
   /** Line wrapping on or off (`Alt + Z`); returns the new state. */
   toggleWrap(): boolean;
+  /** Closes or opens every fold. */
+  foldAll(): void;
+  unfoldAll(): void;
   /** Comments the selected lines out or in (`Ctrl + /`). */
   toggleComment(): void;
   /**
