@@ -8,13 +8,15 @@
 //!   of images, the text of references to media; one line per block.
 //!
 //! Control characters (except line break and tab) and the two hit markers of
-//! the snippets become spaces.
+//! the snippets become spaces. Characters without width, such as soft hyphens,
+//! are left out: they would split a word.
 
 use serde_json::Value;
 
 use crate::database::search::{HIT_END, HIT_START};
 use crate::services::documents::{DocumentFormat, INTERNAL_LINK_PREFIX, MEDIA_PREFIX};
 use crate::services::pwrite;
+use crate::services::search::query::is_invisible;
 
 /// The text the index holds for a content, read as the format's registry
 /// entry says.
@@ -45,6 +47,7 @@ pub(crate) fn pwrite_text(content: &[u8]) -> String {
 
 fn clean(text: &str) -> String {
     text.chars()
+        .filter(|ch| !is_invisible(*ch))
         .map(|ch| {
             if ch == HIT_START || ch == HIT_END || (ch.is_control() && ch != '\n' && ch != '\t') {
                 ' '
