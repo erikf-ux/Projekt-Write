@@ -538,6 +538,59 @@ async fn a_running_request_can_be_cancelled() {
     assert!(!service.cancel());
 }
 
+/// A key store that waits for the user, as an unlock dialog of the system.
+struct WaitingKeyStore {
+    asked: std::sync::Barrier,
+    answered: std::sync::Barrier,
+}
+
+impl KeyStore for WaitingKeyStore {
+    fn check(&self) -> Result<(), KeyStoreError> {
+        Ok(())
+    }
+    fn has(&self, _: AiProvider) -> Result<bool, KeyStoreError> {
+        Ok(true)
+    }
+    fn get(&self, _: AiProvider) -> Result<Option<String>, KeyStoreError> {
+        self.asked.wait();
+        self.answered.wait();
+        Ok(Some("k".to_owned()))
+    }
+    fn set(&self, _: AiProvider, _: &str) -> Result<(), KeyStoreError> {
+        Ok(())
+    }
+    fn delete(&self, _: AiProvider) -> Result<(), KeyStoreError> {
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_cancelled_while_its_key_is_read_is_never_sent() {
+    let server = serve(vec![json(200, "{}")]);
+    let (mut service, _dir) = service(&server.origin, true);
+    let keys = Arc::new(WaitingKeyStore {
+        asked: std::sync::Barrier::new(2),
+        answered: std::sync::Barrier::new(2),
+    });
+    service.keys = Arc::clone(&keys) as Arc<dyn KeyStore>;
+    enable(&service, AiProvider::Claude, None);
+    let service = Arc::new(service);
+    let preview = service
+        .prepare(&question("Eins?"), Locale::En)
+        .await
+        .unwrap();
+    let running = Arc::clone(&service);
+    let task = tokio::spawn(async move { running.send(&preview.token).await });
+    keys.asked.wait();
+    assert!(service.cancel());
+    keys.answered.wait();
+    let error = task.await.unwrap().unwrap_err();
+    assert_eq!(error.code, ErrorCode::AiCancelled);
+    assert!(!service.is_running());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(server.requests().is_empty());
+}
+
 #[tokio::test]
 async fn questions_are_checked() {
     let long = "x".repeat(MAX_QUESTION_CHARS + 1);

@@ -748,16 +748,19 @@ impl AiService {
             })?;
         let started = Instant::now();
         let request = built.clone();
-        let task = tokio::spawn(async move { transport::send(&client, &request, &key).await });
-        {
+        let task = {
             let mut running = lock(&self.running);
-            if let Some(running) = running.as_mut().filter(|r| r.id == id) {
-                if running.cancelled {
-                    task.abort();
-                }
+            let mut running = running.as_mut().filter(|running| running.id == id);
+            // Cancelled while the key was read: nothing leaves the device.
+            if running.as_ref().is_some_and(|running| running.cancelled) {
+                return Err(CommandError::new(ErrorCode::AiCancelled));
+            }
+            let task = tokio::spawn(async move { transport::send(&client, &request, &key).await });
+            if let Some(running) = running.as_mut() {
                 running.abort = Some(task.abort_handle());
             }
-        }
+            task
+        };
         let outcome = task.await;
         let elapsed = started.elapsed().as_millis();
         let response = match outcome {

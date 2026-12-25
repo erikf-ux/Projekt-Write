@@ -406,6 +406,21 @@ describe('the side bar KI-Assistent', () => {
     expect(requests(calls, 'ai_cancel')).toHaveLength(1);
   });
 
+  it('opens no preview of a conversation that has ended', async () => {
+    useAi.setState({ settings: on, keys: claudeKey });
+    let answer: (value: AiPreview) => void = () => undefined;
+    const calls = mockCommands({
+      ai_prepare: () => new Promise<AiPreview>((resolve) => (answer = resolve)),
+      ai_discard: () => null,
+    });
+    const asked = useAi.getState().prepare({ text: 'Was ist ein Haiku?', attachment: null });
+    useAi.getState().newConversation();
+    answer(preview());
+    expect(await asked).toBe(false);
+    expect(useAi.getState().pending).toBeNull();
+    expect(requests(calls, 'ai_discard')).toEqual([{ token: TOKEN }]);
+  });
+
   it('points to the settings while a key or a model is missing', async () => {
     useAi.setState({ settings: { ...on, provider: 'gemini' } });
     mockCommands({ ai_key_status: () => ({ store: 'available', saved: ['gemini'] }) });
