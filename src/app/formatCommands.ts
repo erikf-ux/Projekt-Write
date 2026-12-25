@@ -11,7 +11,7 @@ import { selectedImage, useImageDialog } from '@/modules/editor/ImageDialog';
 import { useLinkDialog } from '@/modules/editor/LinkDialog';
 import { useMediaPicker } from '@/modules/editor/MediaPicker';
 import { selectedPdfReference, usePdfReferenceDialog } from '@/modules/editor/PdfReferenceDialog';
-import { getSession } from '@/modules/editor/session';
+import { getSession, getTextSession, type TextSession } from '@/modules/editor/session';
 import { changeTable, isInTable, toggleHeaderRow } from '@/modules/editor/tables';
 import { imageAlignAt, setImageAlign, type ImageAlign } from '@/modules/editor/schema/image';
 import { selectedLink } from '@/modules/editor/schema/linkEditing';
@@ -25,6 +25,13 @@ function activeEditor(): Editor | null {
   const editor = id ? getSession(id)?.editor : null;
   // A document of a newer version of the app is read-only, for commands too.
   return editor?.isEditable === true && libraryOpen() ? editor : null;
+}
+
+/** The writing surface of the active tab, code too, if its text can be changed. */
+function editableText(): TextSession | null {
+  const id = useWorkspace.getState().active;
+  const session = id ? getTextSession(id) : undefined;
+  return session?.isEditable() === true && libraryOpen() ? session : null;
 }
 
 /** The rich editor of the active tab, if it can be edited. */
@@ -125,18 +132,18 @@ export function createFormatCommands(): CommandDefinition[] {
       id: 'edit.undo',
       category: 'edit',
       titleKey: 'command.edit.undo',
-      isAvailable: () => activeEditor() !== null,
+      isAvailable: () => editableText() !== null,
       run: () => {
-        activeEditor()?.chain().focus().undo().run();
+        editableText()?.undo();
       },
     },
     {
       id: 'edit.redo',
       category: 'edit',
       titleKey: 'command.edit.redo',
-      isAvailable: () => activeEditor() !== null,
+      isAvailable: () => editableText() !== null,
       run: () => {
-        activeEditor()?.chain().focus().redo().run();
+        editableText()?.redo();
       },
     },
     format('format.bold', 'command.format.bold', (editor) => editor.chain().focus().toggleBold().run()),

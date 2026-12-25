@@ -31,12 +31,14 @@ import { create } from 'zustand';
 import { errorText } from '@/components/errorText';
 import { ask } from '@/components/prompt/promptStore';
 import { translate, useLocale, type MessageKey } from '@/i18n';
+import { getCodeSession } from '@/modules/editor/code/codeSurface';
 import { convertContent, needsConfirmation, type Conversion } from '@/modules/editor/convert';
 import { LOSS_KEYS } from '@/modules/editor/markdown/lossKeys';
 import type { Loss } from '@/modules/editor/markdown/losses';
 import type { ProbeIssue } from '@/modules/editor/markdown/probe';
 import {
   closeAllSessions,
+  closeForReload,
   closeSession,
   getSession,
   getTextSession,
@@ -1559,8 +1561,14 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
         const text = result.value;
         clearTimer(id);
         void discardDraft(id);
-        sources.delete(id);
-        closeSession(id);
+        const code = getCodeSession(id);
+        if (code) {
+          // Undo brings the version of the user back.
+          code.replaceText(text.text);
+        } else {
+          sources.delete(id);
+          closeForReload(id);
+        }
         const current = get().open[id] ?? document;
         patch(id, {
           loadedText: text.text,
@@ -1571,7 +1579,7 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
           viewIssues: [],
           readOnly: text.newerFormat,
           revision: current.revision + 1,
-          generation: current.generation + 1,
+          generation: code ? current.generation : current.generation + 1,
         });
         patchExternal(id, loadedExternal(text));
         return true;

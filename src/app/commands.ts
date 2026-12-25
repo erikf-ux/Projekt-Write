@@ -834,7 +834,8 @@ export function createAppCommands(): CommandDefinition[] {
       id: 'statistics.show',
       category: 'view',
       titleKey: 'command.statistics.show',
-      isAvailable: () => activeDocument(workspace())?.loaded === true,
+      // Code has no words and pages to count; the status bar shows its lines.
+      isAvailable: () => activeDocument(workspace())?.loaded === true && !activeIsCode(),
       run: () => {
         useStatistics.getState().showDialog(true);
       },

@@ -49,6 +49,11 @@ export interface CodeSurface extends TextSession {
   toggleWrap(): boolean;
   /** Comments the selected lines out or in (`Ctrl + /`). */
   toggleComment(): void;
+  /**
+   * "Neu laden": puts the text of the file in place of the current one, as
+   * one change the user can undo. Cursor, folds and the find bar stay.
+   */
+  replaceText(text: string): void;
   /** A file saved under another name may have another language. */
   setLanguage(language: CodeLanguage, fileName: string): void;
   /** Whether the text can be changed. */

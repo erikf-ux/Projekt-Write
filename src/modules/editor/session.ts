@@ -96,6 +96,9 @@ export interface TextSession {
   findPrevious(): void;
   replaceCurrent(): void;
   replaceAll(): void;
+  /** Take back the last change, or do it again (menu, palette). */
+  undo(): void;
+  redo(): void;
   /** Calls `listener` after each change of text, selection or results; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
   isEditable(): boolean;
@@ -508,6 +511,14 @@ export class EditorSession implements TextSession {
     find.replaceAll(this.editor);
   }
 
+  undo(): void {
+    this.editor.chain().focus().undo().run();
+  }
+
+  redo(): void {
+    this.editor.chain().focus().redo().run();
+  }
+
   isEditable(): boolean {
     return this.options.editable;
   }
@@ -844,6 +855,30 @@ export function addTextSession(session: TextSession): void {
     existing.destroy();
   }
   register(session.id, session);
+}
+
+interface KeptPlace {
+  anchor: number;
+  head: number;
+  view: EditorView;
+}
+
+const keptPlaces = new Map<string, KeptPlace>();
+
+/** Closes a session whose text is loaded again; the new one starts at the same place. */
+export function closeForReload(id: string): void {
+  const session = sessions.get(id);
+  if (session instanceof EditorSession) {
+    keptPlaces.set(id, { ...session.selection(), view: session.view });
+  }
+  closeSession(id);
+}
+
+/** Where the cursor of the last session of `id` was, if its text is loaded again (asked once). */
+export function takeKeptPlace(id: string): KeptPlace | undefined {
+  const place = keptPlaces.get(id);
+  keptPlaces.delete(id);
+  return place;
 }
 
 export function closeSession(id: string): void {

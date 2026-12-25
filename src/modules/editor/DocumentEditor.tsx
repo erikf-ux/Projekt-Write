@@ -37,7 +37,7 @@ import { setPdfReferenceHost } from './schema/pdfReferenceView';
 import { pdfPageSource } from '@/modules/media/pdfPages';
 import { openLink } from './links';
 import { takePendingSelection } from '@/modules/documents/sessionTabs';
-import { getSession, linkAt, openSession, takeFocusRequest } from './session';
+import { getSession, getTextSession, linkAt, openSession, takeFocusRequest, takeKeptPlace } from './session';
 import { getCodeSession, loadCodeEditor, type CodeSurface } from './code/codeSurface';
 import { openCodeMenuAt, openCodeMenuAtCursor } from './code/codeMenu';
 import { openEditorMenuAt, openEditorMenuAtCursor } from './EditorMenu';
@@ -248,7 +248,7 @@ function DocumentPanel({
     setDocumentSource(id, session);
     element.append(session.root);
     // Stage 1: view and selection of the last session.
-    const restored = takePendingSelection(id);
+    const restored = takePendingSelection(id) ?? takeKeptPlace(id);
     if (restored) {
       if (restored.view === 'source' && session.isMarkdown && session.view === 'rich') {
         session.toggleView();
@@ -354,11 +354,11 @@ function DocumentPanel({
   }, [id, language, fileName]);
 
   useEffect(() => {
-    getSession(id)?.setEditable(!readOnly);
+    getTextSession(id)?.setEditable(!readOnly);
   }, [id, readOnly]);
 
   useEffect(() => {
-    getSession(id)?.setLabel(label);
+    getTextSession(id)?.setLabel(label);
   }, [id, label]);
 
   return (

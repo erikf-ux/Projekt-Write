@@ -15,7 +15,16 @@ import {
   completeAnyWord,
   completionKeymap,
 } from '@codemirror/autocomplete';
-import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  isolateHistory,
+  redo,
+  toggleComment,
+  undo,
+} from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { highlightSelectionMatches, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
 import { Compartment, EditorSelection, EditorState, type Extension } from '@codemirror/state';
@@ -97,6 +106,8 @@ export class CodeSession implements CodeSurface {
   private statusTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<() => void>();
   private destroyed = false;
+  /** The text comes from the file, not from the user. */
+  private loading = false;
 
   constructor(options: CodeSessionOptions) {
     this.options = options;
@@ -145,7 +156,7 @@ export class CodeSession implements CodeSurface {
         this.label.of(labelExtension(options.label)),
         this.wrapping.of([]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          if (update.docChanged && !this.loading) {
             this.options.onChange();
           }
           if (update.focusChanged && !update.view.hasFocus) {
@@ -308,6 +319,39 @@ export class CodeSession implements CodeSurface {
 
   toggleComment(): void {
     toggleComment(this.view);
+  }
+
+  undo(): void {
+    this.view.focus();
+    undo(this.view);
+  }
+
+  redo(): void {
+    this.view.focus();
+    redo(this.view);
+  }
+
+  replaceText(text: string): void {
+    const old = this.text();
+    // Only the part that differs: the cursor and the folds around it stay.
+    const shorter = Math.min(old.length, text.length);
+    let start = 0;
+    while (start < shorter && old.charCodeAt(start) === text.charCodeAt(start)) {
+      start += 1;
+    }
+    let end = 0;
+    while (
+      end < shorter - start &&
+      old.charCodeAt(old.length - 1 - end) === text.charCodeAt(text.length - 1 - end)
+    ) {
+      end += 1;
+    }
+    this.loading = true;
+    this.view.dispatch({
+      changes: { from: start, to: old.length - end, insert: text.slice(start, text.length - end) },
+      annotations: isolateHistory.of('full'),
+    });
+    this.loading = false;
   }
 
   setLanguage(language: CodeLanguage, fileName: string): void {
