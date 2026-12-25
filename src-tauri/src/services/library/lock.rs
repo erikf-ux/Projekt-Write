@@ -25,7 +25,7 @@ pub enum LockError {
 /// Holds the lock until dropped.
 #[derive(Debug)]
 pub struct LibraryLock {
-    _file: File,
+    file: File,
 }
 
 impl LibraryLock {
@@ -59,6 +59,36 @@ impl LibraryLock {
         file.set_len(0)?;
         file.write_all(info.as_bytes())?;
         file.flush()?;
-        Ok(Self { _file: file })
+        Ok(Self { file })
+    }
+}
+
+impl Drop for LibraryLock {
+    /// Gives the lock back at once. Closing the file is not enough: a program
+    /// started a moment ago can still hold a copy of it.
+    fn drop(&mut self) {
+        // It was held, and closing the file is what else can be done.
+        let _ = self.file.unlock();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program started at this moment (LanguageTool, a file manager) holds
+    /// a copy of the open file until it runs its own code.
+    #[test]
+    fn a_copy_of_the_open_file_does_not_keep_a_closed_library_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.lock");
+        let lock = LibraryLock::acquire(&path, Timestamp::now()).unwrap();
+        let _inherited = lock.file.try_clone().unwrap();
+        assert!(matches!(
+            LibraryLock::acquire(&path, Timestamp::now()),
+            Err(LockError::Locked)
+        ));
+        drop(lock);
+        LibraryLock::acquire(&path, Timestamp::now()).unwrap();
     }
 }

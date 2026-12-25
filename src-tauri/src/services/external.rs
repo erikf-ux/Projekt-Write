@@ -901,10 +901,7 @@ fn writable(path: &Path) -> bool {
 /// What decides whether a file can be written, without opening it: on Unix
 /// the change time moves with every new content, mode, owner and access list.
 /// Elsewhere there is no such mark, and opening disturbs nobody.
-#[cfg(unix)]
 type AccessKey = (u64, i64, i64);
-#[cfg(not(unix))]
-type AccessKey = ();
 
 #[cfg(unix)]
 fn access_key(path: &Path) -> Option<AccessKey> {
