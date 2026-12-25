@@ -3,7 +3,8 @@
  * "HTML-Blöcke und unbekanntes Inline-HTML … bleiben als nicht ausgeführter
  * Rohblock erhalten"; footnotes "Eigene Erweiterung oder Rohblock").
  *
- * * `rawBlock`: HTML blocks and footnote definitions, shown as source text.
+ * * `rawBlock`: HTML blocks, footnote definitions and link definitions no
+ *   link uses, shown as source text.
  * * `rawInline`: inline HTML outside the allowed subset (`<u>`, `<br>`,
  *   `<img>` with `src`, `alt`, `title`, `width`, `height` and, since Phase
  *   16, `align="left|right"`) and footnote references (`[^1]`).
@@ -93,10 +94,12 @@ function isAllowedInlineHtml(tag: string | undefined, html: string, src: string)
 const FOOTNOTE_REFERENCE = /^\[\^[^\]\s]+\](?!\()/;
 
 /**
- * A footnote definition: `[^id]: text`, continued by indented lines (also
- * after blank lines, as long as the next line is indented).
+ * A footnote definition: `[^id]: text`. Its first paragraph goes on in the
+ * next lines, also without indentation, until something else begins;
+ * indented lines belong to it also after blank lines.
  */
-const FOOTNOTE_DEFINITION = /^\[\^[^\]\s]+\]:[^\n]*(?:\n(?:[ \t]+[^\n]*|(?=\n*[ \t]+\S)))*/;
+const FOOTNOTE_DEFINITION =
+  /^\[\^[^\]\s]+\]:(?:[ \t]*[^\s][^\n]*(?:\n(?![ \t]*(?:\n|$)|\[[^\]]+\]:| {0,3}(?:#{1,6}(?:[ \t]|\n|$)|>|[-+*][ \t]|\d{1,9}[.)][ \t]|`{3}|~{3}|\||<|(?:-[ \t]*){3,}(?:\n|$)|(?:_[ \t]*){3,}(?:\n|$)|\*{3}))[^\n]+)*|[^\n]*)(?:\n(?:[ \t]+[^\n]*|(?=\n*[ \t]+\S)))*/;
 
 export const RawBlock = Node.create({
   name: 'rawBlock',

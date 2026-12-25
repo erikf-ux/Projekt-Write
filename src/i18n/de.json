@@ -144,6 +144,7 @@
   "editor.issue.changed": "{block} {number} käme beim Speichern verändert zurück.",
   "editor.issue.frontMatter": "Der YAML-Kopf käme nicht unverändert zurück.",
   "editor.issue.invalid": "Seine Struktur passt nicht in die Rich-Text-Ansicht.",
+  "editor.issue.lost": "Beim Speichern ginge Text verloren: „{text}“.",
   "editor.issue.unsupported": "Es enthält Markdown, das der Editor nicht kennt ({tokens}).",
   "editor.label": "Schreibfläche: {title}",
   "editor.linkHint": "Strg+Klick öffnet den Link",

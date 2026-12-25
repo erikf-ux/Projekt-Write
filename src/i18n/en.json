@@ -144,6 +144,7 @@
   "editor.issue.changed": "{block} {number} would come back changed when saved.",
   "editor.issue.frontMatter": "The YAML front matter would not come back unchanged.",
   "editor.issue.invalid": "Its structure does not fit the rich text view.",
+  "editor.issue.lost": "Saving would lose text: “{text}”.",
   "editor.issue.unsupported": "It contains Markdown the editor does not know ({tokens}).",
   "editor.label": "Writing surface: {title}",
   "editor.linkHint": "Ctrl+click opens the link",

@@ -117,6 +117,32 @@ describe('editor session', () => {
     expect(markdown.saveRequest().kind).toBe('text');
   });
 
+  it('writes formats that overlap without a question, one after the other', () => {
+    const markdown = session('md', 'Das ist ein kleiner Text.\n');
+    markdown.editor.commands.setTextSelection({ from: 5, to: 12 });
+    markdown.editor.commands.toggleBold();
+    markdown.editor.commands.setTextSelection({ from: 9, to: 20 });
+    markdown.editor.commands.toggleItalic();
+    const text = 'Das **ist *ein*** *kleiner* Text.\n';
+    expect(markdown.saveRequest()).toEqual({ kind: 'text', text });
+    expect(session('md', text).view).toBe('rich');
+    // Where the second format starts in a word, the first one gets the gap.
+    const other = session('md', 'Ein **fettes** Wort.\n');
+    other.editor.commands.setTextSelection({ from: 3, to: 7 });
+    other.editor.commands.toggleItalic();
+    expect(other.saveRequest()).toEqual({ kind: 'text', text: 'Ei*n* ***fe*ttes** Wort.\n' });
+    // A link over half of it.
+    const link = session('md', 'Das ist ein kleiner Text.\n');
+    link.editor.commands.setTextSelection({ from: 5, to: 12 });
+    link.editor.commands.setMark('link', { href: 'https://example.org' });
+    link.editor.commands.setTextSelection({ from: 9, to: 20 });
+    link.editor.commands.toggleBold();
+    expect(link.saveRequest()).toEqual({
+      kind: 'text',
+      text: 'Das [ist **ein**](https://example.org) **kleiner** Text.\n',
+    });
+  });
+
   it('does not warn about blocks the file had and the probe checked', () => {
     // Raw HTML at the start of a paragraph reads back the same here.
     const text = '<span>Hinweis</span> im Text.\n';

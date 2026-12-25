@@ -586,6 +586,8 @@ export function useIssueText(): (issue: ProbeIssue) => string {
         return t('editor.issue.invalid');
       case 'frontMatter':
         return t('editor.issue.frontMatter');
+      case 'lost':
+        return t('editor.issue.lost', { text: issue.text });
       case 'changed':
         return t('editor.issue.changed', {
           block: t(BLOCK_KEYS[issue.type] ?? 'editor.block.other'),
