@@ -175,6 +175,20 @@ export const MarkdownCodeBlock = CodeBlock.extend({
 });
 
 export const MarkdownLink = Link.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      // Word writes `title=""` at every footnote: no title.
+      title: {
+        default: null,
+        parseHTML: (element: HTMLElement) => {
+          const title = element.getAttribute('title');
+          return title === '' ? null : title;
+        },
+      },
+    };
+  },
+
   // Formatting never stays on an object, so a picture in a longer link
   // (`[vor ![alt](src) nach](href)`) takes the address as its own.
   parseMarkdown(token, helpers) {

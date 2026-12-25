@@ -17,6 +17,7 @@
  * beyond the writing area and prints at the same share of the page.
  */
 import { Node, type JSONContent } from '@tiptap/core';
+import { isAllowedUri } from '@tiptap/extension-link';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { closeHistory } from '@tiptap/pm/history';
 import { NodeSelection } from '@tiptap/pm/state';
@@ -409,6 +410,37 @@ function sizeOnly(previous: ProseMirrorNode, next: ProseMirrorNode): boolean {
   );
 }
 
+/**
+ * Reads the first of these attributes an element has: `<img>` of another
+ * program or the `span` of `renderHTML`. As text: Tiptap would turn an
+ * `alt="2024"` or `width="100"` into a number.
+ */
+function read(...names: string[]): (element: HTMLElement) => string | null {
+  return (element) => {
+    for (const name of names) {
+      const value = element.getAttribute(name);
+      if (value !== null) {
+        return value;
+      }
+    }
+    return null;
+  };
+}
+
+/** Word and others write `title=""` where there is none. */
+function readTitle(...names: string[]): (element: HTMLElement) => string | null {
+  return (element) => {
+    const title = read(...names)(element);
+    return title === '' ? null : title;
+  };
+}
+
+/** The address of a copied linked picture, checked as every pasted link is. */
+function readHref(element: HTMLElement): string | null {
+  const href = element.getAttribute('data-href');
+  return href !== null && isAllowedUri(href, ['pwrite', 'pwmedia']) ? href : null;
+}
+
 export const Image = Node.create({
   name: 'image',
   group: 'inline',
@@ -419,44 +451,27 @@ export const Image = Node.create({
 
   addAttributes() {
     return {
-      src: { default: '' },
-      alt: { default: '' },
-      title: { default: null },
-      // Kept as written: Tiptap would turn "100" into a number.
-      width: {
+      src: { default: '', parseHTML: read('src', 'data-src') },
+      alt: { default: '', parseHTML: read('alt', 'data-alt') },
+      title: { default: null, parseHTML: readTitle('title', 'data-title') },
+      width: { default: null, parseHTML: read('width', 'data-width') },
+      height: { default: null, parseHTML: read('height', 'data-height') },
+      href: { default: null, parseHTML: readHref },
+      linkTitle: {
         default: null,
         parseHTML: (element: HTMLElement) =>
-          element.getAttribute('width') ?? element.getAttribute('data-width'),
+          readHref(element) === null ? null : readTitle('data-link-title')(element),
       },
-      height: {
-        default: null,
-        parseHTML: (element: HTMLElement) =>
-          element.getAttribute('height') ?? element.getAttribute('data-height'),
-      },
-      href: { default: null },
-      linkTitle: { default: null },
       // Text flow around the image (ADR 0034): `left`, `right` or none.
       align: {
         default: null,
-        parseHTML: (element: HTMLElement) =>
-          imageAlign(element.getAttribute('align') ?? element.getAttribute('data-align')),
+        parseHTML: (element: HTMLElement) => imageAlign(read('align', 'data-align')(element)),
       },
     };
   },
 
   parseHTML() {
-    const read = (element: HTMLElement) => ({
-      src: element.getAttribute('src') ?? element.getAttribute('data-src') ?? '',
-      alt: element.getAttribute('alt') ?? element.getAttribute('data-alt') ?? '',
-      title: element.getAttribute('title'),
-      width: element.getAttribute('width') ?? element.getAttribute('data-width'),
-      height: element.getAttribute('height') ?? element.getAttribute('data-height'),
-      align: imageAlign(element.getAttribute('align') ?? element.getAttribute('data-align')),
-    });
-    return [
-      { tag: 'img[src]', getAttrs: read },
-      { tag: 'span[data-pw-image]', getAttrs: read },
-    ];
+    return [{ tag: 'img[src]' }, { tag: 'span[data-pw-image]' }];
   },
 
   // Rendered as text: the address is shown, never requested.
@@ -469,10 +484,12 @@ export const Image = Node.create({
         'data-pw-image': '',
         'data-src': image.src,
         'data-alt': image.alt,
+        'data-title': image.title,
         'data-width': image.width,
         'data-height': image.height,
         'data-align': image.align,
-        title: image.title ?? image.src,
+        'data-href': image.href,
+        'data-link-title': image.linkTitle,
         class: 'pw-image',
       },
       label,

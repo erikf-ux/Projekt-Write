@@ -24,6 +24,7 @@ import { checkMenuItems } from '@/modules/language-check/checkMenu';
 import { useUi } from '@/modules/settings/uiStore';
 import { buildEditorMenu, type EditorMenuContext, type MenuCommand } from './editorMenuItems';
 import { linkKind, openLink } from './links';
+import { insertPlainText } from './paste';
 import { getSession, linkAt } from './session';
 
 interface MenuState {
@@ -176,7 +177,7 @@ async function pasteClipboard(view: EditorView, plain: boolean): Promise<void> {
   view.focus();
   const text = content.text.replace(/\r\n?/g, '\n');
   if (plain) {
-    view.pasteText(text);
+    insertPlainText(view, text);
     return;
   }
   if (typeof DataTransfer === 'function') {

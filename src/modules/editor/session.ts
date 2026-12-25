@@ -27,12 +27,13 @@ import { firstDifference, markdownSchema, type ProbeIssue } from './markdown/pro
 import { plainClipboardText, plainDocument, plainPastedLines, plainText } from './plain/schema';
 import { isDocumentFile } from '@/modules/documents/importFiles';
 import { mediaReference } from '@/modules/media/mediaUrl';
-import { handleRichPaste } from './paste';
+import { handleRichPaste, isPictureOnly } from './paste';
 import { PDF_REFERENCE } from './schema/pdfReference';
 import { editorExtensions, type EditorSchema } from './features';
 import { formatAdapter, type DocumentFormatAdapter, type OpenedText } from './formats';
 import { plainStatistics, richStatistics, selectionStatistics, type TextStatistics } from './statistics';
 import { useStatistics } from './statisticsStore';
+import { wordLists } from './wordHtml';
 
 /** Search options of the find bar (`find/findStore.ts`). */
 export interface SearchRequest {
@@ -685,9 +686,14 @@ export class EditorSession implements TextSession {
                   return false;
                 },
               },
+              transformPastedHTML: wordLists,
               handlePaste: (view, event) => {
                 const files = mediaFiles(event.clipboardData);
-                if (files.length > 0 && this.options.onMediaFiles) {
+                if (
+                  files.length > 0 &&
+                  this.options.onMediaFiles &&
+                  isPictureOnly(event.clipboardData?.getData('text/html') ?? '')
+                ) {
                   this.options.onMediaFiles(files, null);
                   return true;
                 }

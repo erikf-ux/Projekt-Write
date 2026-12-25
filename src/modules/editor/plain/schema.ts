@@ -61,7 +61,7 @@ export function plainDocument(text: string): JSONContent {
 export function plainPastedLines(text: string, schema: Schema): Slice {
   const lines = text
     .split(/\r\n?|\n/)
-    .map((line) => schema.node('line', null, line === '' ? null : schema.text(line)));
+    .map((line) => schema.node('line', null, line === '' ? [] : [schema.text(line)]));
   return new Slice(Fragment.from(lines), 1, 1);
 }
 

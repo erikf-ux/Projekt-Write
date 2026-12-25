@@ -68,7 +68,10 @@ function normalizeParsed(node: JSONContent): JSONContent {
 export function isNbspParagraph(node: JSONContent): boolean {
   const [only] = node.content ?? [];
   return (
-    node.type === 'paragraph' && node.content?.length === 1 && only?.type === 'text' && only.text === '\u00a0'
+    node.type === 'paragraph' &&
+    node.content?.length === 1 &&
+    only?.type === 'text' &&
+    /^[ \t\n]*\u00a0[ \t\n]*$/.test(only.text ?? '')
   );
 }
 
@@ -167,13 +170,18 @@ function listKind(type: string | undefined): ListKind | null {
 const DEFAULT_MARKER: Record<ListKind, string> = { bullet: '-', ordered: '.' };
 const OTHER_MARKER: Record<ListKind, string> = { bullet: '*', ordered: ')' };
 
-/** A paragraph without text: empty, only whitespace or hard breaks. */
+/**
+ * A paragraph without text: empty, only whitespace or hard breaks, or the
+ * one non-breaking space that stands for an empty line (Word pastes it).
+ */
 export function isBlankParagraph(node: JSONContent | undefined): boolean {
   return (
     node?.type === 'paragraph' &&
-    (node.content ?? []).every(
-      (child) => child.type === 'hardBreak' || (child.type === 'text' && /^[ \t\n]*$/.test(child.text ?? '')),
-    )
+    (isNbspParagraph(node) ||
+      (node.content ?? []).every(
+        (child) =>
+          child.type === 'hardBreak' || (child.type === 'text' && /^[ \t\n]*$/.test(child.text ?? '')),
+      ))
   );
 }
 
