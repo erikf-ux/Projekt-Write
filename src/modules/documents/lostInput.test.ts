@@ -256,6 +256,29 @@ describe('input while a command is running', () => {
     expect(survives('zwei ')).toBe(true);
   });
 
+  it('two that save the same tab at the same time both come to an end', async () => {
+    type(ID, 'eins ');
+    // Each waiting for the save of the other would go on for ever, and with
+    // it the whole window: the source gives up instead of the test run.
+    const session = getSession(ID);
+    let requests = 0;
+    setDocumentSource(ID, {
+      saveRequest: () => {
+        requests += 1;
+        if (requests > 50) {
+          throw new Error('saved again and again');
+        }
+        return session?.saveRequest() ?? { kind: 'text', text: '' };
+      },
+      acceptLosses: () => undefined,
+    });
+    const { flush, flushAll } = useWorkspace.getState();
+    expect(await Promise.all([flush(ID), flush(ID), flushAll()])).toEqual([true, true, true]);
+    expect(stored.get(ID)).toBe('eins Anfang');
+    expect(useWorkspace.getState().open[ID]?.state).toBe('saved');
+    expect(calls.filter((command) => command === 'document_save')).toHaveLength(1);
+  });
+
   it('converting keeps what was typed while Rust converted', async () => {
     const release = hold('document_convert');
     const converting = useWorkspace.getState().convertDocument(ID, 'md');

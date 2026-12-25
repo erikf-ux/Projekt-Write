@@ -715,11 +715,20 @@ export const useWorkspace = create<WorkspaceStore>((set, get) => {
    * Saves a tab until nothing typed is newer than what was saved: input
    * during a save makes another one necessary. The caller goes on in the
    * same step, so nothing can be typed in between.
+   *
+   * What already runs for the tab is waited for, not followed by a save of
+   * its own: two callers would each see the save of the other and queue up
+   * behind it for ever, without the window ever getting its turn.
    */
   const settle = async (id: string, external = autosaveExternal()): Promise<boolean> => {
     while (toSave(id, external)) {
-      const byHand = get().open[id]?.external && !external;
-      if (!(await (byHand ? saving.get(id) : get().save(id)))) {
+      const running = saving.get(id);
+      if (running) {
+        const done = await running.catch(() => false);
+        if (!done && get().open[id]?.external && !external) {
+          return false;
+        }
+      } else if (!(await get().save(id))) {
         return false;
       }
     }
