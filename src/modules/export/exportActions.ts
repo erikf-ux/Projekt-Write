@@ -8,19 +8,25 @@
  * * Printing and PDF: print CSS and `window.print`, the system dialog;
  *   header, footer and page layout from a print template (ADR 0030).
  * * Library export: Markdown and text are written by Rust at once; every
- *   `.pwrite` document is read, converted and sent one by one.
+ *   `.pwrite` document is read, converted and sent one by one. What cannot
+ *   be read or not be held by Markdown is named at the end.
  */
 import { ask } from '@/components/prompt/promptStore';
 import { translate, useLocale } from '@/i18n';
 import { activeDocument, conversionDetails, useWorkspace } from '@/modules/documents/workspaceStore';
-import { convertContent, needsConfirmation, type ConversionSource } from '@/modules/editor/convert';
+import {
+  convertContent,
+  needsConfirmation,
+  UnreadableDocument,
+  type Conversion,
+} from '@/modules/editor/convert';
 import { panelElementId } from '@/modules/editor/DocumentEditor';
-import { getSession } from '@/modules/editor/session';
+import { EditorSession, getSession } from '@/modules/editor/session';
 import { getCodeSession } from '@/modules/editor/code/codeSurface';
 import { useLibrary } from '@/modules/library/libraryStore';
 import { useMedia } from '@/modules/media/mediaStore';
 import { preparePrintCopy } from '@/modules/media/pdfPages';
-import { useUi } from '@/modules/settings/uiStore';
+import { useUi, type Notice } from '@/modules/settings/uiStore';
 import { useStructure } from '@/modules/structure/structureStore';
 import { call } from '@/services/ipc';
 import type { CommandError } from '@/types/generated/CommandError';
@@ -55,20 +61,35 @@ async function activeLibrary() {
   return { document, session };
 }
 
-/** The content of a tab in `to`; `null` when the user declines a loss. */
-async function contentAs(
-  from: DocumentFormat,
-  to: DocumentFormat,
-  source: ConversionSource,
-): Promise<string | null> {
-  if (from === to) {
-    if (source.kind === 'text') {
-      return source.text;
-    }
-    // Rich text in its own format: the conversion to it loses nothing.
-    return convertContent(from === 'md' ? 'pwrite' : from, to, source).text;
+/** The content of the editor in `to`, and what is lost on the way. */
+function conversionOf(session: EditorSession, to: DocumentFormat): Conversion {
+  const source = session.conversionSource();
+  const from = session.format;
+  if (from !== 'md' || to === 'pwrite' || source.kind === 'text') {
+    return from === to && source.kind === 'text'
+      ? { text: source.text, losses: [], formattingLost: false, frontMatterLost: false, issues: [] }
+      : convertContent(from, to, source);
   }
-  const conversion = convertContent(from, to, source);
+  // Rich text of a Markdown file as Markdown: what saving it would ask about.
+  const request = session.saveRequest();
+  return {
+    ...convertContent('pwrite', 'md', source),
+    losses: request.kind === 'blocked' ? request.losses : [],
+  };
+}
+
+/** The content of a tab in `to`; `null` when it cannot be read or the user declines a loss. */
+async function contentAs(session: EditorSession, to: DocumentFormat): Promise<string | null> {
+  let conversion: Conversion;
+  try {
+    conversion = conversionOf(session, to);
+  } catch (error) {
+    if (!(error instanceof UnreadableDocument)) {
+      throw error;
+    }
+    useUi.getState().showNotice({ tone: 'error', key: 'editor.unreadable' });
+    return null;
+  }
   if (needsConfirmation(conversion)) {
     const answer = await ask({
       titleKey: 'export.lossTitle',
@@ -99,7 +120,7 @@ export async function exportActive(format: 'txt' | 'markdown'): Promise<boolean>
     return false;
   }
   const { document, session } = active;
-  const text = await contentAs(document.format, format === 'txt' ? 'txt' : 'md', session.conversionSource());
+  const text = await contentAs(session, format === 'txt' ? 'txt' : 'md');
   if (text === null) {
     return false;
   }
@@ -123,6 +144,19 @@ export async function exportActive(format: 'txt' | 'markdown'): Promise<boolean>
   return result.value !== null;
 }
 
+/** The names of the tags of a library document. */
+async function tagsOf(id: string): Promise<string[]> {
+  if (!(id in useStructure.getState().byElement)) {
+    await useStructure
+      .getState()
+      .refreshDocument(id)
+      .catch(() => undefined);
+  }
+  const { byElement, tags } = useStructure.getState();
+  const used = new Set(byElement[id]?.tagIds ?? []);
+  return tags.filter((tag) => used.has(tag.id)).map((tag) => tag.name);
+}
+
 /** "Als Paket exportieren …": the document as `.pwrite` with its media. */
 export async function exportPackActive(): Promise<boolean> {
   const active = await activeLibrary();
@@ -130,7 +164,7 @@ export async function exportPackActive(): Promise<boolean> {
     return false;
   }
   const { document, session } = active;
-  const content = await contentAs(document.format, 'pwrite', session.conversionSource());
+  const content = await contentAs(session, 'pwrite');
   if (content === null) {
     return false;
   }
@@ -142,8 +176,9 @@ export async function exportPackActive(): Promise<boolean> {
     title: document.title,
     createdAt: summary?.createdAt ?? new Date().toISOString(),
     updatedAt: summary?.updatedAt ?? new Date().toISOString(),
-    language: useLocale.getState().locale,
-    tags: [],
+    // As Rust writes it into new documents.
+    language: useLocale.getState().locale === 'en' ? 'en-US' : 'de-DE',
+    tags: await tagsOf(document.id),
     content: JSON.parse(content) as unknown,
     media: [],
   };
@@ -186,6 +221,30 @@ export interface LibraryExportProgress {
   total: number;
 }
 
+/** How many titles the notice after a library export names. */
+const NAMED_TITLES = 5;
+/** The notice with the progress changes at most this often. */
+const PROGRESS_INTERVAL_MS = 500;
+
+/** The titles for a notice: the first few, then an ellipsis. */
+function titleList(titles: readonly string[]): { count: number; titles: string } {
+  const named = titles.slice(0, NAMED_TITLES).join(', ');
+  return { count: titles.length, titles: titles.length > NAMED_TITLES ? `${named}, …` : named };
+}
+
+/** A `.pwrite` document of the library as Markdown; `null` if it cannot be read. */
+async function libraryMarkdown(id: string): Promise<Conversion | null> {
+  const read = await call('document_read', { id });
+  if (!read.ok) {
+    return null;
+  }
+  try {
+    return convertContent('pwrite', 'md', { kind: 'text', text: read.value.text });
+  } catch {
+    return null;
+  }
+}
+
 /** "Bibliothek exportieren …" (section 21: usable without the app). */
 export async function exportLibrary(
   onProgress?: (progress: LibraryExportProgress) => void,
@@ -202,37 +261,72 @@ export async function exportLibrary(
   const { exportId, toConvert, written } = begun.value;
   const total = written + toConvert.length;
   let done = written;
-  onProgress?.({ done, total });
-  for (const item of toConvert) {
-    const read = await call('document_read', { id: item.id });
-    if (!read.ok) {
-      await call('export_library_cancel', { exportId });
-      notifyError(read.error);
-      return false;
+  // An answer from the notice: an object, so that the loop sees the change.
+  const cancel = { asked: false };
+  let shownAt = Number.NEGATIVE_INFINITY;
+  const report = () => {
+    onProgress?.({ done, total });
+    if (done < total && performance.now() - shownAt >= PROGRESS_INTERVAL_MS) {
+      shownAt = performance.now();
+      useUi.getState().showNotice({
+        tone: 'info',
+        key: 'export.libraryProgress',
+        params: { done, total },
+        action: {
+          labelKey: 'convert.cancel',
+          run: () => {
+            cancel.asked = true;
+          },
+        },
+      });
     }
-    const markdown = convertContent('pwrite', 'md', { kind: 'text', text: read.value.text }).text;
-    const added = await call('export_library_add', { exportId, id: item.id, markdown });
-    if (!added.ok) {
-      await call('export_library_cancel', { exportId });
-      notifyError(added.error);
-      return false;
+  };
+  const simplified: string[] = [];
+  report();
+  for (const item of toConvert) {
+    const markdown = await libraryMarkdown(item.id);
+    if (cancel.asked) {
+      break;
+    }
+    // Without its text a document is named as missing; the others go on.
+    if (markdown !== null) {
+      if (markdown.losses.length > 0) {
+        simplified.push(item.title);
+      }
+      const added = await call('export_library_add', { exportId, id: item.id, markdown: markdown.text });
+      if (!added.ok) {
+        await call('export_library_cancel', { exportId });
+        notifyError(added.error);
+        return false;
+      }
     }
     done += 1;
-    onProgress?.({ done, total });
+    report();
+  }
+  if (cancel.asked) {
+    await call('export_library_cancel', { exportId });
+    useUi.getState().showNotice({ tone: 'info', key: 'export.cancelled' });
+    return false;
   }
   const finished = await call('export_library_finish', { exportId });
   if (!finished.ok) {
     notifyError(finished.error);
     return false;
   }
+  const { location, documents, media, missing } = finished.value;
+  const details: Notice['details'] = [];
+  if (missing.length > 0) {
+    details.push({ key: 'export.libraryMissing', params: titleList(missing) });
+  }
+  if (simplified.length > 0) {
+    details.push({ key: 'export.librarySimplified', params: titleList(simplified) });
+  }
   useUi.getState().showNotice({
-    tone: 'info',
+    // A message with names stays until it is closed.
+    tone: details.length > 0 ? 'error' : 'info',
     key: 'export.libraryDone',
-    params: {
-      location: finished.value.location,
-      documents: finished.value.documents,
-      media: finished.value.media,
-    },
+    params: { location, documents, media },
+    details,
   });
   return true;
 }
@@ -389,6 +483,43 @@ export function codePrintCopy(text: string): HTMLElement {
   return copy;
 }
 
+/**
+ * The print copy of Markdown in its source view: as rich text (ADR 0021,
+ * point 6). `null` if the rich view cannot hold it, then the source is
+ * printed.
+ */
+async function richPrintCopy(session: EditorSession): Promise<HTMLElement | null> {
+  const rich = new EditorSession({
+    // Not a library document: no language check, no statistics of the tab.
+    id: `ext:print-${session.id}`,
+    format: 'md',
+    text: session.text(),
+    label: '',
+    editable: false,
+    onChange: () => undefined,
+    onBlur: () => undefined,
+  });
+  try {
+    if (rich.view !== 'rich') {
+      return null;
+    }
+    const copy = rich.editor.view.dom.cloneNode(true) as HTMLElement;
+    // Its pictures were not on screen: they load before printing.
+    await Promise.all(
+      [...copy.querySelectorAll('img')].map(async (image) => {
+        try {
+          await image.decode();
+        } catch {
+          // A picture that is gone prints as its text.
+        }
+      }),
+    );
+    return copy;
+  } finally {
+    rich.destroy();
+  }
+}
+
 /** Prints the active document with `template`, without asking. */
 export async function printWithTemplate(asPdf: boolean, template: PrintTemplate): Promise<boolean> {
   const workspace = useWorkspace.getState();
@@ -399,12 +530,18 @@ export async function printWithTemplate(asPdf: boolean, template: PrintTemplate)
   await workspace.flush(document.id);
   const panel = window.document.getElementById(panelElementId(document.id));
   const code = getCodeSession(document.id);
-  // The view not in use sits in a hidden host (session.ts).
-  const surface = code
+  const session = getSession(document.id);
+  const made = code
     ? codePrintCopy(code.text())
-    : [...(panel?.querySelectorAll<HTMLElement>('[data-testid="editor"]') ?? [])].find(
-        (element) => element.closest('[hidden]') === null,
-      );
+    : session?.isMarkdown && session.view === 'source'
+      ? await richPrintCopy(session)
+      : null;
+  // The view not in use sits in a hidden host (session.ts).
+  const surface =
+    made ??
+    [...(panel?.querySelectorAll<HTMLElement>('[data-testid="editor"]') ?? [])].find(
+      (element) => element.closest('[hidden]') === null,
+    );
   if (!surface) {
     return false;
   }
@@ -423,7 +560,7 @@ export async function printWithTemplate(asPdf: boolean, template: PrintTemplate)
   const title = window.document.createElement('p');
   title.className = 'pw-print-title';
   title.textContent = document.title;
-  const copy = code ? surface : (surface.cloneNode(true) as HTMLElement);
+  const copy = made ?? (surface.cloneNode(true) as HTMLElement);
   stripScreenMarks(copy);
   // Shown PDF pages are drawn for print, references become links (ADR 0031).
   if (copy.querySelector('.pw-pdf-page') !== null) {
