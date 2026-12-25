@@ -51,22 +51,22 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## KI-Assistent und Sicherheit
 
-| Nr.    | Stufe | Befund                                                                                                      | Stand     |
-| ------ | ----- | ----------------------------------------------------------------------------------------------------------- | --------- |
-| SEC-1  | 2     | Eine Antwort, die nur aus Überlegungen besteht, gilt als leere Antwort; jede Folgefrage wird dann abgelehnt | offen     |
-| SEC-2  | 2     | Häufige Ablehnungen (etwa ein Konto ohne Guthaben) zeigen nur „HTTP 400“                                    | offen     |
-| SEC-3  | 2     | Markierte Zeilen mit einfachem Umbruch gehen zusammengeklebt an die KI                                      | offen     |
-| SEC-4  | 3     | Nach „Senden“ und nach jeder Antwort ist der Tastaturfokus weg                                              | offen     |
-| SEC-5  | 2     | Die Modellliste von ChatGPT bietet überwiegend Modelle an, die nicht antworten können                       | offen     |
-| SEC-6  | 3     | Die Modelllisten von Claude und Gemini enden nach der ersten Seite                                          | offen     |
-| SEC-7  | 3     | Eine eingefügte Frage über 20.000 Zeichen wird ohne Hinweis abgeschnitten                                   | offen     |
-| SEC-8  | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen (siehe ED-20)                         | in Arbeit |
-| SEC-9  | 2     | „Am Cursor einfügen“ schreibt die ganze Antwort samt Erklärtext in eine Code-Datei                          | offen     |
-| SEC-10 | 3     | „Aktives Dokument“ geht bei formatiertem Text ohne seine Gliederung an die KI                               | offen     |
-| SEC-11 | 1     | Ein auf das Fenster gezogener Weblink ersetzt die ganze App durch diese Webseite                            | offen     |
-| SEC-12 | 2     | Ein kleines, präpariertes Paket füllt den Arbeitsspeicher                                                   | offen     |
-| SEC-13 | 3     | Eine präparierte Office-Datei beschäftigt einen Prozessorkern über Stunden                                  | offen     |
-| SEC-14 | 3     | LanguageTool läuft weiter, wenn die App beim Starten des Dienstes geschlossen wird oder abstürzt            | offen     |
+| Nr.    | Stufe | Befund                                                                                                      | Stand   |
+| ------ | ----- | ----------------------------------------------------------------------------------------------------------- | ------- |
+| SEC-1  | 2     | Eine Antwort, die nur aus Überlegungen besteht, gilt als leere Antwort; jede Folgefrage wird dann abgelehnt | offen   |
+| SEC-2  | 2     | Häufige Ablehnungen (etwa ein Konto ohne Guthaben) zeigen nur „HTTP 400“                                    | offen   |
+| SEC-3  | 2     | Markierte Zeilen mit einfachem Umbruch gehen zusammengeklebt an die KI                                      | offen   |
+| SEC-4  | 3     | Nach „Senden“ und nach jeder Antwort ist der Tastaturfokus weg                                              | offen   |
+| SEC-5  | 2     | Die Modellliste von ChatGPT bietet überwiegend Modelle an, die nicht antworten können                       | offen   |
+| SEC-6  | 3     | Die Modelllisten von Claude und Gemini enden nach der ersten Seite                                          | offen   |
+| SEC-7  | 3     | Eine eingefügte Frage über 20.000 Zeichen wird ohne Hinweis abgeschnitten                                   | offen   |
+| SEC-8  | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen (siehe ED-20)                         | behoben |
+| SEC-9  | 2     | „Am Cursor einfügen“ schreibt die ganze Antwort samt Erklärtext in eine Code-Datei                          | offen   |
+| SEC-10 | 3     | „Aktives Dokument“ geht bei formatiertem Text ohne seine Gliederung an die KI                               | offen   |
+| SEC-11 | 1     | Ein auf das Fenster gezogener Weblink ersetzt die ganze App durch diese Webseite                            | offen   |
+| SEC-12 | 2     | Ein kleines, präpariertes Paket füllt den Arbeitsspeicher                                                   | offen   |
+| SEC-13 | 3     | Eine präparierte Office-Datei beschäftigt einen Prozessorkern über Stunden                                  | offen   |
+| SEC-14 | 3     | LanguageTool läuft weiter, wenn die App beim Starten des Dienstes geschlossen wird oder abstürzt            | offen   |
 
 ## Sprachprüfung und Autokorrektur
 
@@ -113,32 +113,32 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Schreibfläche
 
-| Nr.   | Stufe | Befund                                                                                                                       | Stand     |
-| ----- | ----- | ---------------------------------------------------------------------------------------------------------------------------- | --------- |
-| ED-1  | 2     | „Ersetzen“ ändert einen anderen Treffer als den gewählten; der erste Treffer wird übersprungen                               | offen     |
-| ED-2  | 3     | Nach „Neu laden“ sucht die offene Suchleiste im alten Text                                                                   | offen     |
-| ED-3  | 3     | Ein schreibgeschütztes Dokument lässt sich über Befehle verändern, danach lässt sich sein Tab nicht schließen                | in Arbeit |
-| ED-4  | 3     | Gruppen eines regulären Ausdrucks lassen sich beim Ersetzen nicht verwenden                                                  | offen     |
-| ED-5  | 2     | Ein kopiertes Bild bekommt seine interne Adresse als Titel und verliert seinen Link                                          | in Arbeit |
-| ED-6  | 2     | „Als reinen Text einfügen“ fügt keinen reinen Text ein                                                                       | in Arbeit |
-| ED-7  | 2     | Listen aus Word kommen als Absätze mit Zeichen an                                                                            | in Arbeit |
-| ED-8  | 2     | Word-Text mit einer Leerzeile verhindert das Speichern eines Markdown-Dokuments                                              | in Arbeit |
-| ED-9  | 2     | Zellen aus Excel werden als Bild statt als Tabelle eingefügt                                                                 | in Arbeit |
-| ED-10 | 2     | Fett oder kursiv über einen Zeilenumbruch oder ein Bild hinweg verhindert das Speichern eines Markdown-Dokuments             | in Arbeit |
-| ED-11 | 2     | Tabellen lassen sich einfügen, aber nicht ändern: keine Zeile oder Spalte hinzufügen oder löschen                            | in Arbeit |
-| ED-12 | 3     | Aus „5 \* 3 \* 2 = 30“ wird „5 3 2 = 30“                                                                                     | in Arbeit |
-| ED-13 | 3     | `- [ ] Milch` ergibt keinen Aufgabenpunkt                                                                                    | in Arbeit |
-| ED-14 | 4     | Ein getippter Markdown-Link bleibt Text                                                                                      | in Arbeit |
-| ED-15 | 3     | „www.…“ im Link-Dialog ergibt einen toten Link; nach dem Ändern eines Links löscht der nächste Buchstabe den verlinkten Text | in Arbeit |
-| ED-16 | 3     | Eine Adresse vor Komma oder Punkt wird nie zum Link                                                                          | in Arbeit |
-| ED-17 | 2     | Ein Blick in die Quelltextansicht umgeht die Verlustwarnung                                                                  | in Arbeit |
-| ED-18 | 3     | Mehrere markierte Tabellenzellen zählen als eine                                                                             | in Arbeit |
-| ED-19 | 3     | Tab schreibt in Klartext, Quelltext und Codeblock nichts und verlässt den Text                                               | in Arbeit |
-| ED-20 | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen, auch beim Verschieben im selben Dokument              | in Arbeit |
-| ED-21 | 2     | Das Kästchen einer Aufgabe steht in einer eigenen Zeile über dem Text                                                        | in Arbeit |
-| ED-22 | 2     | Erledigte Aufgaben sehen im Druck unter Windows wie offene aus                                                               | in Arbeit |
-| ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | in Arbeit |
-| ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | in Arbeit |
+| Nr.   | Stufe | Befund                                                                                                                       | Stand   |
+| ----- | ----- | ---------------------------------------------------------------------------------------------------------------------------- | ------- |
+| ED-1  | 2     | „Ersetzen“ ändert einen anderen Treffer als den gewählten; der erste Treffer wird übersprungen                               | offen   |
+| ED-2  | 3     | Nach „Neu laden“ sucht die offene Suchleiste im alten Text                                                                   | offen   |
+| ED-3  | 3     | Ein schreibgeschütztes Dokument lässt sich über Befehle verändern, danach lässt sich sein Tab nicht schließen                | behoben |
+| ED-4  | 3     | Gruppen eines regulären Ausdrucks lassen sich beim Ersetzen nicht verwenden                                                  | offen   |
+| ED-5  | 2     | Ein kopiertes Bild bekommt seine interne Adresse als Titel und verliert seinen Link                                          | behoben |
+| ED-6  | 2     | „Als reinen Text einfügen“ fügt keinen reinen Text ein                                                                       | behoben |
+| ED-7  | 2     | Listen aus Word kommen als Absätze mit Zeichen an                                                                            | behoben |
+| ED-8  | 2     | Word-Text mit einer Leerzeile verhindert das Speichern eines Markdown-Dokuments                                              | behoben |
+| ED-9  | 2     | Zellen aus Excel werden als Bild statt als Tabelle eingefügt                                                                 | behoben |
+| ED-10 | 2     | Fett oder kursiv über einen Zeilenumbruch oder ein Bild hinweg verhindert das Speichern eines Markdown-Dokuments             | behoben |
+| ED-11 | 2     | Tabellen lassen sich einfügen, aber nicht ändern: keine Zeile oder Spalte hinzufügen oder löschen                            | behoben |
+| ED-12 | 3     | Aus „5 \* 3 \* 2 = 30“ wird „5 3 2 = 30“                                                                                     | behoben |
+| ED-13 | 3     | `- [ ] Milch` ergibt keinen Aufgabenpunkt                                                                                    | behoben |
+| ED-14 | 4     | Ein getippter Markdown-Link bleibt Text                                                                                      | behoben |
+| ED-15 | 3     | „www.…“ im Link-Dialog ergibt einen toten Link; nach dem Ändern eines Links löscht der nächste Buchstabe den verlinkten Text | behoben |
+| ED-16 | 3     | Eine Adresse vor Komma oder Punkt wird nie zum Link                                                                          | behoben |
+| ED-17 | 2     | Ein Blick in die Quelltextansicht umgeht die Verlustwarnung                                                                  | behoben |
+| ED-18 | 3     | Mehrere markierte Tabellenzellen zählen als eine                                                                             | behoben |
+| ED-19 | 3     | Tab schreibt in Klartext, Quelltext und Codeblock nichts und verlässt den Text                                               | behoben |
+| ED-20 | 1     | Einfügen in Klartext oder Markdown-Quelltext entfernt alle Leerzeilen, auch beim Verschieben im selben Dokument              | behoben |
+| ED-21 | 2     | Das Kästchen einer Aufgabe steht in einer eigenen Zeile über dem Text                                                        | behoben |
+| ED-22 | 2     | Erledigte Aufgaben sehen im Druck unter Windows wie offene aus                                                               | behoben |
+| ED-23 | 3     | Unter einem Absatz, der mit einem Bild endet, steht eine zusätzliche Leerzeile                                               | behoben |
+| ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben |
 
 ## Noch nicht geprüft
 
