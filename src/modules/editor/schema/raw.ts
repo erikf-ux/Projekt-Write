@@ -98,6 +98,7 @@ const FOOTNOTE_REFERENCE = /^\[\^[^\]\s]+\](?!\()/;
  * next lines, also without indentation, until something else begins;
  * indented lines belong to it also after blank lines.
  */
+const FOOTNOTE_START = /^\[\^[^\]\s]+\]:/;
 const FOOTNOTE_DEFINITION =
   /^\[\^[^\]\s]+\]:(?:[ \t]*[^\s][^\n]*(?:\n(?![ \t]*(?:\n|$)|\[[^\]]+\]:| {0,3}(?:#{1,6}(?:[ \t]|\n|$)|>|[-+*][ \t]|\d{1,9}[.)][ \t]|`{3}|~{3}|\||<|(?:-[ \t]*){3,}(?:\n|$)|(?:_[ \t]*){3,}(?:\n|$)|\*{3}))[^\n]+)*|[^\n]*)(?:\n(?:[ \t]+[^\n]*|(?=\n*[ \t]+\S)))*/;
 
@@ -256,7 +257,10 @@ const FootnoteDefinition = Extension.create({
     level: 'block',
     start: (src: string) => startInParagraph(src, /^\[\^[^\]\s]+\]:/m),
     tokenize: (src: string) => {
-      const match = FOOTNOTE_DEFINITION.exec(src);
+      // Asked at every block with the whole rest of the text. WebKit looks for
+      // the long pattern in all of it, in spite of its `^`: 3 s in a document
+      // of 50,000 words without a footnote.
+      const match = FOOTNOTE_START.test(src) ? FOOTNOTE_DEFINITION.exec(src) : null;
       return match ? { type: 'pwFootnoteDefinition', raw: match[0], text: match[0] } : undefined;
     },
   },

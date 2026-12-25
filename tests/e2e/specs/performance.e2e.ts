@@ -14,7 +14,7 @@
  * words and sentences, so autosave and statistics run in between as they
  * would. A WebDriver round trip per key would measure the driver instead.
  *
- * CI machines only show the trend (section 6), so the test fails only far
+ * CI machines only show the trend (section 6), so the test fails only well
  * above the targets; the measured values are logged for the report.
  */
 import fs from 'node:fs';
@@ -28,8 +28,11 @@ import { measureTyping, percentile, summary, TYPING_LIMIT_MS, TYPING_TARGET_MS }
 
 const TARGET_WORDS = 50_000;
 const OPEN_TARGET_MS = 500;
-/** Far above the targets: only a hang or a gross regression fails on CI. */
-const OPEN_LIMIT_MS = 10 * OPEN_TARGET_MS;
+/**
+ * CI machines take 150 to 420 ms. Ten times the target once let a regression
+ * from 0.3 to 4 s pass (Phase 24, CI run 165).
+ */
+const OPEN_LIMIT_MS = 3 * OPEN_TARGET_MS;
 
 /**
  * 200 key presses: German text with umlauts, ß, punctuation and one Enter,

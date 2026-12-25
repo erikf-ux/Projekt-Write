@@ -10,10 +10,10 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 
 ## Ergebnis in Kürze
 
-- **232 belegte Befunde, alle behoben.** 29 davon betrafen Datenverlust, Sicherheit oder Absturz, 68 Funktionen, die nicht taten, was sie anbieten, 135 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
+- **235 belegte Befunde, alle behoben.** 29 davon betrafen Datenverlust, Sicherheit oder Absturz, 70 Funktionen, die nicht taten, was sie anbieten, 136 Sonderfälle und kleine Mängel. Die Liste steht in `docs/befunde-phase-24.md`.
 - **Text geht auf keinem bekannten Weg mehr verloren.** Das betraf vor allem Tippen während des Speicherns, Schließens oder Beendens, Abstürze mit externen Dateien, `.pwrite`-Dateien, die sich nicht anzeigen lassen, und Tabellen in Markdown.
 - **Die Autokorrektur verändert keine richtigen Wörter mehr:** 0 von 4.669 im Prüfkorpus, vorher 166. Sie verbessert 252 statt 125 von 440 deutschen Tippfehlern und macht dabei keine falsche Korrektur mehr (vorher 32).
-- **Tests:** 1.577 Vitest-Tests (vorher 1.070), 882 Rust-Tests (vorher 766), 25 E2E-Specs.
+- **Tests:** 1.580 Vitest-Tests (vorher 1.070), 882 Rust-Tests (vorher 766), 25 E2E-Specs.
 - **CI:** läuft (siehe unten).
 
 ## Was wurde implementiert?
@@ -30,7 +30,7 @@ Stand: 25. Dezember 2026. Zweig `claude/project-write-phase-1-6sh7n2`.
 | Sprachprüfung und Autokorrektur | 14      | Eindeutigkeit statt Raten (ADR 0046), Absätze nach ihrer Sprache                                                                                                                                                              |
 | KI-Assistent und Sicherheit     | 16      | Verständliche Meldungen, Kürzungen nur mit Hinweis, sicheres Abbrechen; hineingezogene Links ersetzen die App nicht mehr                                                                                                      |
 | App-Hülle, Bedienung, Aussehen  | 31      | Tastenkürzel wirken nicht hinter Dialogen, der Fokus bleibt, wo er hingehört, Platz auch bei 200 % Zoom, Kontrastmodus von Windows                                                                                            |
-| Gegenlesen der Behebungen       | 16      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
+| Gegenlesen der Behebungen       | 19      | Zwei Prüfer fanden Fehler in den Behebungen selbst, zwei davon der Stufe 1: Fremdtext ohne Version überschrieben, letztes vollständiges Backup verdrängt; der E2E-Lauf zeigte dazu ein stockendes Tippen mit verborgenem Mesh |
 
 Die Wünsche aus den Phasen 15 bis 23 wurden mitgeprüft. Beim Wischen (F-71) bewegte sich im Einstellungsdialog bei 50, 100, 150 und 200 % nur der Inhalt; Seite, Baum und Text dahinter blieben stehen.
 
@@ -54,7 +54,7 @@ Lokal (Container ohne Grafikkarte, Debug-Build, Linux, letzter vollständiger La
 
 ## Welche Tests wurden durchgeführt?
 
-- **`npm run check`:** Prettier, ESLint, Typprüfung, 1.577 Vitest-Tests.
+- **`npm run check`:** Prettier, ESLint, Typprüfung, 1.580 Vitest-Tests.
 - **Rust:** rustfmt, Clippy mit und ohne `--features e2e`, 882 Tests, Lizenzliste ohne Abweichung.
 - **E2E lokal (Linux):** 25 von 25 Specs mit Netzwerkaufzeichnung bestanden, keine Verbindung nach außen. In zwei Läufen davor scheiterte je einmal nur die Zeitgrenze der Galerie (51 und 52 statt 50 ms, siehe Messung).
 - **Neue Prüfungen der Phase:**
@@ -94,11 +94,15 @@ Kein bekannter Fehler der Stufen 1 und 2 ist offen. Bekannte Grenzen:
 
 ## CI
 
-| Lauf | Linux                                               | Windows                                                 |
-| ---- | --------------------------------------------------- | ------------------------------------------------------- |
-| 164  | Sperre einer eben geschlossenen Bibliothek (REV-16) | Clippy: Vergleich, der nur unter Windows immer wahr ist |
+| Lauf | Linux                                                                                                                                                     | Windows                                                                                         |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 164  | Sperre einer eben geschlossenen Bibliothek (REV-16)                                                                                                       | Clippy: Vergleich, der nur unter Windows immer wahr ist                                         |
+| 165  | Fußzeile der Startseite (REV-18); ein Test, der schon bei der Zwischenmeldung einer Wiederherstellung weiterging; Galerie einmal 54 statt höchstens 50 ms | Anfrage an eine fremde Adresse (REV-17); Fußzeile (REV-18); Import einer Textdatei ohne Meldung |
 
-Beides ist behoben. Clippy läuft seitdem auch im Container für Windows, bevor ein Stand in die CI geht. Lauf 165 steht noch aus.
+- Behoben sind die Befunde und der Test, der zu früh weiterging. Clippy läuft seit Lauf 164 auch im Container für Windows, bevor ein Stand in die CI geht.
+- **Beim Vergleich der Messwerte von Lauf 165** fiel auf, dass große Dokumente unter Linux 4 s zum Öffnen brauchten (REV-19). Das ist behoben.
+- **Galerie:** Im direkten Vergleich ist sie gegenüber Phase 23 höchstens 2 ms je Bild langsamer. Der Rest war Schwankung des Rechners; die Grenze bleibt.
+- **Import ohne Meldung:** Die Ursache ist nicht gefunden, der Fehler trat hier auch unter Last nicht auf. Der Test nennt jetzt den Zustand der App, falls er wieder fehlschlägt.
 
 ## Nächster Schritt
 

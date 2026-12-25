@@ -459,7 +459,8 @@ describe('Export, printing and backups (Phase 10)', () => {
 
   it('restores the backup into a new folder (stage 5) and opens it', async () => {
     await $('[data-testid="backup-restore"]').click();
-    await notice('wiederhergestellt');
+    // "… wird wiederhergestellt" comes first, while it still runs.
+    await notice('wiederhergestellt (Stufe 5)');
     const restored = fs
       .readdirSync(restoreParent)
       .filter((name) => name.startsWith('ProjectWrite-Wiederherstellung-'));
