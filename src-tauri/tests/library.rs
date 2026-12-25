@@ -554,3 +554,33 @@ fn snapshot(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     entries.sort();
     entries
 }
+
+/// A database of 0 bytes (full disk, crash of a sync client, repair of the
+/// file system) is no new library.
+#[tokio::test]
+async fn an_emptied_database_is_damaged_and_not_filled_with_a_new_one() {
+    let dir = common::temp_dir("pw-library-empty-db-");
+    let path = dir.path().join("lib");
+    let library = create(&path).await;
+    let meta = library
+        .documents()
+        .create("Kapitel", DocumentFormat::Md, b"# Text\n")
+        .await
+        .unwrap();
+    library.close().await;
+    let database = path.join("database/projectwrite.db");
+    for side in ["-wal", "-shm"] {
+        let _ = fs::remove_file(format!("{}{side}", database.display()));
+    }
+    fs::write(&database, b"").unwrap();
+
+    // The second time too: the first one must not have made it look whole.
+    for _ in 0..2 {
+        assert!(matches!(
+            open(&path).await,
+            Err(LibraryError::DatabaseDamaged)
+        ));
+    }
+    let file = path.join(DocumentFormat::Md.relative_path(meta.id));
+    assert_eq!(fs::read(file).unwrap(), b"# Text\n");
+}

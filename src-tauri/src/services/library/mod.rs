@@ -414,7 +414,13 @@ impl Library {
             }
             .into());
         }
-        let backup = if before > 0 && before < supported {
+        // `create` writes `library.json` after the schema: a library always
+        // has one. An empty database is what a full disk or a broken sync
+        // left; filling it would hide the loss.
+        if before == 0 {
+            return Err(LibraryError::DatabaseDamaged);
+        }
+        let backup = if before < supported {
             Some(backup_before_migration(root, database, before, generators, manifest).await?)
         } else {
             None

@@ -135,7 +135,7 @@ function type(text: string): void {
   useWorkspace.getState().edit(ID);
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   useLocale.setState({ locale: 'de' });
   useLibrary.setState({ status: open('/home/a/ProjectWrite') });
   useBackup.setState({ overview: null, error: null, progress: null, busy: false });
@@ -251,7 +251,7 @@ describe('backup', () => {
     const backend = mockBackend();
     render(<BackupPreferences />);
     await screen.findByTestId('backup-preferences');
-    let restoring: Promise<boolean> | null = null;
+    let restoring: Promise<boolean> = Promise.resolve(true);
     act(() => {
       restoring = useBackup.getState().restore();
     });
