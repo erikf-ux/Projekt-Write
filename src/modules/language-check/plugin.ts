@@ -168,6 +168,10 @@ function startOf(
  * kurze Absätze erben die Sprache"); it is part of the cache key, so the
  * result is the same for the same text after the same language. Longer
  * parts are detected by Rust and need no predecessor.
+ *
+ * Short parts at the beginning, such as a title, have no predecessor: they
+ * inherit from the first longer part. While that one is not checked yet they
+ * are left out, so that a title is not marked in the wrong language first.
  */
 function walkParts(
   doc: ProseMirrorNode,
@@ -178,31 +182,62 @@ function walkParts(
   const detect = checkSettings().detect;
   let previous: string | null = null;
   let before = '';
+  const pass = (
+    item: Pick<VisitedPart, 'part' | 'position' | 'node' | 'start'>,
+    short: boolean,
+  ): VisitedPart => {
+    const { part, start } = item;
+    const inherit = short ? previous : null;
+    const key = cacheKey(documentKey, epoch, part, inherit, start);
+    const checked = cache.get(key);
+    if (checked && !part.language) {
+      previous = checked.language;
+    }
+    const visited = { ...item, key, inherit, checked };
+    visit(visited);
+    return visited;
+  };
+  // The short parts at the beginning, until a longer one was found.
+  let title: Pick<VisitedPart, 'part' | 'position' | 'node' | 'start'>[] | null = detect ? [] : null;
   doc.descendants((node, pos, parent, index) => {
     if (!node.isTextblock) {
       return true;
     }
     const block = blockText(node);
     for (const part of block?.parts ?? []) {
-      const inherit = detect && !part.language && isShort(part.text) ? previous : null;
-      const start = startOf(part, before, parent, index === 0);
-      const key = cacheKey(documentKey, epoch, part, inherit, start);
-      const checked = cache.get(key);
-      if (checked && !part.language) {
-        previous = checked.language;
+      const item = { part, position: pos, node, start: startOf(part, before, parent, index === 0) };
+      const short = detect && !part.language && isShort(part.text);
+      if (title && short) {
+        title.push(item);
+        continue;
       }
-      visit({ part, position: pos, node, key, inherit, start, checked });
+      const { checked } = pass(item, short);
+      if (title && !part.language) {
+        const waiting = title;
+        title = null;
+        if (checked) {
+          for (const early of waiting) {
+            pass(early, true);
+          }
+          previous = checked.language;
+        }
+      }
     }
     // Empty paragraphs often stand after the salutation of a letter.
     before = block?.text.trimEnd() || before;
     return false;
   });
+  // Nothing but short parts.
+  for (const early of title ?? []) {
+    pass(early, true);
+  }
 }
 
 /**
  * The text that shows the language of a word in `part`, so that it is
- * corrected in the language the check uses: the part itself, or the last
- * longer one before a short part. The end of a long text is enough.
+ * corrected in the language the check uses: the part itself, or for a short
+ * part the last longer one before it, at the beginning of the document the
+ * first one after it. The end of a long text is enough.
  */
 function languageText(doc: ProseMirrorNode, position: number, block: BlockText, part: CheckPart): string {
   const parts: CheckPart[] = [];
@@ -213,7 +248,15 @@ function languageText(doc: ProseMirrorNode, position: number, block: BlockText, 
     });
     parts.push(...block.parts.slice(0, block.parts.indexOf(part)));
   }
-  const long = parts.reverse().find((other) => !other.language && !isShort(other.text));
+  const isLong = (other: CheckPart) => !other.language && !isShort(other.text);
+  let long = parts.reverse().find(isLong);
+  if (!long && isShort(part.text) && position <= LOOK_BACK) {
+    const after = position + (doc.nodeAt(position)?.nodeSize ?? 0);
+    doc.nodesBetween(after, Math.min(doc.content.size, after + LOOK_BACK), (node) => {
+      long ??= (blockText(node)?.parts ?? []).find(isLong);
+      return !node.isTextblock && !long;
+    });
+  }
   // Half a character at the cut would be no valid text for Rust.
   return (long ?? part).text.slice(-LANGUAGE_TEXT).replace(/^[\uDC00-\uDFFF]/, '');
 }
