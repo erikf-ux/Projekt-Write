@@ -120,6 +120,10 @@ pub enum ErrorCode {
     FileExists,
     /// The chosen encoding cannot represent a character of the text.
     FileUnencodable,
+    /// Project Write does not open files with this extension.
+    FileTypeUnsupported,
+    /// The name for a new code file has no extension of a code language.
+    CodeFileType,
     /// No version with this id (removed by the retention rules?).
     VersionNotFound,
     /// A stored version does not match its checksum.
@@ -259,7 +263,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// All codes, used by tests to verify that every message key is translated.
-    pub const ALL: [ErrorCode; 115] = [
+    pub const ALL: [ErrorCode; 117] = [
         ErrorCode::InvalidInput,
         ErrorCode::Database,
         ErrorCode::SchemaTooNew,
@@ -309,6 +313,8 @@ impl ErrorCode {
         ErrorCode::FileReadOnly,
         ErrorCode::FileExists,
         ErrorCode::FileUnencodable,
+        ErrorCode::FileTypeUnsupported,
+        ErrorCode::CodeFileType,
         ErrorCode::VersionNotFound,
         ErrorCode::VersionDamaged,
         ErrorCode::SubnetNotFound,
@@ -429,6 +435,8 @@ impl ErrorCode {
             ErrorCode::FileReadOnly => "error.fileReadOnly",
             ErrorCode::FileExists => "error.fileExists",
             ErrorCode::FileUnencodable => "error.fileUnencodable",
+            ErrorCode::FileTypeUnsupported => "error.fileTypeUnsupported",
+            ErrorCode::CodeFileType => "error.codeFileType",
             ErrorCode::VersionNotFound => "error.versionNotFound",
             ErrorCode::VersionDamaged => "error.versionDamaged",
             ErrorCode::SubnetNotFound => "error.subnetNotFound",

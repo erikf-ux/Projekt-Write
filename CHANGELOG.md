@@ -112,6 +112,7 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Tastenkürzel und Menüleiste wirken nicht mehr hinter einem offenen Dialog. Dialoge setzen die Schreibmarke in ihr Eingabefeld, und lange Dialoge scrollen nur in ihrem Inhalt.
 - `F2` im Explorer benennt die gewählte Zeile um. Umbenennen, Filtern und die Pfadzeile holen den Explorer nach vorn.
 - Der aktive Tab bleibt auch bei vielen Tabs sichtbar. Kleine Fenster mit starker Vergrößerung behalten Platz zum Schreiben.
+- Bei vielen Tabs bleibt von jedem Titel mehr zu lesen. Die Meldung zu einem unbekannten Dateityp nennt auch Code-Dateien.
 - Fehlermeldungen bleiben stehen, bis sie gelesen sind. Mit erzwungenen Farben (hoher Kontrast) bleiben Auswahl und Häkchen sichtbar.
 - Mengenangaben stehen in der richtigen Form, zum Beispiel „1 Seite“ und „1 Dokument“.
 - In der Auswahl für Bilder und PDF-Verweise zeigen PDFs ohne Vorschau ihr Symbol statt eines defekten Bildes.

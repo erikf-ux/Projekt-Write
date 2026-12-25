@@ -267,15 +267,18 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Aussehen
 
-| Nr.   | Stufe | Befund                                                                   | Stand   |
-| ----- | ----- | ------------------------------------------------------------------------ | ------- |
-| VIS-1 | 3     | Mengenangaben mit 1 stehen in der Mehrzahl („1 Seiten“)                  | behoben |
-| VIS-2 | 3     | PDFs ohne Vorschau zeigen im Auswahldialog ein defektes Bild             | behoben |
-| VIS-3 | 4     | Linien streichen die Beschriftungen im Mesh durch                        | behoben |
-| VIS-4 | 4     | Lange Zeilen im Versionsvergleich laufen unter der Zeilennummer weiter   | behoben |
-| VIS-5 | 4     | „Automatisch anordnen“ rutscht im Mesh allein in eine zweite Zeile       | behoben |
-| VIS-6 | 4     | Zwischen „Nicht zugeordnet“ und dem Titel fehlt das Trennzeichen im Pfad | behoben |
-| VIS-7 | 4     | „nächste Cluster-Farbe“ im Subnetz-Dialog ist unverständlich             | behoben |
+| Nr.    | Stufe | Befund                                                                                                                  | Stand   |
+| ------ | ----- | ----------------------------------------------------------------------------------------------------------------------- | ------- |
+| VIS-1  | 3     | Mengenangaben mit 1 stehen in der Mehrzahl („1 Seiten“)                                                                 | behoben |
+| VIS-2  | 3     | PDFs ohne Vorschau zeigen im Auswahldialog ein defektes Bild                                                            | behoben |
+| VIS-3  | 4     | Linien streichen die Beschriftungen im Mesh durch                                                                       | behoben |
+| VIS-4  | 4     | Lange Zeilen im Versionsvergleich laufen unter der Zeilennummer weiter                                                  | behoben |
+| VIS-5  | 4     | „Automatisch anordnen“ rutscht im Mesh allein in eine zweite Zeile                                                      | behoben |
+| VIS-6  | 4     | Zwischen „Nicht zugeordnet“ und dem Titel fehlt das Trennzeichen im Pfad                                                | behoben |
+| VIS-7  | 4     | „nächste Cluster-Farbe“ im Subnetz-Dialog ist unverständlich                                                            | behoben |
+| VIS-8  | 4     | Bei vielen Tabs sind die Titel auf wenige Buchstaben gekürzt                                                            | behoben |
+| VIS-9  | 4     | Bei starker Vergrößerung ist „Neues Dokument“ im Explorer abgeschnitten und der Titel in der Pfadzeile verschwindet     | behoben |
+| VIS-10 | 3     | Die Meldung zu einem unbekannten Dateityp verschweigt Code-Dateien; „Neue Code-Datei“ sagt nicht, dass die Endung fehlt | behoben |
 
 ## Noch nicht geprüft
 

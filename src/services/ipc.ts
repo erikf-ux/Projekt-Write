@@ -425,6 +425,8 @@ const errorCodes: Record<ErrorCode, true> = {
   FILE_READ_ONLY: true,
   FILE_EXISTS: true,
   FILE_UNENCODABLE: true,
+  FILE_TYPE_UNSUPPORTED: true,
+  CODE_FILE_TYPE: true,
   VERSION_NOT_FOUND: true,
   VERSION_DAMAGED: true,
   SUBNET_NOT_FOUND: true,

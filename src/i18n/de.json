@@ -187,6 +187,8 @@
   "error.fileReadOnly": "Die Datei kann nicht geschrieben werden (schreibgeschützt oder keine Berechtigung).",
   "error.fileSystem": "Eine Datei konnte nicht gelesen oder geschrieben werden.",
   "error.fileUnencodable": "Das Zeichen „{character}“ ({codePoint}) lässt sich in dieser Kodierung nicht speichern.",
+  "error.fileTypeUnsupported": "Project Write öffnet diesen Dateityp nicht. Möglich sind Textdateien (.txt), Markdown (.md), Rich Text (.pwrite) und Code, zum Beispiel .js oder .py.",
+  "error.codeFileType": "Dem Namen fehlt die Endung einer Code-Datei, zum Beispiel .js, .py oder .html.",
   "error.fileUnknown": "Die Datei ist nicht mehr geöffnet.",
   "error.folderIsLibrary": "In diesem Ordner liegt bereits eine Bibliothek.",
   "error.folderNotEmpty": "Der Ordner enthält andere Dateien. Bitte wählen Sie einen leeren Ordner.",

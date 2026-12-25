@@ -243,7 +243,12 @@ pub async fn external_new_code(
     let info = blocking(&state.external, move |external| {
         external.create_code_file(&target)
     })
-    .await?;
+    .await
+    .map_err(|error| match error.code {
+        // The save dialog is still in mind: say what the name lacks.
+        ErrorCode::FileTypeUnsupported => CommandError::new(ErrorCode::CodeFileType),
+        _ => error,
+    })?;
     log::info!("code file {} created", info.id);
     Ok(Some(info))
 }
@@ -583,7 +588,7 @@ pub(crate) fn external_error(error: ExternalError) -> CommandError {
     match error {
         ExternalError::Unknown => CommandError::new(ErrorCode::FileUnknown),
         ExternalError::Missing => CommandError::new(ErrorCode::FileMissing),
-        ExternalError::UnsupportedType => CommandError::new(ErrorCode::ImportUnsupportedType),
+        ExternalError::UnsupportedType => CommandError::new(ErrorCode::FileTypeUnsupported),
         ExternalError::TooLarge => CommandError::new(ErrorCode::DocumentTooLarge),
         ExternalError::NotText => CommandError::new(ErrorCode::DocumentNotText),
         ExternalError::InvalidPwrite => CommandError::new(ErrorCode::PwriteInvalid),

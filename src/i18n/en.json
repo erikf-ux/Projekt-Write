@@ -187,6 +187,8 @@
   "error.fileReadOnly": "The file cannot be written (read-only or no permission).",
   "error.fileSystem": "A file could not be read or written.",
   "error.fileUnencodable": "The character “{character}” ({codePoint}) cannot be saved in this encoding.",
+  "error.fileTypeUnsupported": "Project Write does not open this file type. Text files (.txt), Markdown (.md), rich text (.pwrite) and code, for example .js or .py, are possible.",
+  "error.codeFileType": "The name needs the extension of a code file, for example .js, .py or .html.",
   "error.fileUnknown": "The file is no longer open.",
   "error.folderIsLibrary": "This folder already contains a library.",
   "error.folderNotEmpty": "The folder contains other files. Please choose an empty folder.",

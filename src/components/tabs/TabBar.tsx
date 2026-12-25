@@ -230,7 +230,7 @@ export function TabBar({
               data-tab={tab.id}
               data-unsaved={tab.marker === 'unsaved' ? true : undefined}
               title={tab.tooltip ?? tab.title}
-              className={`text-ui group relative flex max-w-56 min-w-24 cursor-default items-center gap-2 border-r border-muted/40 pr-1 pl-3 focus-visible:outline-offset-[-2px] ${
+              className={`text-ui group relative flex max-w-56 min-w-36 cursor-default items-center gap-2 border-r border-muted/40 pr-1 pl-3 focus-visible:outline-offset-[-2px] ${
                 selected ? 'bg-surface text-fg' : 'text-muted'
               } ${dropIndex === index ? 'border-l-2 border-l-accent' : ''}`}
               onClick={() => {

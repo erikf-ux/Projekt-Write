@@ -909,11 +909,14 @@ export function Explorer({ onNewDocument, newDocumentShortcut, renameShortcut }:
   const [tagListOpen, setTagListOpen] = useState(false);
   return (
     <section aria-labelledby="explorer-title" className="flex h-full min-h-0 flex-col" data-testid="explorer">
-      <header className="flex h-9 shrink-0 items-center justify-between px-3">
-        <h2 id="explorer-title" className="text-ui font-semibold tracking-wide text-muted uppercase">
+      <header className="flex h-9 shrink-0 items-center justify-between gap-1 px-3">
+        <h2
+          id="explorer-title"
+          className="text-ui min-w-0 truncate font-semibold tracking-wide text-muted uppercase"
+        >
           {t('explorer.title')}
         </h2>
-        <div className="flex items-center">
+        <div className="flex shrink-0 items-center">
           <button
             type="button"
             className={`inline-flex size-7 items-center justify-center rounded-pw hover:bg-surface ${

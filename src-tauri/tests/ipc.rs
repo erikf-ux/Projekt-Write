@@ -1904,7 +1904,15 @@ fn external_files_refuse_binary_content_and_foreign_types() {
     let csv = user_file(&app, "tabelle.csv", b"a;b\n");
     app.picker.push(Some(csv));
     let error = call(&app, "external_open", json!({ "title": "Öffnen" })).unwrap_err();
-    assert_error_code(&error, "IMPORT_UNSUPPORTED_TYPE");
+    assert_error_code(&error, "FILE_TYPE_UNSUPPORTED");
+    // A new code file needs the extension of a code language.
+    for name in ["notiz", "notiz.md"] {
+        let target = app.path(&format!("Eigene Dateien/{name}"));
+        app.picker.push(Some(target.clone()));
+        let error = call(&app, "external_new_code", json!({ "title": "Neu" })).unwrap_err();
+        assert_error_code(&error, "CODE_FILE_TYPE");
+        assert!(!target.exists());
+    }
     app.shut_down();
 }
 
@@ -2158,7 +2166,7 @@ fn files_from_start_arguments_open_as_library_documents_or_external_files() {
     assert_eq!(targets[2]["kind"], "failed");
     assert_eq!(targets[2]["name"], "fehlt.md");
     assert_error_code(&targets[2]["error"], "FILE_MISSING");
-    assert_error_code(&targets[3]["error"], "IMPORT_UNSUPPORTED_TYPE");
+    assert_error_code(&targets[3]["error"], "FILE_TYPE_UNSUPPORTED");
     // Taken once.
     assert_eq!(
         call(&app, "open_requests_take", json!({})).unwrap(),

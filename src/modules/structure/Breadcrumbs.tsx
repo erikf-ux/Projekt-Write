@@ -46,11 +46,11 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
     >
       <ol className="flex min-w-0 items-center gap-1">
         {path.length === 0 ? (
-          <li className="flex shrink-0 items-center gap-1">
+          <li className="flex min-w-0 items-center gap-1">
             <button
               type="button"
               data-crumb="unassigned"
-              className="rounded-pw px-1 hover:bg-sidebar hover:text-fg"
+              className="truncate rounded-pw px-1 hover:bg-sidebar hover:text-fg"
               onClick={() => {
                 useExplorer.getState().revealRow(`unassigned:${documentId}`);
               }}
@@ -76,7 +76,7 @@ export function Breadcrumbs({ documentId, title }: BreadcrumbsProps) {
             <span aria-hidden="true">›</span>
           </li>
         ))}
-        <li className="min-w-0 truncate text-fg" aria-current="page" title={title}>
+        <li className="min-w-12 truncate text-fg" aria-current="page" title={title}>
           {title}
         </li>
       </ol>
