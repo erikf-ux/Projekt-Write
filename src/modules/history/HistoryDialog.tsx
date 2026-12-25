@@ -328,7 +328,7 @@ function Comparison({ rows }: { rows: readonly SideBySideRow[] }) {
             <button
               type="button"
               aria-expanded={false}
-              className="flex w-full items-center gap-2 bg-sidebar px-2 py-1 font-sans text-muted hover:text-fg"
+              className="flex w-full items-center gap-2 bg-sidebar px-2 py-1 font-sans text-muted hover:text-fg focus-visible:outline-offset-[-2px]"
               onClick={() => {
                 open(stretch);
               }}
@@ -375,7 +375,7 @@ function Comparison({ rows }: { rows: readonly SideBySideRow[] }) {
         tabIndex={0}
         role="region"
         aria-label={t('history.comparison')}
-        className="mt-3 max-h-[60vh] overflow-auto rounded-pw border border-muted/40"
+        className="mt-3 max-h-[60vh] overflow-auto rounded-pw border border-muted/40 focus-visible:outline-offset-[-2px]"
       >
         <table className="text-ui w-full table-fixed border-collapse font-mono" data-testid="history-table">
           <thead className="sticky top-0 bg-sidebar">
