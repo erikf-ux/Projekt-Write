@@ -2,6 +2,9 @@ import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { translate, useLocale } from '@/i18n';
+import { useWorkspace, type OpenDocument } from '@/modules/documents/workspaceStore';
+import { openCodeSession } from '@/modules/editor/code/codeSession';
+import { closeAllSessions, openSession } from '@/modules/editor/session';
 import { useUi } from '@/modules/settings/uiStore';
 import type { AiKeyStatus } from '@/types/generated/AiKeyStatus';
 import type { AiPreview } from '@/types/generated/AiPreview';
@@ -421,5 +424,31 @@ describe('the side bar KI-Assistent', () => {
     fireEvent.click(await screen.findByTestId('ai-send'));
     expect(await screen.findByTestId('ai-note')).toHaveTextContent(t('ai.panel.noEditor'));
     expect(requests(calls, 'ai_prepare')).toHaveLength(0);
+  });
+
+  it('puts only the code of an answer into a code file, and the whole answer into a text', async () => {
+    const answer = 'So geht es:\n\n```python\nprint(1)\n```\n\nMehr braucht es nicht.';
+    const turn = { answer, provider: 'claude' as const, model: null, truncated: false };
+    mockCommands({ ai_key_status: () => claudeKey });
+    const surface = { label: 'Text', editable: true, onChange: () => undefined, onBlur: () => undefined };
+    const code = openCodeSession({
+      ...surface,
+      id: 'ext:code',
+      text: '',
+      language: 'python',
+      fileName: 'a.py',
+    });
+    const text = openSession({ ...surface, id: 'notiz', format: 'txt', text: '' });
+    const document = { readOnly: false } as OpenDocument;
+    useWorkspace.setState({ active: 'ext:code', open: { 'ext:code': document, notiz: document } });
+    useAi.setState({ settings: on, conversation: [{ ...turn, question: { text: '?', attachment: null } }] });
+    render(<AiPanel />);
+    fireEvent.click(await screen.findByTestId('ai-insert'));
+    expect(code.text()).toBe('print(1)');
+    useWorkspace.setState({ active: 'notiz' });
+    fireEvent.click(screen.getByTestId('ai-insert'));
+    expect(text.text()).toBe(answer);
+    useWorkspace.setState({ active: null, open: {} });
+    closeAllSessions();
   });
 });

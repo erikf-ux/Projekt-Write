@@ -24,6 +24,7 @@ import {
   type AiTurn,
 } from './aiStore';
 import { PROVIDER_KEYS } from './AiPreviewDialog';
+import { codeOfAnswer } from './answerCode';
 
 export const AI_QUESTION_ID = 'pw-ai-question';
 
@@ -67,7 +68,7 @@ function Turn({ turn, onNote }: { turn: AiTurn; onNote: (note: Note) => void }) 
       onNote({ key: 'ai.panel.noEditor', tone: 'error' });
       return;
     }
-    session.insertText(turn.answer);
+    session.insertText(session.kind === 'code' ? codeOfAnswer(turn.answer) : turn.answer);
     onNote({ key: 'ai.panel.inserted', tone: 'info' });
   };
   return (
