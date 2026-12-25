@@ -376,11 +376,14 @@ pub fn answer_request(
     }
 }
 
-/// The request for the provider's list of models.
+/// The request for the provider's list of models: as many in one answer as
+/// the provider gives. Without that Claude names 20 and Gemini 50, and the
+/// rest would be missing without a word. OpenAI always names all.
 pub fn models_request(provider: AiProvider, origin: &str) -> Built {
     let url = match provider {
-        AiProvider::Claude | AiProvider::Openai => format!("{origin}/v1/models"),
-        AiProvider::Gemini => format!("{origin}/v1beta/models"),
+        AiProvider::Claude => format!("{origin}/v1/models?limit=1000"),
+        AiProvider::Openai => format!("{origin}/v1/models"),
+        AiProvider::Gemini => format!("{origin}/v1beta/models?pageSize=1000"),
     };
     let mut headers = base_headers(origin, &[], false);
     if provider == AiProvider::Claude {
@@ -871,7 +874,7 @@ mod tests {
         assert_eq!(built.method, "GET");
         assert_eq!(
             built.url,
-            "https://generativelanguage.googleapis.com/v1beta/models"
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000"
         );
         assert!(built.body.is_empty());
         let names: Vec<&str> = built
@@ -881,7 +884,7 @@ mod tests {
             .collect();
         assert_eq!(names, ["host", "accept", "x-goog-api-key"]);
         let claude = models_request(AiProvider::Claude, AiProvider::Claude.origin());
-        assert_eq!(claude.url, "https://api.anthropic.com/v1/models");
+        assert_eq!(claude.url, "https://api.anthropic.com/v1/models?limit=1000");
         assert_eq!(
             header(&claude.headers_masked(), "anthropic-version"),
             Some("2026-10-21")

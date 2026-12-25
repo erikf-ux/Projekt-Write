@@ -31,11 +31,11 @@ Auf Rückfrage entschied der Auftraggeber am selben Tag für Weg (1), „Opt-in 
    - Rust lehnt jeden KI-Befehl mit dem Fehlercode `AI_DISABLED` ab (Meldung `error.aiDisabled`), auch wenn ihn die Oberfläche doch schickt. Ausgenommen sind nur das Lesen und Setzen des Schalters selbst (`ai_settings_get`, `ai_settings_set`). (Paket D: Der Entwurf schrieb `ai.disabled`; Fehlercodes heißen in der App durchgehend so wie `AI_DISABLED`.)
 2. **Drei Anbieter mit festen Adressen.** Nur HTTPS, keine Weiterleitungen, kein anderer Host:
 
-   | Anbieter           | Antwort                                                                                 | Modellliste                                                   |
-   | ------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-   | Claude (Anthropic) | `POST https://api.anthropic.com/v1/messages`                                            | `GET https://api.anthropic.com/v1/models`                     |
-   | ChatGPT (OpenAI)   | `POST https://api.openai.com/v1/chat/completions`                                       | `GET https://api.openai.com/v1/models`                        |
-   | Gemini (Google)    | `POST https://generativelanguage.googleapis.com/v1beta/models/{Modell}:generateContent` | `GET https://generativelanguage.googleapis.com/v1beta/models` |
+   | Anbieter           | Antwort                                                                                 | Modellliste                                                                 |
+   | ------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+   | Claude (Anthropic) | `POST https://api.anthropic.com/v1/messages`                                            | `GET https://api.anthropic.com/v1/models?limit=1000`                        |
+   | ChatGPT (OpenAI)   | `POST https://api.openai.com/v1/chat/completions`                                       | `GET https://api.openai.com/v1/models`                                      |
+   | Gemini (Google)    | `POST https://generativelanguage.googleapis.com/v1beta/models/{Modell}:generateContent` | `GET https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000` |
 
 3. **Der eigene Schlüssel liegt im Schlüsselbund des Systems.**
    - Windows: Anmeldeinformationsverwaltung. Linux: Secret Service, etwa der GNOME-Schlüsselbund oder KWallet.

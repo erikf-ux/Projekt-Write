@@ -85,7 +85,7 @@ function answerFor(method: string, path: string, headers: [string, string][]): S
       }),
     };
   }
-  if (method === 'GET' && path === '/v1/models') {
+  if (method === 'GET' && path.split('?')[0] === '/v1/models') {
     // Anthropic and OpenAI share the path; the key header tells them apart.
     return header('authorization')
       ? { status: 200, body: json({ object: 'list', data: [{ id: 'gpt-test-mini' }, { id: 'gpt-test' }] }) }
@@ -100,7 +100,7 @@ function answerFor(method: string, path: string, headers: [string, string][]): S
           }),
         };
   }
-  if (method === 'GET' && path === '/v1beta/models') {
+  if (method === 'GET' && path.split('?')[0] === '/v1beta/models') {
     return {
       status: 200,
       body: json({

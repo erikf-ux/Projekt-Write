@@ -338,7 +338,7 @@ describe('AI assistant (Phase 23)', () => {
     await $('[data-testid="ai-models-load"]').click();
     const preview = await previewed();
     expect(preview.provider).toBe(de['ai.provider.claude']);
-    expect(preview.url).toBe(`GET ${origin}/v1/models`);
+    expect(preview.url).toBe(`GET ${origin}/v1/models?limit=1000`);
     expect(preview.modelsOnly).toBe(true);
     expect(preview.body).toBe('');
     expect(preview.cancelFocused).toBe(true);
@@ -511,7 +511,7 @@ describe('AI assistant (Phase 23)', () => {
     await aiControl.reset();
     await $('[data-testid="ai-models-load"]').click();
     preview = await previewed();
-    expect(preview.url).toBe(`GET ${origin}/v1beta/models`);
+    expect(preview.url).toBe(`GET ${origin}/v1beta/models?pageSize=1000`);
     await sendPreviewed();
     // Only models that answer (generateContent) are listed.
     expect(await listedModels()).toEqual(['gemini-test']);
