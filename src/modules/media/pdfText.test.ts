@@ -85,6 +85,16 @@ describe('text of PDFs for the search', () => {
     ).toBe('Die Zugspitze\nim Winter');
   });
 
+  it('joins words that were divided at the end of a line', () => {
+    const lines = (...parts: string[]) => pageText(parts.map((str) => ({ str, hasEOL: true }))).trimEnd();
+    // Typeset PDFs divide words; the search must find "Krankenhaus".
+    expect(lines('im Kran-', 'kenhaus am', 'Stadt\u00ad', 'rand')).toBe('im Krankenhaus am\nStadtrand');
+    // Real hyphens stay.
+    expect(lines('Baden-', 'Württemberg, Nord-', 'und Ostsee, 1990-', '2000')).toBe(
+      'Baden-\nWürttemberg, Nord-\nund Ostsee, 1990-\n2000',
+    );
+  });
+
   it('reads every pending PDF page by page and reports those it cannot read', async () => {
     pending = ['a', 'b', 'c'];
     files = {

@@ -1261,20 +1261,18 @@ impl Structure {
             };
             stack.pop()
         };
-        let Some(change) = change else {
+        let Some(mut change) = change else {
             return Ok(None);
-        };
-        let (expected, target) = if undo {
-            (&change.after, &change.before)
-        } else {
-            (&change.before, &change.after)
         };
         let result = async {
             let mut transaction = self.database.writer().begin().await?;
             let current = capture(&mut transaction, &change.keys).await?;
+            let expected = if undo { &change.after } else { &change.before };
             if current != *expected {
                 return Err(StructureError::Changed);
             }
+            include_others(&mut transaction, &mut change, undo).await?;
+            let target = if undo { &change.before } else { &change.after };
             apply(&mut transaction, &change.keys, target).await?;
             transaction.commit().await?;
             Ok::<_, StructureError>(())
@@ -1642,6 +1640,78 @@ async fn capture(
         snapshot.elements.insert(element.clone(), snapshot_of);
     }
     Ok(snapshot)
+}
+
+/// Copies and imports give elements subnets and tags without a step of their
+/// own. When replaying `change` removes such a subnet or tag, these elements
+/// would lose it for good; so they join the step, and the step back returns
+/// it. Two cases need no loss at all: a tag that came with tagging one
+/// element stays while others carry it, and merging tags takes everyone along.
+async fn include_others(
+    connection: &mut SqliteConnection,
+    change: &mut Change,
+    undo: bool,
+) -> Result<(), StructureError> {
+    let action = change.step.action;
+    let known = change.keys.elements.clone();
+    let (current, target) = if undo {
+        (&mut change.after, &mut change.before)
+    } else {
+        (&mut change.before, &mut change.after)
+    };
+    let mut others = BTreeSet::new();
+    let mut gone = BTreeSet::new();
+    let subnets: Vec<String> = current.subnets.keys().cloned().collect();
+    for id in subnets {
+        if target.subnets.get(&id).is_some_and(Option::is_none) {
+            others.extend(rows::members_of(connection, &id).await?);
+            gone.insert(id);
+        }
+    }
+    let mut heir = None;
+    let tags: Vec<(String, Option<TagRow>)> = current.tags.clone().into_iter().collect();
+    for (id, row) in tags {
+        if target.tags.get(&id).is_some_and(Option::is_none) {
+            let carriers = rows::tagged_with(connection, &id).await?;
+            if action == StructureAction::DocumentTag
+                && carriers.iter().any(|element| !known.contains(element))
+            {
+                target.tags.insert(id, row);
+                continue;
+            }
+            others.extend(carriers);
+            gone.insert(id);
+        } else if action == StructureAction::TagMerge && !undo {
+            heir = Some(id);
+        }
+    }
+    for element in others.difference(&known) {
+        let keys = Keys {
+            elements: BTreeSet::from([element.clone()]),
+            ..Keys::default()
+        };
+        let Some(Some(now)) = capture(connection, &keys).await?.elements.remove(element) else {
+            continue;
+        };
+        let mut then = now.clone();
+        then.memberships.retain(|m| !gone.contains(&m.subnet_id));
+        then.memberships = with_primary(then.memberships);
+        let mut tags: Vec<ElementTagRow> = Vec::new();
+        for mut tag in std::mem::take(&mut then.tags) {
+            if gone.contains(&tag.tag_id) {
+                let Some(heir) = &heir else { continue };
+                tag.tag_id.clone_from(heir);
+            }
+            if !tags.iter().any(|t| t.tag_id == tag.tag_id) {
+                tags.push(tag);
+            }
+        }
+        then.tags = tags;
+        current.elements.insert(element.clone(), Some(now));
+        target.elements.insert(element.clone(), Some(then));
+        change.keys.elements.insert(element.clone());
+    }
+    Ok(())
 }
 
 /// Writes `target` for the rows of `keys` (see the module documentation).

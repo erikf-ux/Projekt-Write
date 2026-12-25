@@ -289,16 +289,22 @@ impl SearchIndex {
         let limit = options.limit.clamp(1, MAX_HITS);
         let filters = filters(options);
         let reader = self.database.reader();
+        let exact_terms = serde_json::to_string(&expressions.exact_terms).unwrap_or_default();
         let mut hits: Vec<SearchHit> = rows::search_words(
             reader,
             words,
             expressions.exact.as_deref(),
+            &exact_terms,
             &filters,
             i64::from(limit),
         )
         .await?
         .into_iter()
         .filter_map(|row| hit(row, SearchMatch::Words))
+        .map(|mut hit| {
+            mark_signs(&mut hit.snippet, &query::terms(&input));
+            hit
+        })
         .collect();
         let remaining = limit.saturating_sub(u32::try_from(hits.len()).unwrap_or(limit));
         if remaining > 0
@@ -401,6 +407,39 @@ pub fn snippet_parts(snippet: &str) -> Vec<SnippetPart> {
     }
     flush(&mut current, hit, &mut parts);
     parts
+}
+
+/// The words index knows `C++` as `c`: it marks the `C` alone, and every
+/// other lone `C` as well. Marks of such a word take its sign in; when one
+/// did, the marks without the sign go, because opening a hit jumps to the
+/// first mark.
+fn mark_signs(parts: &mut Vec<SnippetPart>, terms: &[String]) {
+    let mut whole = Vec::new();
+    for term in terms.iter().filter(|term| term.ends_with(['+', '#'])) {
+        let word = term.trim_end_matches(['+', '#']);
+        let sign = &term[word.len()..];
+        let mut completed = false;
+        for index in 0..parts.len().saturating_sub(1) {
+            if parts[index].hit
+                && parts[index].text.to_lowercase() == word
+                && !parts[index + 1].hit
+                && parts[index + 1].text.starts_with(sign)
+            {
+                parts[index].text.push_str(sign);
+                parts[index + 1].text.drain(..sign.len());
+                completed = true;
+            }
+        }
+        if completed && !terms.iter().any(|other| other == word) {
+            whole.push(word);
+        }
+    }
+    for part in parts.iter_mut() {
+        if part.hit && whole.contains(&part.text.to_lowercase().as_str()) {
+            part.hit = false;
+        }
+    }
+    parts.retain(|part| !part.text.is_empty());
 }
 
 #[cfg(test)]

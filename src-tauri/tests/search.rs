@@ -223,6 +223,116 @@ async fn signs_and_quotes_raise_no_error() {
     library.close().await;
 }
 
+/// One text and one search each, as people type them.
+#[tokio::test]
+async fn what_people_type_finds_what_they_mean() {
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    let cases = [
+        // Every umlaut and every ß of a word varies on its own.
+        ("Die Steuerprüfung kommt", "Steuerpruefung"),
+        ("Am Ende der Wasserstraße", "Wasserstrasse"),
+        ("Wasserstrasse in Basel", "Wasserstraße"),
+        ("Eine Feuertür", "Feuertuer"),
+        ("Alle Abenteuerbücher", "Abenteuerbuecher"),
+        ("In der Messestraße", "Messestrasse"),
+        // Signs around a word do not belong to it.
+        ("die rote Katze schläft", "\"rote Katze\""),
+        ("die graue Katze schläft", "„graue Katze“"),
+        ("Haus am See", "(Haus)"),
+        ("Wo ist der Schlüssel", "Schlüssel?"),
+        ("Hund und Esel", "Hund, Esel"),
+        ("ein Stern", "ster*"),
+        ("50 % Rabatt", "50%"),
+        // Signs inside a word: whatever stands there.
+        ("wie geht’s dir", "geht's"),
+        ("wie steht's um uns", "steht’s"),
+        ("Baden\u{2011}Württemberg", "Baden-Württemberg"),
+        ("Rheinland Pfalz", "Rheinland-Pfalz"),
+        ("eine E-Mail schreiben", "e-mail"),
+        ("am 24.12.2026", "24.12."),
+        ("kostet 3,50 Euro", "3,50"),
+        // Characters without width, and umlauts in two characters.
+        ("ins Kranken\u{ad}haus", "Krankenhaus"),
+        ("ins Kran\u{200b}kenbett", "Krankenbett"),
+        ("in der Apotheke", "Apo\u{ad}theke"),
+        ("Frau Mueller", "Mu\u{308}ller"),
+    ];
+    let mut documents = Vec::new();
+    for (text, _) in cases {
+        documents.push(document(&library, "Text", DocumentFormat::Txt, text).await);
+    }
+    let missed: Vec<_> = {
+        let mut missed = Vec::new();
+        for ((text, query), meta) in cases.iter().zip(&documents) {
+            if !found(&search(&library, query).await, meta) {
+                missed.push((text, query));
+            }
+        }
+        missed
+    };
+    assert!(missed.is_empty(), "{missed:#?}");
+    library.close().await;
+}
+
+#[tokio::test]
+async fn words_with_signs_are_found_in_tags_and_file_names() {
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    let film = document(&library, "Film", DocumentFormat::Txt, "Notizen").await;
+    let course = document(&library, "Kurs", DocumentFormat::Txt, "Vitamin C").await;
+    library
+        .structure()
+        .tag_by_names(film.id, &["Sci-Fi".to_owned()])
+        .await
+        .unwrap();
+    library
+        .structure()
+        .tag_by_names(course.id, &["C++".to_owned()])
+        .await
+        .unwrap();
+    let image = import_svg(&library, "scan_001-neu.svg").await;
+
+    assert_eq!(
+        ids(&search(&library, "Sci-Fi").await),
+        [film.id.to_string()]
+    );
+    assert_eq!(ids(&search(&library, "C++").await), [course.id.to_string()]);
+    assert_eq!(
+        ids(&search(&library, "scan_001-neu.svg").await),
+        [image.to_string()]
+    );
+    library.close().await;
+}
+
+#[tokio::test]
+async fn the_mark_of_a_word_with_a_sign_holds_the_sign() {
+    let dir = common::temp_dir("pw-search-");
+    let library = create(&dir.path().join("lib")).await;
+    document(
+        &library,
+        "Kurs",
+        DocumentFormat::Txt,
+        "Erst Vitamin C, dann C++ lernen",
+    )
+    .await;
+    let marks = |hits: &[SearchHit]| -> Vec<String> {
+        hits[0]
+            .snippet
+            .iter()
+            .filter(|part| part.hit)
+            .map(|part| part.text.clone())
+            .collect()
+    };
+    // Opening a hit jumps to the first mark.
+    assert_eq!(marks(&search(&library, "c++").await), ["C++"]);
+    assert_eq!(
+        marks(&search(&library, "c++ vitamin").await),
+        ["Vitamin", "C++"]
+    );
+    library.close().await;
+}
+
 #[tokio::test]
 async fn archived_and_deleted_elements_appear_only_through_the_filter() {
     let dir = common::temp_dir("pw-search-");
@@ -706,6 +816,8 @@ async fn first_hits_in_the_reference_library() {
         "Zürich",
         "zuerich",
         "rechtschreib",
+        "Wasserstrassenmaeuse",
+        "Schueler (Musse)",
         "xyzzy",
         "Literatur Quelle Zitat",
     ];

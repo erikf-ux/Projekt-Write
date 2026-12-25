@@ -896,6 +896,7 @@
   "search.searching": "Searching…",
   "search.none": "No results",
   "search.count": "{count} {count|result|results}",
+  "search.countFirst": "The first {count} results; more words narrow it down",
   "search.failed": "The search failed.",
   "search.kind.document": "Documents",
   "search.kind.image": "Images",

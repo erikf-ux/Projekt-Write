@@ -208,6 +208,8 @@ export const useStructure = create<StructureStore>((set, get) => {
     load: async (early) => {
       const result = await (early ?? call('structure_state', {}));
       if (!result.ok) {
+        // Without a word, everything would seem to have lost its subnet.
+        showError(result.error);
         set({ loaded: true });
         return;
       }

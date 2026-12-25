@@ -296,13 +296,18 @@ const WORDS_SQL: &str = concat!(
               snippet(search_words, -1, char(57344), char(57345), '…', 16) AS snippet, \
               bm25(search_words, 10.0, 1.0, 5.0, 3.0, 2.0) AS rank \
        FROM search_words WHERE search_words MATCH ?1 \
-       AND (?12 IS NULL OR rowid IN (SELECT rowid FROM search_parts WHERE search_parts MATCH ?12))) AS hit",
+       AND (?12 IS NULL OR rowid IN (SELECT rowid FROM search_parts WHERE search_parts MATCH ?12) \
+            OR NOT EXISTS (SELECT 1 FROM json_each(?13) AS t \
+                 WHERE instr(lower(tags || char(10) || subnets || char(10) || meta), t.value) = 0))) AS hit",
     element_and_filters!()
 );
 
-// ?12 parts of words, ?13 short words (below three characters) that must
-// match as words too, ?1 and ?14 the words query whose hits are already
-// listed (with its exact words).
+// ?12 words that end in a sign as a parts query, ?13 the same words as a JSON
+// array, for the columns the parts index does not hold.
+//
+// The parts query: ?12 parts of words, ?13 short words (below three
+// characters) that must match as words too, ?1 and ?14 the words query whose
+// hits are already listed (with its exact words).
 const PARTS_SQL: &str = concat!(
     "SELECT * FROM (SELECT ",
     element_columns!(),
@@ -336,16 +341,19 @@ fn bind_filters<'q>(
 }
 
 /// Hits of the words index (`search_words`), best first; `exact` (for the
-/// parts index) must match as well.
+/// parts index) must match as well, or every one of `exact_terms` (a JSON
+/// array) must stand in the tags, subnets or metadata.
 pub async fn search_words(
     pool: &SqlitePool,
     words: &str,
     exact: Option<&str>,
+    exact_terms: &str,
     filters: &Filters,
     limit: i64,
 ) -> Result<Vec<HitRow>, sqlx::Error> {
     bind_filters(sqlx::query(WORDS_SQL).bind(words), filters, limit)
         .bind(exact)
+        .bind(exact_terms)
         .fetch_all(pool)
         .await?
         .iter()

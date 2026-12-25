@@ -896,6 +896,7 @@
   "search.searching": "Suche läuft …",
   "search.none": "Keine Treffer",
   "search.count": "{count} Treffer",
+  "search.countFirst": "Die ersten {count} Treffer; mehr Wörter grenzen ein",
   "search.failed": "Die Suche ist fehlgeschlagen.",
   "search.kind.document": "Dokumente",
   "search.kind.image": "Bilder",

@@ -1,8 +1,16 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { useFind } from '@/modules/editor/find/findStore';
 import type { SearchHit } from '@/types/generated/SearchHit';
 import { hitPage, openHit } from './openHit';
+
+/** The editor of the opened document: how often the find bar finds its text. */
+const editor = vi.hoisted(() => ({ count: 0, searchResults: vi.fn(), revealFirstResult: vi.fn() }));
+vi.mock(import('@/modules/editor/session'), async (original) => ({
+  ...(await original()),
+  getSession: () => editor as never,
+}));
 
 function hit(kind: SearchHit['kind'], marked: string | null): SearchHit {
   return {
@@ -67,5 +75,43 @@ describe('a PDF hit opens at its page', () => {
     const { active, views } = useWorkspace.getState();
     expect(active).not.toBeNull();
     expect(views[active ?? '']).toEqual({ kind: 'media', mediaId: 'studie', page: 4 });
+  });
+});
+
+describe('a document hit opens at its place', () => {
+  const initial = useWorkspace.getState();
+
+  beforeEach(() => {
+    editor.searchResults.mockImplementation(() => ({ count: editor.count, index: 0 }));
+    editor.revealFirstResult.mockReset();
+    useWorkspace.setState({
+      openDocument: () => Promise.resolve(true),
+      open: { studie: { loaded: true } as never },
+    });
+  });
+
+  afterEach(() => {
+    useWorkspace.setState(initial, true);
+    useFind.setState({ bars: {} });
+  });
+
+  it('finds the marked word whatever the find bar was set to before', async () => {
+    editor.count = 2;
+    useFind.getState().open('studie', false, 'x');
+    useFind.getState().change('studie', { regex: true, caseSensitive: true, wholeWord: true });
+    await openHit(hit('document', 'C++'));
+    expect(useFind.getState().bars['studie']).toMatchObject({
+      term: 'C++',
+      regex: false,
+      caseSensitive: false,
+      wholeWord: false,
+    });
+    expect(editor.revealFirstResult).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves no find bar behind when the word is in the title or a tag only', async () => {
+    editor.count = 0;
+    await openHit(hit('document', 'Entwurf'));
+    expect(useFind.getState().bars['studie']).toBeUndefined();
   });
 });

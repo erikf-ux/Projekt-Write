@@ -19,11 +19,12 @@ use uuid::Uuid;
 
 use super::{MAX_PAGES, MediaError, MediaKind, MediaLibrary, MediaType, relative_path};
 use crate::database::media_text::{self as rows, TextState};
+use crate::services::search::query::is_invisible;
 
 /// Version of the Office reader; a higher one reads every Office file again.
-pub const OFFICE_READER: i64 = 1;
+pub const OFFICE_READER: i64 = 2;
 /// Version of the PDF reader (PDF.js in the interface, `pdfText.ts`).
-pub const PDF_READER: i64 = 1;
+pub const PDF_READER: i64 = 2;
 /// Characters of one medium in the search index at most.
 pub const MAX_TEXT_CHARS: usize = 1_000_000;
 /// Uncompressed bytes of one XML part at most.
@@ -253,6 +254,9 @@ fn xml_text(xml: &str, rules: &Rules) -> String {
                     out.push('\n');
                 } else if rules.tabs.contains(&name) {
                     out.push('\t');
+                } else if name == "noBreakHyphen" {
+                    // Word keeps "E-Mail" together with an element of its own.
+                    out.push('-');
                 }
             }
         } else {
@@ -328,7 +332,7 @@ fn decode_into(text: &str, out: &mut String) {
 }
 
 /// Pages ready to store: control characters other than line breaks and
-/// tabs removed, blank pages left out, at most [`MAX_TEXT_CHARS`] in all.
+/// tabs and characters without width (soft hyphens) removed, blank pages left out, at most [`MAX_TEXT_CHARS`] in all.
 /// Returns the pages (numbered from 1), whether text was cut off, and the
 /// state.
 pub fn prepare_pages(pages: &[String]) -> (Vec<(i64, String)>, bool, TextState) {
@@ -338,7 +342,7 @@ pub fn prepare_pages(pages: &[String]) -> (Vec<(i64, String)>, bool, TextState) 
     for (index, page) in pages.iter().enumerate() {
         let clean: String = page
             .chars()
-            .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+            .filter(|c| (!c.is_control() || *c == '\n' || *c == '\t') && !is_invisible(*c))
             .collect();
         let clean = clean.trim();
         if clean.is_empty() {
@@ -524,6 +528,12 @@ mod tests {
     }
 
     #[test]
+    fn word_keeps_hyphens_that_do_not_break() {
+        let xml = "<w:p><w:r><w:t>E</w:t><w:noBreakHyphen/><w:t>Mail</w:t></w:r></w:p>";
+        assert_eq!(xml_text(xml, &WORD), "E-Mail");
+    }
+
+    #[test]
     fn no_dtd_and_no_entity_of_its_own() {
         let xml = r#"<?xml version="1.0"?><!DOCTYPE w [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;">]>
 <w:document><!-- <w:t>Kommentar</w:t> --><w:p><w:t>x &b; y &unknown z</w:t></w:p>
@@ -568,7 +578,7 @@ mod tests {
     #[test]
     fn pages_are_cleaned_numbered_and_limited() {
         let pages = vec![
-            "  Seite\u{0}eins  ".to_owned(),
+            "  Seite\u{0}\u{ad}eins  ".to_owned(),
             "   ".to_owned(),
             "drei\r\nund\tmehr".to_owned(),
         ];

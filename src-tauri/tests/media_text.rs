@@ -11,6 +11,7 @@ use std::path::Path;
 
 use project_write_lib::clock::Generators;
 use project_write_lib::services::library::{Library, OpenOptions};
+use project_write_lib::services::media::text::{OFFICE_READER, PDF_READER};
 use project_write_lib::services::media::{Decision, MediaError, SubnetPlacement};
 use project_write_lib::services::search::{SearchHit, SearchOptions};
 use project_write_lib::services::structure::ElementKind;
@@ -152,7 +153,10 @@ async fn the_text_of_a_word_file_is_found_and_stays_after_edits_and_a_rebuild() 
     .await;
     // The background reader may be quicker; reading again changes nothing.
     library.media().read_office_texts().await.unwrap();
-    assert_eq!(text_state(&library, id).await, Some(("text".to_owned(), 1)));
+    assert_eq!(
+        text_state(&library, id).await,
+        Some(("text".to_owned(), OFFICE_READER))
+    );
 
     let hits = search(&library, "Brückenpfeiler").await;
     assert!(found(&hits, id));
@@ -218,7 +222,10 @@ async fn the_text_of_a_pdf_comes_from_the_interface_page_by_page() {
         )
         .await
         .unwrap();
-    assert_eq!(text_state(&library, id).await, Some(("text".to_owned(), 1)));
+    assert_eq!(
+        text_state(&library, id).await,
+        Some(("text".to_owned(), OFFICE_READER))
+    );
     assert!(found(&search(&library, "Zugspitze").await, id));
     let pages = library.media().text_pages(id).await.unwrap();
     let numbers: Vec<u32> = pages.iter().map(|page| page.page).collect();
@@ -243,7 +250,7 @@ async fn the_text_of_a_pdf_comes_from_the_interface_page_by_page() {
     library.media().store_pdf_text(id, None).await.unwrap();
     assert_eq!(
         text_state(&library, id).await,
-        Some(("failed".to_owned(), 1))
+        Some(("failed".to_owned(), PDF_READER))
     );
     assert!(library.media().text_pages(id).await.unwrap().is_empty());
     assert!(!found(&search(&library, "Matterhorn").await, id));
