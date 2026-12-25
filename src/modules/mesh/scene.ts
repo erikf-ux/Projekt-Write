@@ -269,6 +269,7 @@ export class MeshScene {
   private setNetwork(network: Network): void {
     const restore = this.restorePending;
     this.restorePending = false;
+    this.carryPress(network);
     const first = this.network === null;
     const live = new Map<string, [number, number]>();
     this.network?.nodes.forEach((node, i) => {
@@ -347,10 +348,54 @@ export class MeshScene {
     // indexes may have changed).
     this.hovered = null;
     this.start(alpha);
+    if (this.press.mode === 'node' && this.press.moved && !this.press.connect) {
+      this.hold();
+      this.keepDragged(this.press);
+    }
     if (first && !this.userMoved) {
       this.fitAll(false);
     }
     this.invalidate();
+  }
+
+  /**
+   * A drag goes on in a network that was read again meanwhile: the same
+   * nodes under their new indexes, without those that are gone. The drag
+   * ends if the node under the pointer is.
+   */
+  private carryPress(network: Network): void {
+    const press = this.press;
+    const old = this.network;
+    if (press.mode !== 'node' || !old) {
+      return;
+    }
+    const now = (index: number) => network.index.get(old.nodes[index]?.id ?? '');
+    const index = now(press.index);
+    if (index === undefined) {
+      this.press = { mode: 'none' };
+      this.connectTo = null;
+      return;
+    }
+    const group: number[] = [];
+    const starts: number[] = [];
+    const places: number[] = [];
+    press.group.forEach((before, n) => {
+      const after = now(before);
+      if (after !== undefined) {
+        group.push(after);
+        starts.push(press.starts[2 * n] ?? 0, press.starts[2 * n + 1] ?? 0);
+        places.push(press.places[2 * n] ?? 0, press.places[2 * n + 1] ?? 0);
+      }
+    });
+    this.press = { ...press, index, group, starts, places };
+  }
+
+  /** Stops the physics for a drag: only what is dragged moves (ADR 0033). */
+  private hold(): void {
+    this.client.post({ type: 'hold' });
+    this.alpha = 0;
+    this.settled = true;
+    this.markSettled();
   }
 
   /** New nodes: beside a placed neighbour, else on a spiral around the middle. */
@@ -531,6 +576,10 @@ export class MeshScene {
 
   resize(width: number, height: number, dpr: number): void {
     if (width === this.width && height === this.height && dpr === this.dpr) {
+      return;
+    }
+    if (width <= 0 || height <= 0) {
+      // The tab is hidden: it comes back as it was left.
       return;
     }
     const hadSize = this.width > 0 && this.height > 0;
@@ -1216,12 +1265,8 @@ export class MeshScene {
           return;
         }
         if (!press.moved) {
-          // Only what is dragged moves: the physics stops here (ADR 0033).
           press.moved = true;
-          this.client.post({ type: 'hold' });
-          this.alpha = 0;
-          this.settled = true;
-          this.markSettled();
+          this.hold();
         }
         this.placeGroup(press, p.x, p.y);
         this.setHovered(this.dropTarget(press, p.x, p.y));
@@ -1330,6 +1375,9 @@ export class MeshScene {
       }
     }
     this.remember(moved);
+    // The drag may have stopped a layout on its way: the rest stays where
+    // it is, too.
+    this.saveSettled();
     props.onMoved(moved, before);
     this.emphasisDirty = true;
     this.invalidate();

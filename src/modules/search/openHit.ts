@@ -17,6 +17,7 @@ import { useStructure } from '@/modules/structure/structureStore';
 import { buildIndex, pathTo } from '@/modules/structure/tree';
 import { call } from '@/services/ipc';
 import type { SearchHit } from '@/types/generated/SearchHit';
+import { fold } from './wordFilter';
 
 /** How long to wait for the editor of a document that is opening. */
 const EDITOR_WAIT_MS = 3000;
@@ -25,11 +26,6 @@ const EDITOR_WAIT_MS = 3000;
 export function firstHitText(hit: SearchHit): string | null {
   const part = hit.snippet.find((piece) => piece.hit && piece.text.trim() !== '');
   return part ? part.text.trim() : null;
-}
-
-/** Lower case without accents, so `Muller` in a snippet meets `Müller` on the page. */
-function fold(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 }
 
 /** The first page of a PDF whose text holds the first marked word of the hit. */

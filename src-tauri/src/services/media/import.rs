@@ -653,11 +653,17 @@ impl MediaLibrary {
                 }
                 (Decision::UseExisting, Some(Duplicate::InBatch { index: first })) => {
                     let first = *first as usize;
-                    if let Some(Some(id)) = ids.get(first) {
-                        let id = id.clone();
-                        ids[index] = Some(id.clone());
-                        plan.push((index, Some(id), false));
+                    // The first of them may be left out: then this one is new.
+                    let (id, created) = match ids.get(first) {
+                        Some(Some(id)) => (id.clone(), false),
+                        _ => (id_text(self.generators.new_id()), true),
+                    };
+                    ids[index] = Some(id.clone());
+                    if created && let Some(first) = ids.get_mut(first) {
+                        // A third copy uses this one.
+                        *first = Some(id.clone());
                     }
+                    plan.push((index, Some(id), created));
                 }
                 (Decision::Import | Decision::UseExisting, _) => {
                     let id = id_text(self.generators.new_id());

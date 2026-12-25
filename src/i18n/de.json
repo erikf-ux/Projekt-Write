@@ -743,6 +743,7 @@
   "media.skip.extension": "Endung passt nicht zum Inhalt",
   "media.skip.macro": "Office-Datei mit Makros",
   "media.skip.content": "Inhalt ungültig",
+  "media.dropTooLarge": "„{name}“ ist zu groß zum Ablegen (über 100 MB). Größere Dateien bis 1 GB nimmt „Medien importieren …“ in der Galerie.",
   "media.skip.tooLarge": "Zu groß",
   "media.skip.megapixels": "Bild über der Pixelgrenze",
   "media.skip.document": "Textdokument – über Ablegen importieren",

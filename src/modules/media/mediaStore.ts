@@ -131,32 +131,33 @@ export function pastedName(file: File, fallback: string): string {
   return ending ? `${base}.${ending}` : base;
 }
 
-/** Same limit as Rust (`MAX_FILE_BYTES`), checked before reading: a video
- * dropped by mistake must not fill the memory. */
-export const MAX_MEDIA_BYTES = 1024 * 1024 * 1024;
+/**
+ * Same limit as Rust for files from the window (`MAX_IPC_BYTES`), checked
+ * before reading: a video dropped by mistake must not fill the memory. The
+ * import dialog takes larger files.
+ */
+export const MAX_DROPPED_BYTES = 100 * 1024 * 1024;
 
 /**
  * Prepares the import of a dropped or pasted file (Rust checks type and
  * size). `null`: it was too large or could not be read, and a notice said so.
  */
 async function prepareImport(name: string, file: File): Promise<ImportPreview | null> {
-  const refuse = (reason: 'tooLarge' | 'unreadable') => {
-    useUi.getState().showNotice({
-      tone: 'error',
-      key: 'editor.mediaRefused',
-      params: { name, reason: translate(useLocale.getState().locale, `media.skip.${reason}`) },
-    });
+  if (file.size > MAX_DROPPED_BYTES) {
+    useUi.getState().showNotice({ tone: 'error', key: 'media.dropTooLarge', params: { name } });
     return null;
-  };
-  if (file.size > MAX_MEDIA_BYTES) {
-    return refuse('tooLarge');
   }
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
     // Moved, deleted or locked since it was dropped.
-    return refuse('unreadable');
+    useUi.getState().showNotice({
+      tone: 'error',
+      key: 'editor.mediaRefused',
+      params: { name, reason: translate(useLocale.getState().locale, 'media.skip.unreadable') },
+    });
+    return null;
   }
   const prepared = await importMediaBytes(name, bytes);
   if (!prepared.ok) {

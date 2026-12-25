@@ -65,6 +65,8 @@ import { useLibrary } from '@/modules/library/libraryStore';
 import { MediaImportDialog } from '@/modules/media/MediaImportDialog';
 import { MediaPanels } from '@/modules/media/MediaPanels';
 import { mediaById, useMedia } from '@/modules/media/mediaStore';
+import { useMesh } from '@/modules/mesh/meshStore';
+import { useSuggestions } from '@/modules/mesh/suggestionStore';
 import { SearchPanel } from '@/modules/search/SearchPanel';
 import { AiPanel } from '@/modules/ai/AiPanel';
 import { useAi } from '@/modules/ai/aiStore';
@@ -144,6 +146,8 @@ export function Workbench({ openEmptyDocument }: WorkbenchProps) {
       await useWorkspace.getState().reset();
       useStructure.getState().reset();
       useMedia.getState().reset();
+      useMesh.getState().reset();
+      useSuggestions.getState().reset();
       useExplorer.getState().reset();
       useSearch.getState().reset();
       // Documents and their subnets and tags (Phase 7) load side by side,

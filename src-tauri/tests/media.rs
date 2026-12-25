@@ -536,6 +536,47 @@ async fn duplicates_offer_the_existing_medium() {
     library.close().await;
 }
 
+#[tokio::test]
+async fn a_duplicate_is_imported_when_the_first_of_the_batch_is_left_out() {
+    let dir = common::temp_dir("pw-media-dup-skip-");
+    let a = write_original(&dir.path().join("in"), "a.png", &png(20, 20, 7));
+    let b = write_original(&dir.path().join("in"), "b.png", &a.bytes);
+    let c = write_original(&dir.path().join("in"), "c.png", &a.bytes);
+    let (library, _) = Library::create(&dir.path().join("lib"), Generators::system())
+        .await
+        .unwrap();
+    let media = library.media();
+    let preview = media
+        .prepare(
+            Uuid::new_v4(),
+            vec![source(&a), source(&b), source(&c)],
+            Vec::new(),
+            None,
+            None,
+            no_progress(),
+        )
+        .await
+        .unwrap();
+    let outcome = media
+        .commit_import(
+            Uuid::try_parse(&preview.batch_id).unwrap(),
+            &BTreeMap::from([(0, Decision::Skip)]),
+            Decision::UseExisting,
+            &SubnetPlacement::default(),
+        )
+        .await
+        .unwrap();
+    let items: Vec<(u32, bool)> = outcome
+        .items
+        .iter()
+        .map(|item| (item.index, item.created))
+        .collect();
+    assert_eq!(items, [(1, true), (2, false)]);
+    assert_eq!(outcome.items[0].id, outcome.items[1].id);
+    assert_eq!(media_rows(&library).await, 1);
+    library.close().await;
+}
+
 // --- Aborted imports leave nothing -------------------------------------------------
 
 #[tokio::test]

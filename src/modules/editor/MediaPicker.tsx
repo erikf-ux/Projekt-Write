@@ -13,6 +13,7 @@ import { useLocale, useT } from '@/i18n';
 import { MediaIcon } from '@/modules/documents/Explorer';
 import { useMedia } from '@/modules/media/mediaStore';
 import { mediaUrl } from '@/modules/media/mediaUrl';
+import { wordFilter } from '@/modules/search/wordFilter';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import { NO_PAGES, PagesFields, pagesAttributes } from './PdfReferenceDialog';
 import { getSession } from './session';
@@ -45,14 +46,11 @@ export function matchingMedia(
   query: string,
   locale: string,
 ): MediaSummary[] {
-  const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
+  const matches = wordFilter(query);
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
   return media
     .filter((medium) => medium.kind === mode && medium.archivedAt === null && medium.deletedAt === null)
-    .filter((medium) => {
-      const title = medium.title.toLocaleLowerCase(locale);
-      return words.every((word) => title.includes(word));
-    })
+    .filter((medium) => matches(medium.title))
     .sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id))
     .slice(0, MAX_SHOWN);
 }

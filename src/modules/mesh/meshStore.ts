@@ -25,7 +25,8 @@ export const POSITIONS_PER_CALL = 5000;
 
 interface UndoStep {
   key: MessageKey;
-  run: () => Promise<boolean>;
+  /** What failed, or null. */
+  run: () => Promise<CommandError | null>;
 }
 
 interface MeshStore {
@@ -64,6 +65,8 @@ interface MeshStore {
   undo: () => Promise<boolean>;
   canUndo: () => boolean;
   invalidate: () => void;
+  /** Another library: nothing of the last one stays, above all no undo. */
+  reset: () => void;
 }
 
 async function savePositionsInChunks(positions: readonly MeshPosition[], remove: readonly string[]) {
@@ -105,6 +108,19 @@ export const useMesh = create<MeshStore>((set, get) => {
   };
 
   let request = 0;
+  // Saves run one after the other, and a load never answers with places
+  // from before a save: the canvas would take them for places that were
+  // changed elsewhere, and the nodes would jump back.
+  let saves = 0;
+  let saving: Promise<unknown> = Promise.resolve();
+  const save = (positions: readonly MeshPosition[], remove: readonly string[]) => {
+    saves += 1;
+    const run = saving.then(() => savePositionsInChunks(positions, remove));
+    saving = run.catch(() => undefined);
+    return run;
+  };
+  const failure = (result: { ok: true } | { ok: false; error: CommandError }) =>
+    result.ok ? null : result.error;
 
   return {
     graph: null,
@@ -123,7 +139,16 @@ export const useMesh = create<MeshStore>((set, get) => {
     load: async () => {
       const mine = ++request;
       set({ loading: true });
-      const result = await call('mesh_graph', {});
+      const read = async () => {
+        await saving;
+        const seen = saves;
+        const answer = await call('mesh_graph', {});
+        return { answer, current: seen === saves };
+      };
+      let { answer: result, current } = await read();
+      while (!current && mine === request) {
+        ({ answer: result, current } = await read());
+      }
       if (mine !== request) {
         return;
       }
@@ -183,7 +208,7 @@ export const useMesh = create<MeshStore>((set, get) => {
       const made = result.value;
       pushUndo({
         key: 'mesh.undo.connect',
-        run: async () => (await call('mesh_disconnect', { id: made.id })).ok,
+        run: async () => failure(await call('mesh_disconnect', { id: made.id })),
       });
       useUi.getState().showNotice({ tone: 'info', key: 'mesh.connected' });
       await get().load();
@@ -200,15 +225,15 @@ export const useMesh = create<MeshStore>((set, get) => {
       pushUndo({
         key: 'mesh.undo.disconnect',
         run: async () =>
-          (
+          failure(
             await call('mesh_restore_connection', {
               id: removed.id,
               nodeA: removed.nodeA,
               nodeB: removed.nodeB,
               kind: removed.kind,
               ...(removed.note === null ? {} : { note: removed.note }),
-            })
-          ).ok,
+            }),
+          ),
       });
       set({ selectedEdge: null });
       useUi.getState().showNotice({ tone: 'info', key: 'mesh.disconnected' });
@@ -217,7 +242,7 @@ export const useMesh = create<MeshStore>((set, get) => {
     },
 
     savePositions: async (positions, before) => {
-      const result = await savePositionsInChunks(positions, []);
+      const result = await save(positions, []);
       if (!result.ok) {
         notifyError(result.error);
         return;
@@ -227,14 +252,14 @@ export const useMesh = create<MeshStore>((set, get) => {
       const dropped = positions.map((position) => position.nodeId).filter((id) => !had.has(id));
       pushUndo({
         key: 'mesh.undo.move',
-        run: async () => (await savePositionsInChunks(before, dropped)).ok,
+        run: async () => failure(await save(before, dropped)),
       });
       // The canvas learns what is pinned now.
       await get().load();
     },
 
     saveLayout: async (positions) => {
-      const result = await savePositionsInChunks(positions, []);
+      const result = await save(positions, []);
       if (!result.ok) {
         notifyError(result.error);
       }
@@ -251,7 +276,7 @@ export const useMesh = create<MeshStore>((set, get) => {
       if (all) {
         const pinned = before.filter((position) => position.pinned);
         if (pinned.length > 0) {
-          const result = await savePositionsInChunks(
+          const result = await save(
             pinned.map((position) => ({ ...position, pinned: false })),
             [],
           );
@@ -264,7 +289,7 @@ export const useMesh = create<MeshStore>((set, get) => {
       }
       pushUndo({
         key: 'mesh.undo.layout',
-        run: async () => (await savePositionsInChunks(before, unplaced)).ok,
+        run: async () => failure(await save(before, unplaced)),
       });
       set((state) => ({ layoutRequest: state.layoutRequest + 1 }));
       useUi.getState().showNotice({ tone: 'info', key: all ? 'mesh.layoutAllDone' : 'mesh.layoutDone' });
@@ -277,18 +302,33 @@ export const useMesh = create<MeshStore>((set, get) => {
         return false;
       }
       set((state) => ({ undoSteps: state.undoSteps.slice(0, -1), restore: state.restore + 1 }));
-      const done = await step.run();
-      if (done) {
+      const error = await step.run();
+      if (error) {
+        notifyError(error);
+      } else {
         useUi.getState().showNotice({ tone: 'info', key: step.key });
       }
       await get().load();
-      return done;
+      return error === null;
     },
 
     canUndo: () => get().undoSteps.length > 0,
 
     invalidate: () => {
       set((state) => ({ generation: state.generation + 1 }));
+    },
+
+    reset: () => {
+      request += 1;
+      set({
+        graph: null,
+        loading: false,
+        error: null,
+        selected: [],
+        selectedEdge: null,
+        focus: NO_FOCUS,
+        undoSteps: [],
+      });
     },
   };
 });

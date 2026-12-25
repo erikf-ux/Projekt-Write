@@ -2,21 +2,27 @@
  * The suggestions beside the Mesh (section 15): each with its reasons and
  * the three decisions. Nothing is applied without the user.
  */
-import { type MessageKey, useT } from '@/i18n';
+import { type MessageKey, useLocale, useT } from '@/i18n';
 import type { MeshSuggestion } from '@/types/generated/MeshSuggestion';
 import { useSuggestions } from './suggestionStore';
 
-function reasons(t: ReturnType<typeof useT>, suggestion: MeshSuggestion): string {
+/** Values from 0 to 1, as they are written in the language of the interface. */
+function twoDigits(locale: string): Intl.NumberFormat {
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function reasons(t: ReturnType<typeof useT>, locale: string, suggestion: MeshSuggestion): string {
+  const number = twoDigits(locale);
   const { reason } = suggestion;
   const parts: string[] = [];
   if (reason.sharedTags > 0) {
     parts.push(t('mesh.reason.tags', { count: reason.sharedTags }));
   }
   if (reason.content > 0) {
-    parts.push(t('mesh.reason.content', { value: reason.content.toFixed(2) }));
+    parts.push(t('mesh.reason.content', { value: number.format(reason.content) }));
   }
   if (reason.title > 0.2) {
-    parts.push(t('mesh.reason.title', { value: reason.title.toFixed(2) }));
+    parts.push(t('mesh.reason.title', { value: number.format(reason.title) }));
   }
   if (reason.linked) {
     parts.push(t('mesh.reason.linked'));
@@ -34,6 +40,7 @@ function reasons(t: ReturnType<typeof useT>, suggestion: MeshSuggestion): string
 
 export function SuggestionsPanel() {
   const t = useT();
+  const locale = useLocale((state) => state.locale);
   const store = useSuggestions();
   const shown = store.suggestions.filter((suggestion) => !store.later.includes(suggestion.id));
   const step = store.progress ? t(`mesh.analysisStep.${store.progress.step}` as MessageKey) : '';
@@ -108,7 +115,8 @@ export function SuggestionsPanel() {
                 {suggestion.titleA} – {suggestion.titleB}
               </p>
               <p className="text-muted">
-                {t('mesh.score', { value: suggestion.score.toFixed(2) })}: {reasons(t, suggestion)}
+                {t('mesh.score', { value: twoDigits(locale).format(suggestion.score) })}:{' '}
+                {reasons(t, locale, suggestion)}
               </p>
               <div className="mt-1 flex gap-1">
                 <button

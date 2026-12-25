@@ -9,6 +9,7 @@ import { create } from 'zustand';
 import { Dialog } from '@/components/Dialog';
 import { useLocale, useT } from '@/i18n';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { wordFilter } from '@/modules/search/wordFilter';
 import type { DocumentSummary } from '@/types/generated/DocumentSummary';
 import { getSession } from './session';
 
@@ -39,14 +40,11 @@ export function matchingDocuments(
   exclude: string,
   locale: string,
 ): DocumentSummary[] {
-  const words = query.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean);
+  const matches = wordFilter(query);
   const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
   return documents
     .filter((document) => document.id !== exclude && document.archivedAt === null)
-    .filter((document) => {
-      const title = document.title.toLocaleLowerCase(locale);
-      return words.every((word) => title.includes(word));
-    })
+    .filter((document) => matches(document.title))
     .sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id))
     .slice(0, MAX_SHOWN);
 }

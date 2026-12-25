@@ -11,6 +11,7 @@ import { flushSync } from 'react-dom';
 import { useLocale, useT } from '@/i18n';
 import { MediaIcon } from '@/modules/documents/Explorer';
 import { useWorkspace } from '@/modules/documents/workspaceStore';
+import { wordFilter } from '@/modules/search/wordFilter';
 import type { MediaKind } from '@/types/generated/MediaKind';
 import type { MediaSummary } from '@/types/generated/MediaSummary';
 import { useMedia } from './mediaStore';
@@ -186,12 +187,12 @@ export function Gallery({ hidden }: { hidden: boolean }) {
   const [view, setView] = useState({ width: 800, top: 0, height: 600 });
 
   const shown = useMemo(() => {
-    const text = query.trim().toLocaleLowerCase(locale);
+    const matches = wordFilter(query);
     const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
     return media
       .filter((medium) => medium.archivedAt === null)
       .filter((medium) => kind === 'all' || medium.kind === kind)
-      .filter((medium) => text === '' || medium.title.toLocaleLowerCase(locale).includes(text))
+      .filter((medium) => matches(medium.title, medium.description, medium.originalName))
       .sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id));
   }, [media, kind, query, locale]);
 
@@ -287,13 +288,30 @@ export function Gallery({ hidden }: { hidden: boolean }) {
     <div className="flex min-h-0 flex-1 flex-col" data-testid="gallery">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-muted/40 px-3 py-2">
         <h2 className="text-ui mr-2 font-semibold">{t('media.gallery.title')}</h2>
-        <div role="radiogroup" aria-label={t('media.gallery.filter')} className="flex items-center gap-1">
+        <div
+          role="radiogroup"
+          aria-label={t('media.gallery.filter')}
+          className="flex items-center gap-1"
+          onKeyDown={(event) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+            const next = step && filters[(filters.indexOf(kind) + step + filters.length) % filters.length];
+            if (next) {
+              event.preventDefault();
+              setKind(next);
+              setSelected(0);
+              event.currentTarget
+                .querySelector<HTMLElement>(`[data-testid="gallery-filter-${next}"]`)
+                ?.focus();
+            }
+          }}
+        >
           {filters.map((filter) => (
             <button
               key={filter}
               type="button"
               role="radio"
               aria-checked={kind === filter}
+              tabIndex={kind === filter ? 0 : -1}
               data-testid={`gallery-filter-${filter}`}
               className={`${button} ${kind === filter ? 'bg-surface text-accent' : 'text-fg'}`}
               onClick={() => {

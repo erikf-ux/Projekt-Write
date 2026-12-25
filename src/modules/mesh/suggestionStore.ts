@@ -24,6 +24,8 @@ interface SuggestionStore {
   decide: (id: string, decision: 'accept' | 'reject') => Promise<boolean>;
   postpone: (id: string) => void;
   setThreshold: (value: number) => Promise<void>;
+  /** Another library: its own suggestions are asked for when the list opens. */
+  reset: () => void;
 }
 
 export const useSuggestions = create<SuggestionStore>((set, get) => ({
@@ -100,5 +102,9 @@ export const useSuggestions = create<SuggestionStore>((set, get) => ({
     if (result.ok) {
       set({ threshold: result.value });
     }
+  },
+
+  reset: () => {
+    set({ open: false, suggestions: [], later: [], progress: null });
   },
 }));

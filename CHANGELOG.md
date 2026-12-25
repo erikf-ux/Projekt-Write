@@ -105,6 +105,14 @@ Alle Befunde mit ihrem Stand stehen in `docs/befunde-phase-24.md`.
 - Beschriftungen im Mesh haben einen Rand in der Farbe der Fläche und bleiben vor Linien lesbar.
 - Im Versionsvergleich laufen lange Zeilen unter ihrem Text weiter, nicht unter der Zeilennummer.
 
+**Medien und Mesh**
+
+- Titel und Beschreibung eines Mediums werden auch beim Schließen des Tabs gespeichert.
+- Ein Verweis auf eine PDF-Seite springt jedes Mal dorthin; ein PDF behält beim Tabwechsel seine Stelle; sehr große Seiten bleiben nicht mehr leer; Bild auf/ab blättert erst am Seitenende.
+- Dateien, die zu groß oder nicht lesbar sind, halten den Import der übrigen nicht mehr auf.
+- Die Suchfelder von Galerie, Auswahldialogen und Mesh finden Wörter in jeder Reihenfolge und ohne Rücksicht auf Akzente; die Galerie sucht auch in Beschreibung und Dateiname.
+- Das Mesh zeigt nach einem Tabwechsel denselben Ausschnitt; nach einem Wechsel der Bibliothek gilt kein altes Rückgängig mehr; ein Zug während des Anordnens verwirft die übrigen Plätze nicht mehr.
+
 ### Phase 23 – Code-Editor und KI-Assistent
 
 #### Hinzugefügt

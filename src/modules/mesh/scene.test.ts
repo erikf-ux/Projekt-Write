@@ -403,6 +403,70 @@ describe('scene', () => {
     scene.dispose();
   });
 
+  it('shows the same part again after its tab was hidden (no size)', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    canvas.dispatchEvent(pointer('pointerdown', 10, 10));
+    canvas.dispatchEvent(pointer('pointermove', 60, 40));
+    canvas.dispatchEvent(pointer('pointerup', 60, 40));
+    const before = scene.screenOf('a');
+    scene.resize(0, 0, 1);
+    scene.resize(800, 600, 1);
+    expect(scene.screenOf('a')).toEqual(before);
+    // A window that got wider meanwhile keeps the middle in the middle.
+    scene.resize(0, 0, 1);
+    scene.resize(1000, 600, 1);
+    expect(scene.screenOf('a')?.x).toBeCloseTo((before?.x ?? 0) + 100);
+    scene.dispose();
+  });
+
+  it('goes on dragging the same node when the network is read again meanwhile', () => {
+    const current = { value: props() };
+    const { scene } = make(current);
+    const a = scene.screenOf('a') ?? { x: 0, y: 0 };
+    canvas.dispatchEvent(pointer('pointerdown', a.x, a.y));
+    canvas.dispatchEvent(pointer('pointermove', a.x + 30, a.y));
+    // A document was deleted elsewhere: every index after it is another one.
+    const less = graph();
+    less.nodes.splice(0, 1);
+    current.value = { ...current.value, graph: less, network: buildNetwork(less) };
+    scene.update();
+    const b = scene.screenOf('b');
+    canvas.dispatchEvent(pointer('pointermove', a.x + 40, a.y));
+    canvas.dispatchEvent(pointer('pointerup', a.x + 40, a.y));
+    const [moved] = vi.mocked(current.value.onMoved).mock.calls[0] ?? [[]];
+    expect(moved.map((position) => position.nodeId)).toEqual(['a']);
+    expect(scene.screenOf('a')?.x).toBeCloseTo(a.x + 40);
+    expect(scene.screenOf('b')).toEqual(b);
+    // The dragged node itself is gone: the drag ends without a trace.
+    canvas.dispatchEvent(pointer('pointerdown', a.x + 40, a.y));
+    canvas.dispatchEvent(pointer('pointermove', a.x + 60, a.y));
+    const gone = graph();
+    gone.nodes.splice(1, 1);
+    current.value = { ...current.value, graph: gone, network: buildNetwork(gone) };
+    scene.update();
+    canvas.dispatchEvent(pointer('pointermove', a.x + 90, a.y));
+    canvas.dispatchEvent(pointer('pointerup', a.x + 90, a.y));
+    expect(current.value.onMoved).toHaveBeenCalledTimes(1);
+    scene.dispose();
+  });
+
+  it('stores the rest of a layout that a drag interrupted', () => {
+    const g = graph();
+    g.nodes.push(node('new'));
+    const current = { value: props({ graph: g }) };
+    const { scene } = make(current);
+    expect(scene.settled).toBe(false);
+    const a = scene.screenOf('a') ?? { x: 0, y: 0 };
+    canvas.dispatchEvent(pointer('pointerdown', a.x, a.y));
+    canvas.dispatchEvent(pointer('pointermove', a.x + 30, a.y));
+    canvas.dispatchEvent(pointer('pointerup', a.x + 30, a.y));
+    const settled = vi.mocked(current.value.onSettled).mock.calls.flatMap(([positions]) => positions);
+    expect(settled.map((position) => position.nodeId)).toEqual(['new']);
+    expect(scene.changedPositions()).toEqual([]);
+    scene.dispose();
+  });
+
   it('reports the settled layout once, then only what moved again', async () => {
     const g: MeshGraph = {
       nodes: [node('a'), node('b'), node('c', { x: 5, y: 5, pinned: true })],

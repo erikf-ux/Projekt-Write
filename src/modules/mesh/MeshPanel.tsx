@@ -21,6 +21,7 @@ import { ContextMenu, type ContextMenuItem, type ContextMenuState } from '@/comp
 import { useWorkspace } from '@/modules/documents/workspaceStore';
 import { useStructure } from '@/modules/structure/structureStore';
 import { registries } from '@/extensions/registries';
+import { wordFilter } from '@/modules/search/wordFilter';
 import type { MeshNode } from '@/types/generated/MeshNode';
 import type { MeshPosition } from '@/types/generated/MeshPosition';
 import { hasFocus } from './highlight';
@@ -479,13 +480,13 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
   );
 
   const hits = useMemo(() => {
-    const wanted = query.trim().toLocaleLowerCase();
-    if (wanted === '' || !network) {
+    if (query.trim() === '' || !network) {
       return [];
     }
+    const matches = wordFilter(query);
     const found: MeshNode[] = [];
     for (const node of network.nodes) {
-      if (titleOf(node).toLocaleLowerCase().includes(wanted)) {
+      if (matches(titleOf(node))) {
         found.push(node);
         if (found.length >= FIND_HITS) {
           break;
@@ -509,7 +510,7 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
             role="combobox"
             aria-expanded={hits.length > 0}
             // Only while the list is there: aria-controls must name an element.
-            {...(query.trim() !== '' ? { 'aria-controls': 'pw-mesh-find-list' } : {})}
+            {...(hits.length > 0 ? { 'aria-controls': 'pw-mesh-find-list' } : {})}
             aria-autocomplete="list"
             {...(hits[hit] ? { 'aria-activedescendant': `pw-mesh-find-${String(hit)}` } : {})}
             data-testid="mesh-find"
@@ -537,7 +538,16 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
               }
             }}
           />
-          {query.trim() !== '' ? (
+          {query.trim() !== '' && hits.length === 0 ? (
+            <p
+              role="status"
+              className="absolute left-0 top-full z-20 mt-1 w-72 rounded border border-muted/40 bg-surface px-2 py-1.5 text-muted shadow"
+              data-testid="mesh-find-none"
+            >
+              {t('mesh.findNone')}
+            </p>
+          ) : null}
+          {hits.length > 0 ? (
             <ul
               id="pw-mesh-find-list"
               role="listbox"
@@ -545,31 +555,27 @@ export function MeshPanel({ hidden }: { hidden: boolean }) {
               className="absolute left-0 top-full z-20 mt-1 max-h-72 w-72 overflow-auto rounded border border-muted/40 bg-surface py-1 shadow"
               data-testid="mesh-find-list"
             >
-              {hits.length === 0 ? (
-                <li className="px-2 py-1 text-muted">{t('mesh.findNone')}</li>
-              ) : (
-                hits.map((node, i) => (
-                  <li
-                    key={node.id}
-                    id={`pw-mesh-find-${String(i)}`}
-                    role="option"
-                    aria-selected={i === hit}
-                    className={`cursor-pointer truncate px-2 py-1 ${i === hit ? 'bg-accent/20' : ''}`}
-                    data-node={node.id}
-                    onMouseDown={(event) => {
-                      // Keeps the focus in the field.
-                      event.preventDefault();
-                    }}
-                    onClick={() => {
-                      setQuery('');
-                      selectOne(node.id);
-                    }}
-                  >
-                    {titleOf(node)}
-                    <span className="ml-1 text-muted">{t(`mesh.kind.${node.kind}` as MessageKey)}</span>
-                  </li>
-                ))
-              )}
+              {hits.map((node, i) => (
+                <li
+                  key={node.id}
+                  id={`pw-mesh-find-${String(i)}`}
+                  role="option"
+                  aria-selected={i === hit}
+                  className={`cursor-pointer truncate px-2 py-1 ${i === hit ? 'bg-accent/20' : ''}`}
+                  data-node={node.id}
+                  onMouseDown={(event) => {
+                    // Keeps the focus in the field.
+                    event.preventDefault();
+                  }}
+                  onClick={() => {
+                    setQuery('');
+                    selectOne(node.id);
+                  }}
+                >
+                  {titleOf(node)}
+                  <span className="ml-1 text-muted">{t(`mesh.kind.${node.kind}` as MessageKey)}</span>
+                </li>
+              ))}
             </ul>
           ) : null}
         </div>

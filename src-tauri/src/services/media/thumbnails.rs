@@ -12,6 +12,7 @@ use std::io::Cursor;
 use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
+use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 /// Longer side of an image thumbnail.
@@ -66,11 +67,24 @@ pub fn within_megapixels(width: u32, height: u32, max_megapixels: u32) -> bool {
     u64::from(width) * u64::from(height) <= u64::from(max_megapixels) * 1_000_000
 }
 
-/// Width and height from the file header, without decoding the image.
+/// Width and height as the image is shown, from the file header without
+/// decoding the image: photos of phones are often stored lying on their side
+/// (EXIF orientation).
 pub fn dimensions(path: &Path) -> Result<(u32, u32), ThumbnailError> {
-    Ok(ImageReader::open(path)?
+    let mut decoder = ImageReader::open(path)?
         .with_guessed_format()?
-        .into_dimensions()?)
+        .into_decoder()?;
+    let (width, height) = decoder.dimensions();
+    // Damaged metadata does not make the image unusable.
+    Ok(match decoder.orientation() {
+        Ok(
+            Orientation::Rotate90
+            | Orientation::Rotate270
+            | Orientation::Rotate90FlipH
+            | Orientation::Rotate270FlipH,
+        ) => (height, width),
+        _ => (width, height),
+    })
 }
 
 /// Decodes `path` within the limit and makes its thumbnail.
@@ -88,11 +102,12 @@ pub fn render(
     }
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     let mut limits = Limits::default();
-    limits.max_image_width = Some(width);
-    limits.max_image_height = Some(height);
+    // Stored on its side, width and height are the other way round.
+    limits.max_image_width = Some(width.max(height));
+    limits.max_image_height = Some(width.max(height));
     reader.limits(limits);
     let mut decoder = reader.into_decoder()?;
-    let orientation = decoder.orientation()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
     let small = image.thumbnail(THUMBNAIL_EDGE, THUMBNAIL_EDGE);
@@ -160,6 +175,41 @@ mod tests {
         assert_eq!(format, ThumbnailFormat::Png);
         let small = image::load_from_memory(&bytes).unwrap();
         assert_eq!((small.width(), small.height()), (160, 320));
+    }
+
+    /// A JPEG with an EXIF block that holds only the orientation.
+    fn photo(width: u32, height: u32, orientation: u8) -> Vec<u8> {
+        let mut jpeg = Vec::new();
+        RgbImage::new(width, height)
+            .write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
+            .unwrap();
+        let mut exif = b"Exif\0\0II*\0\x08\0\0\0\x01\0".to_vec();
+        exif.extend([0x12, 0x01, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0]);
+        exif.extend([0, 0, 0, 0]);
+        let length = u16::try_from(exif.len() + 2).unwrap().to_be_bytes();
+        let mut photo = jpeg[..2].to_vec();
+        photo.extend([0xff, 0xe1, length[0], length[1]]);
+        photo.extend(exif);
+        photo.extend(&jpeg[2..]);
+        photo
+    }
+
+    #[test]
+    fn a_photo_stored_on_its_side_has_the_size_it_is_shown_with() {
+        let dir = temp_dir();
+        for (orientation, size, small_size) in [
+            (1, (400, 200), (320, 160)),
+            (3, (400, 200), (320, 160)),
+            (6, (200, 400), (160, 320)),
+            (8, (200, 400), (160, 320)),
+        ] {
+            let path = dir.path().join(format!("{orientation}.jpg"));
+            std::fs::write(&path, photo(400, 200, orientation)).unwrap();
+            assert_eq!(dimensions(&path).unwrap(), size, "{orientation}");
+            let (bytes, _) = render(&path, 100).unwrap();
+            let small = image::load_from_memory(&bytes).unwrap();
+            assert_eq!((small.width(), small.height()), small_size);
+        }
     }
 
     #[test]

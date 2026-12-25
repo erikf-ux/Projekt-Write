@@ -612,7 +612,12 @@ impl MediaLibrary {
                     #[allow(clippy::permissions_set_readonly_false)]
                     permissions.set_readonly(false);
                     fs::set_permissions(&target, permissions)?;
-                    fs::remove_file(&target)?;
+                    // Windows keeps a file that a program has open. The file
+                    // of a medium never changes, so that copy serves again.
+                    if let Err(error) = fs::remove_file(&target) {
+                        log::info!("copy still in use, opened again: {error}");
+                        return Ok(target);
+                    }
                 } else {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,

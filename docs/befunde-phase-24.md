@@ -159,6 +159,35 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 | ED-24 | 3     | Neben einem Bild links verschwinden Aufzählungszeichen und Zitatbalken hinter dem Bild                                       | behoben |
 | ED-25 | 3     | Tab bei tausenden markierten Zeilen friert das Fenster für Sekunden ein                                                      | behoben |
 
+## Medien
+
+| Nr.    | Stufe | Befund                                                                                                                                                 | Stand   |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| MED-1  | 2     | Beschreibung und Titel gehen verloren, wenn der Tab per Tastatur geschlossen wird                                                                      | behoben |
+| MED-2  | 2     | Ein PDF-Verweis oder Suchtreffer auf dieselbe Seite springt beim zweiten Klick nicht mehr                                                              | behoben |
+| MED-3  | 2     | Eine große Datei, ins Fenster gezogen, wird erst ganz in den Speicher gelesen und dann abgelehnt; eine nicht lesbare bricht den Import ohne Meldung ab | behoben |
+| MED-4  | 3     | Ein PDF im Hintergrund wird mit 25 % neu gezeichnet und verliert seine Stelle                                                                          | behoben |
+| MED-5  | 3     | Sehr große PDF-Seiten bleiben in hoher Vergrößerung leer                                                                                               | behoben |
+| MED-6  | 3     | Bild ab überspringt den unteren Teil einer vergrößerten Seite                                                                                          | behoben |
+| MED-7  | 4     | Text und Links der alten Seite liegen kurz über der neuen; eine Seite hinter dem Ende zeigt nichts                                                     | behoben |
+| MED-8  | 3     | Wird von zwei gleichen Dateien eines Imports die erste ausgelassen, verschwindet auch die zweite                                                       | behoben |
+| MED-9  | 4     | Hochkant aufgenommene Fotos stehen mit vertauschter Breite und Höhe in den Angaben (neu importierte Fotos)                                             | behoben |
+| MED-10 | 3     | Ein Medium, das unter Windows noch in einem Programm offen ist, lässt sich nicht noch einmal öffnen                                                    | behoben |
+| MED-11 | 3     | Esc während der Übernahme eines Imports schließt den Dialog, importiert aber weiter                                                                    | behoben |
+| MED-12 | 3     | Das Suchfeld der Galerie zeigt den Tastaturfokus nicht; die Filter gehen nicht mit Pfeiltasten                                                         | behoben |
+| MED-13 | 3     | Galerie, Auswahldialoge und Mesh finden „Müller“ nicht mit „muller“; die Galerie sucht nur im Titel                                                    | behoben |
+
+## Mesh
+
+| Nr.    | Stufe | Befund                                                                                                                                 | Stand   |
+| ------ | ----- | -------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| MESH-1 | 2     | Nach dem Wechsel der Bibliothek gelten Rückgängig-Schritte, Auswahl und Vorschläge der alten weiter                                    | behoben |
+| MESH-2 | 3     | Nach einem Tabwechsel ist der gezeigte Ausschnitt um ein halbes Fenster verschoben                                                     | behoben |
+| MESH-3 | 3     | Wird das Netz während des Ziehens neu gelesen, springt der Zug auf einen anderen Knoten                                                | behoben |
+| MESH-4 | 3     | Ein Zug während des Anordnens verwirft die Plätze der übrigen Knoten beim nächsten Öffnen                                              | behoben |
+| MESH-5 | 3     | Gerade gespeicherte Plätze können beim Neuladen kurz auf die alten zurückspringen                                                      | behoben |
+| MESH-6 | 4     | Ein gescheitertes Rückgängig bleibt ohne Meldung; „nichts gefunden“ steht als Eintrag in der Trefferliste; Werte mit Punkt statt Komma | behoben |
+
 ## Aussehen
 
 | Nr.   | Stufe | Befund                                                                   | Stand   |
@@ -173,4 +202,4 @@ Stand: 25. Dezember 2026. Liste aller belegten Befunde des Qualitätsdurchgangs 
 
 ## Noch nicht geprüft
 
-Markdown und Export, Struktur und Suche, Medien, Mesh, Rahmen (Menüs, Tastatur, Einstellungen), Aussehen, Texte und Dokumentation, Lieferung (CI, Installer, Abhängigkeiten), Leistung.
+Markdown und Export, Struktur und Suche, Rahmen (Menüs, Tastatur, Einstellungen), Aussehen, Texte und Dokumentation, Lieferung (CI, Installer, Abhängigkeiten), Leistung.

@@ -743,6 +743,7 @@
   "media.skip.extension": "Extension does not match the content",
   "media.skip.macro": "Office file with macros",
   "media.skip.content": "Invalid content",
+  "media.dropTooLarge": "“{name}” is too large to drop (over 100 MB). “Import media …” in the gallery takes larger files of up to 1 GB.",
   "media.skip.tooLarge": "Too large",
   "media.skip.megapixels": "Image above the pixel limit",
   "media.skip.document": "Text document – import by dropping it",

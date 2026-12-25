@@ -1,5 +1,6 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useUi } from '@/modules/settings/uiStore';
 import type { MeshGraph } from '@/types/generated/MeshGraph';
 import { NO_FOCUS } from './highlight';
 import { POSITIONS_PER_CALL, useMesh } from './meshStore';
@@ -122,6 +123,62 @@ describe('mesh store', () => {
       positions: [{ nodeId: A, x: 1, y: 2, pinned: true }],
       remove: [B],
     });
+  });
+
+  it('shows the network with what is being stored, not from before', async () => {
+    let stored = 1;
+    let finish: () => void = () => undefined;
+    mockIPC(async (command) => {
+      calls.push({ command, request: {} });
+      if (command === 'mesh_graph') {
+        return graph([node(A, { x: stored, y: 2 })]);
+      }
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      stored = 50;
+      return null;
+    });
+    // Asked for before the layout settled, answered after.
+    const early = useMesh.getState().load();
+    const save = useMesh.getState().saveLayout([{ nodeId: A, x: 50, y: 2, pinned: false }]);
+    const late = useMesh.getState().load();
+    await vi.waitFor(() => {
+      expect(calls.some((call) => call.command === 'mesh_save_positions')).toBe(true);
+    });
+    expect(useMesh.getState().graph).toBeNull();
+    finish();
+    await Promise.all([early, save, late]);
+    expect(useMesh.getState().graph?.nodes[0]?.x).toBe(50);
+  });
+
+  it('says when a step cannot be undone', async () => {
+    await useMesh.getState().load();
+    await useMesh.getState().disconnect('1f2e3d4c-5b6a-4978-8f9e-0d1c2b3a4f5e');
+    mockIPC((command) => {
+      if (command === 'mesh_graph') {
+        return answer;
+      }
+
+      throw { code: 'NODE_NOT_FOUND', messageKey: 'error.nodeNotFound', details: {} };
+    });
+    expect(await useMesh.getState().undo()).toBe(false);
+    expect(useUi.getState().notice?.tone).toBe('error');
+  });
+
+  it('keeps nothing of a library that was closed', async () => {
+    useMesh.setState({ selected: [A], filter: { media: false, archived: true } });
+    await useMesh.getState().load();
+    await useMesh.getState().savePositions([{ nodeId: A, x: 5, y: 6, pinned: true }], []);
+    useMesh.getState().setFocus({ node: A });
+    useMesh.getState().reset();
+    const state = useMesh.getState();
+    expect(state.graph).toBeNull();
+    expect(state.canUndo()).toBe(false);
+    expect(state.selected).toEqual([]);
+    expect(state.focus).toEqual(NO_FOCUS);
+    // How the Mesh is shown is a wish of the user, not of the library.
+    expect(state.filter.media).toBe(false);
   });
 
   it('focus changes only what stands out', () => {
